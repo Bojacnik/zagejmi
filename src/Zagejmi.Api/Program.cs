@@ -106,6 +106,10 @@ public static class Program
 
         builder.Services.AddHttpContextAccessor();
 
+        // The real client IP behind the host Caddy, and the limits on sign-in, registration and verification emails.
+        builder.Services.AddZagejmiForwardedHeaders(builder.Configuration);
+        builder.Services.AddZagejmiRateLimiting(builder.Configuration);
+
         // Add Swagger
         builder.Services.AddZagejmiSwagger();
 
@@ -205,6 +209,9 @@ public static class Program
         // Builds the WebApplication instance, which represents the configured web application and its services.
         WebApplication app = builder.Build();
 
+        // First, so everything after it (rate limits, HTTPS detection, logs) sees the client's IP and scheme.
+        app.UseForwardedHeaders();
+
         // Apply pending migrations on startup in Development, and in production when Database:MigrateOnStartup is set
         // (the Hetzner deployment does, see deploy/compose.yaml), so a deploy brings the schema up to date by itself.
         if (app.Environment.IsDevelopment() || app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
@@ -250,6 +257,9 @@ public static class Program
 
         // Add CORS middleware BEFORE authentication
         app.UseCors(myAllowSpecificOrigins);
+
+        // Per-IP limits of the [EnableRateLimiting] endpoints (sign-in, registration); needs the endpoint from routing.
+        app.UseRateLimiter();
 
         // Add authentication and authorization to the pipeline
         app.UseAuthentication();

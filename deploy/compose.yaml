@@ -17,8 +17,12 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: Production
       ASPNETCORE_URLS: http://+:8080
-      # Trust X-Forwarded-For/-Proto from the host Caddy, so the app sees https and the real client IP.
-      ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
+      # Trust X-Forwarded-For/-Proto from the host Caddy, so the app sees https and the real client IP (the rate limits
+      # on sign-in and registration are per client IP). Caddy reaches the app through Docker's port mapping, so inside
+      # the container it shows up with an address of the Docker network's gateway; only such addresses (and loopback) are
+      # trusted. Don't use ASPNETCORE_FORWARDEDHEADERS_ENABLED: it trusts X-Forwarded-For from any peer.
+      ForwardedHeaders__KnownNetworks__0: 172.16.0.0/12
+      ForwardedHeaders__KnownNetworks__1: 192.168.0.0/16
       Database__MigrateOnStartup: "true"
       # Don't log every SQL statement in production (failed commands are still logged as errors).
       Logging__LogLevel__Microsoft.EntityFrameworkCore.Database.Command: Warning

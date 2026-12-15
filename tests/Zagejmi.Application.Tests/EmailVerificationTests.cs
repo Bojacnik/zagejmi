@@ -25,7 +25,7 @@ public sealed class EmailVerificationTests
     public async Task Registration_stores_only_a_token_hash_and_emails_the_link()
     {
         TestWorld world = new();
-        CreateUserHandler handler = new(world.Users, new FakePasswordHasher(), world.Profiles, world.Mailer);
+        CreateUserHandler handler = new(world.Users, new FakePasswordHasher(), world.Profiles, world.Mailer, world.RateLimiter);
 
         Result<Guid> result = await handler.Handle(
             new CreateUserCommand { UserName = "jana", Email = "jana@example.test", Password = "heslo123", Gender = Gender.Female },
@@ -48,7 +48,7 @@ public sealed class EmailVerificationTests
     {
         TestWorld world = new();
         world.Email.Fail = true;
-        CreateUserHandler handler = new(world.Users, new FakePasswordHasher(), world.Profiles, world.Mailer);
+        CreateUserHandler handler = new(world.Users, new FakePasswordHasher(), world.Profiles, world.Mailer, world.RateLimiter);
 
         Result<Guid> result = await handler.Handle(
             new CreateUserCommand { UserName = "jana", Email = "jana@example.test", Password = "heslo123", Gender = Gender.Female },
@@ -133,7 +133,7 @@ public sealed class EmailVerificationTests
         TestWorld world = new();
         world.AddUser("jana", verified: false);
         FakeAccessTokens tokens = new();
-        LoginUserHandler handler = new(world.Users, new FakePasswordHasher(), tokens, tokens);
+        LoginUserHandler handler = new(world.Users, new FakePasswordHasher(), tokens, tokens, world.RateLimiter);
 
         Result<LoginUserResult> wrongPassword = await handler.Handle(
             new LoginUserCommand { UserIdentifier = "jana", Password = "spatne" },
@@ -152,7 +152,7 @@ public sealed class EmailVerificationTests
         TestWorld world = new();
         world.AddUser("jana", verified: true);
         FakeAccessTokens tokens = new();
-        LoginUserHandler handler = new(world.Users, new FakePasswordHasher(), tokens, tokens);
+        LoginUserHandler handler = new(world.Users, new FakePasswordHasher(), tokens, tokens, world.RateLimiter);
 
         Result<LoginUserResult> result = await handler.Handle(
             new LoginUserCommand { UserIdentifier = "jana@example.test", Password = "heslo123" },
@@ -167,7 +167,7 @@ public sealed class EmailVerificationTests
         TestWorld world = new();
         (User user, _) = world.AddUser("jana", verified: false);
         string oldToken = world.Mailer.IssueToken(user);
-        ResendVerificationEmailHandler handler = new(world.Users, world.Mailer);
+        ResendVerificationEmailHandler handler = new(world.Users, world.Mailer, world.RateLimiter);
 
         await handler.Handle(new ResendVerificationEmailCommand("jana"), Ct);
         Assert.Empty(world.Email.Sent);
@@ -187,7 +187,7 @@ public sealed class EmailVerificationTests
     {
         TestWorld world = new();
         world.AddUser("pepa", verified: true);
-        ResendVerificationEmailHandler handler = new(world.Users, world.Mailer);
+        ResendVerificationEmailHandler handler = new(world.Users, world.Mailer, world.RateLimiter);
 
         Result unknown = await handler.Handle(new ResendVerificationEmailCommand("nikdo"), Ct);
         Result verified = await handler.Handle(new ResendVerificationEmailCommand("pepa"), Ct);

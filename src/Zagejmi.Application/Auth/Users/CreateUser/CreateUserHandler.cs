@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 
 using Zagejmi.Application.Abstractions;
 using Zagejmi.Application.Auth.Passwords;
+using Zagejmi.Application.Auth.RateLimiting;
 using Zagejmi.Application.Auth.Users.Abstractions;
 using Zagejmi.Application.Auth.Users.EmailVerification;
 using Zagejmi.Application.Profiles.Abstractions;
@@ -39,22 +40,30 @@ public class CreateUserHandler : IHandlerRequest<CreateUserCommand, Result<Guid>
     private readonly EmailVerificationMailer mailer;
 
     /// <summary>
+    ///     Limits registrations per client address and verification emails per target address.
+    /// </summary>
+    private readonly AuthRateLimiter rateLimiter;
+
+    /// <summary>
     ///     Initializes a new instance of the <see cref="CreateUserHandler" /> class with the specified user repository.
     /// </summary>
     /// <param name="userRepository">The user repository used for creating and managing user entities.</param>
     /// <param name="passwordHasher">The password hasher.</param>
     /// <param name="profileRepository">The profile repository.</param>
     /// <param name="mailer">Issues and sends the email verification link.</param>
+    /// <param name="rateLimiter">Limits registrations and verification emails.</param>
     public CreateUserHandler(
         IUserRepository userRepository,
         IPasswordHasher passwordHasher,
         IProfileRepository profileRepository,
-        EmailVerificationMailer mailer)
+        EmailVerificationMailer mailer,
+        AuthRateLimiter rateLimiter)
     {
         this.userRepository = userRepository;
         this.passwordHasher = passwordHasher;
         this.profileRepository = profileRepository;
         this.mailer = mailer;
+        this.rateLimiter = rateLimiter;
     }
 
     /// <summary>
@@ -66,6 +75,11 @@ public class CreateUserHandler : IHandlerRequest<CreateUserCommand, Result<Guid>
     /// <returns>The identifier of the created user, or a validation failure.</returns>
     public async Task<Result<Guid>> Handle(CreateUserCommand request, CancellationToken cancellationToken = default)
     {
+        if (this.rateLimiter.TryRegister() is { } tooManyRegistrations)
+        {
+            return Result<Guid>.Failure(tooManyRegistrations);
+        }
+
         Result<GrammaticalGender> grammaticalGender =
             GrammaticalGenderRules.Resolve(request.Gender, request.GrammaticalGender);
 
@@ -96,6 +110,11 @@ public class CreateUserHandler : IHandlerRequest<CreateUserCommand, Result<Guid>
             return Result<Guid>.Failure(ErrorDetail.Validation(
                 "User.PasswordTooShort",
                 "Heslo musí mít alespoň 8 znaků."));
+        }
+
+        if (this.rateLimiter.TrySendVerificationEmail(email) is { } tooManyEmails)
+        {
+            return Result<Guid>.Failure(tooManyEmails);
         }
 
         if (await this.userRepository.IsUserNameOrEmailTakenAsync(userName, email, cancellationToken))

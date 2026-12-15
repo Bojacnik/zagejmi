@@ -9,6 +9,7 @@ using Microsoft.Extensions.Options;
 
 using Zagejmi.Application.Abstractions;
 using Zagejmi.Application.Auth.Passwords;
+using Zagejmi.Application.Auth.RateLimiting;
 using Zagejmi.Application.Auth.Tokens;
 using Zagejmi.Application.Auth.Users.Abstractions;
 using Zagejmi.Application.Auth.Users.EmailVerification;
@@ -99,6 +100,14 @@ internal sealed class TestWorld
     public EmailVerificationMailer Mailer { get; }
 
     public GrantRewardHandler GrantReward { get; }
+
+    public FakeClientAddress ClientAddress { get; } = new();
+
+    public FakeAttemptLimiter Attempts { get; } = new();
+
+    public AuthRateLimitOptions RateLimitOptions { get; } = new();
+
+    public AuthRateLimiter RateLimiter => new(this.Attempts, this.ClientAddress, Options.Create(this.RateLimitOptions));
 
     /// <summary>
     ///     Adds a user with a customer profile; the password is always "heslo123".
@@ -735,4 +744,24 @@ internal sealed class FakeServiceReviewRepository : IServiceReviewRepository
 
     public Task<IReadOnlySet<Guid>> GetReviewedOrderIdsAsync(IReadOnlyCollection<Guid> orderIds, CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlySet<Guid>>(this.Items.Select(r => r.OrderId).Where(orderIds.Contains).ToHashSet());
+}
+
+internal sealed class FakeClientAddress : IClientAddressAccessor
+{
+    public string? ClientAddress { get; set; } = "203.0.113.5";
+}
+
+/// <summary>
+///     Counts attempts per key and never forgets them (window expiry is covered by the in-memory limiter's own tests).
+/// </summary>
+internal sealed class FakeAttemptLimiter : IAttemptLimiter
+{
+    public Dictionary<string, int> Counts { get; } = [];
+
+    public AttemptDecision TryAcquire(string key, RateLimitRule rule)
+    {
+        int count = this.Counts.GetValueOrDefault(key) + 1;
+        this.Counts[key] = count;
+        return count <= rule.PermitLimit ? AttemptDecision.Allowed : AttemptDecision.Rejected(rule.Window);
+    }
 }

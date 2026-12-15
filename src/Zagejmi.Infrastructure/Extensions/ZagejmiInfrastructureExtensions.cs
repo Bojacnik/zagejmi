@@ -7,6 +7,7 @@ using Minio;
 
 using Zagejmi.Application.Admin;
 using Zagejmi.Application.Auth.Passwords;
+using Zagejmi.Application.Auth.RateLimiting;
 using Zagejmi.Application.Auth.Tokens;
 using Zagejmi.Application.Auth.Users.Abstractions;
 using Zagejmi.Application.Images;
@@ -20,6 +21,7 @@ using Zagejmi.Application.Wallets;
 using Zagejmi.Application.Wallets.Abstractions;
 using Zagejmi.Infrastructure.Auth.AccessTokens.Repositories;
 using Zagejmi.Infrastructure.Auth.Passwords;
+using Zagejmi.Infrastructure.Auth.RateLimiting;
 using Zagejmi.Infrastructure.Auth.Users.Repositories;
 using Zagejmi.Infrastructure.Images.Processing;
 using Zagejmi.Infrastructure.Images.Repositories;
@@ -48,6 +50,23 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddScoped<IServiceReviewRepository, ServiceReviewRepository>();
         services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
         services.AddSingleton<IPasswordHasher, Argon2PasswordHasher>();
+
+        return services;
+    }
+
+    /// <summary>
+    ///     Adds the limits on sign-in, registration and verification emails (configuration section <c>RateLimiting</c>,
+    ///     see <see cref="AuthRateLimitOptions" />), counted in memory. The caller registers an
+    ///     <see cref="IClientAddressAccessor" />.
+    /// </summary>
+    /// <param name="services">The service collection.</param>
+    /// <param name="configuration">The application configuration.</param>
+    /// <returns>The updated service collection.</returns>
+    public static IServiceCollection AddZagejmiAuthRateLimiting(this IServiceCollection services, IConfiguration configuration)
+    {
+        services.Configure<AuthRateLimitOptions>(configuration.GetSection(AuthRateLimitOptions.SectionName));
+        services.AddSingleton<IAttemptLimiter, InMemoryAttemptLimiter>();
+        services.AddScoped<AuthRateLimiter>();
 
         return services;
     }
