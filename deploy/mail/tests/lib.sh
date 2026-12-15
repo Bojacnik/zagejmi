@@ -31,7 +31,7 @@ STUB
 #!/usr/bin/env bash
 [ ! -e "$SANDBOX/ports_down" ]
 STUB
-    for c in logger runuser systemctl; do
+    for c in logger runuser systemctl sleep; do
         printf '#!/usr/bin/env bash\necho "%s $*" >> "$SANDBOX/calls.log"\n' "$c" > "$SANDBOX/bin/$c"
     done
     chmod +x "$SANDBOX"/bin/*
