@@ -7,7 +7,9 @@
 #      web part on 127.0.0.1:8090 and, as a side effect, gets the TLS certificate the mail server uses. Only adds this
 #      block (after a backup and `caddy validate`); other sites in the Caddyfile are not touched.
 #   2. Installs sync-cert.sh as /usr/local/sbin/zagejmi-mail-cert-sync with a daily systemd timer, and runs it.
-#   3. Checks what Hetzner has to do (reverse DNS, outgoing port 25) and says what is missing.
+#   3. Installs check-mail.sh as /usr/local/sbin/zagejmi-mail-check with a systemd timer every 5 minutes (warnings in
+#      the journal, automatic switch to the backup relay when our mail server stays down; see deploy/MAIL.md).
+#   4. Checks what Hetzner has to do (reverse DNS, outgoing port 25) and says what is missing.
 set -euo pipefail
 
 [ "$(id -u)" = 0 ] || { echo "Run as root." >&2; exit 1; }
