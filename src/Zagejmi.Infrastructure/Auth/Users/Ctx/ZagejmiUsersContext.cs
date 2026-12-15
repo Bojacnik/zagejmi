@@ -27,6 +27,11 @@ public class ZagejmiUsersContext : DbContext
     public DbSet<UserRecord> Users => this.Set<UserRecord>();
 
     /// <summary>
+    ///     Gets the DbSet of sign-up bonus claims, one per canonical email.
+    /// </summary>
+    public DbSet<SignUpBonusClaimRecord> SignUpBonusClaims => this.Set<SignUpBonusClaimRecord>();
+
+    /// <summary>
     ///     Configures the model for the DbContext, including the necessary configurations for the user entities.
     /// </summary>
     /// <param name="modelBuilder">The ModelBuilder used to configure the model for the DbContext.</param>
@@ -45,6 +50,8 @@ public class ZagejmiUsersContext : DbContext
                 .HasMaxLength(320)
                 .IsRequired();
 
+            // Case-sensitive; the case-insensitive unique indexes on lower("Email") and lower("UserName") are created
+            // in SQL by the AddCaseInsensitiveIdentityAndBonusClaims migration (EF cannot model expression indexes).
             entity.HasIndex(x => x.Email)
                 .IsUnique();
 
@@ -71,6 +78,14 @@ public class ZagejmiUsersContext : DbContext
             entity.Property(x => x.DefaultProfile)
                 .HasConversion<string>()
                 .HasMaxLength(16);
+        });
+
+        modelBuilder.Entity<SignUpBonusClaimRecord>(entity =>
+        {
+            entity.HasKey(e => e.CanonicalEmail);
+            entity.Property(e => e.CanonicalEmail)
+                .HasMaxLength(320);
+            entity.HasIndex(e => e.UserId);
         });
 
         base.OnModelCreating(modelBuilder);

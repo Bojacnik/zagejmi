@@ -98,6 +98,15 @@ public class CreateUserHandler : IHandlerRequest<CreateUserCommand, Result<Guid>
                 "Uživatelské jméno musí mít 3 až 64 znaků."));
         }
 
+        // Login treats an identifier with @ as an email, so such a user name could never sign in and could shadow
+        // someone else's email.
+        if (userName.Contains('@', StringComparison.Ordinal))
+        {
+            return Result<Guid>.Failure(ErrorDetail.Validation(
+                "User.UserNameInvalid",
+                "Uživatelské jméno nesmí obsahovat znak @."));
+        }
+
         if (!email.Contains('@', StringComparison.Ordinal))
         {
             return Result<Guid>.Failure(ErrorDetail.Validation(
