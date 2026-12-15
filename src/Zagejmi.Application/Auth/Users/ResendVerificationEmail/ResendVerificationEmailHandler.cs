@@ -2,6 +2,7 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using Zagejmi.Application.Abstractions;
+using Zagejmi.Application.Auth.RateLimiting;
 using Zagejmi.Application.Auth.Users.Abstractions;
 using Zagejmi.Application.Auth.Users.EmailVerification;
 using Zagejmi.Domain.Auth;
@@ -16,16 +17,19 @@ public sealed class ResendVerificationEmailHandler : IHandlerRequest<ResendVerif
 {
     private readonly IUserRepository userRepository;
     private readonly EmailVerificationMailer mailer;
+    private readonly AuthRateLimiter rateLimiter;
 
     /// <summary>
     ///     Initializes a new instance of the <see cref="ResendVerificationEmailHandler" /> class.
     /// </summary>
     /// <param name="userRepository">The user repository.</param>
     /// <param name="mailer">Issues and sends verification links.</param>
-    public ResendVerificationEmailHandler(IUserRepository userRepository, EmailVerificationMailer mailer)
+    /// <param name="rateLimiter">Limits requests per client address and emails per target address.</param>
+    public ResendVerificationEmailHandler(IUserRepository userRepository, EmailVerificationMailer mailer, AuthRateLimiter rateLimiter)
     {
         this.userRepository = userRepository;
         this.mailer = mailer;
+        this.rateLimiter = rateLimiter;
     }
 
     /// <summary>
@@ -45,8 +49,19 @@ public sealed class ResendVerificationEmailHandler : IHandlerRequest<ResendVerif
                 "Zadejte uživatelské jméno nebo e-mail."));
         }
 
+        if (this.rateLimiter.TryResendVerificationEmail() is { } tooMany)
+        {
+            return Result.Failure(tooMany);
+        }
+
         User? user = await this.userRepository.GetByUserNameOrEmailAsync(identifier, cancellationToken);
         if (user is null || user.AuthCredentials.EmailVerifiedAt is not null || !this.mailer.CanResend(user))
+        {
+            return Result.Success();
+        }
+
+        // A full mailbox is skipped silently like the cases above, so the answer still reveals nothing about the account.
+        if (this.rateLimiter.TrySendVerificationEmail(user.AuthCredentials.Email) is not null)
         {
             return Result.Success();
         }

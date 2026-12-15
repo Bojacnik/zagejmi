@@ -25,7 +25,7 @@ public sealed class SignUpIdentityTests
     public async Task A_user_name_with_an_at_sign_is_rejected(string userName)
     {
         TestWorld world = new();
-        CreateUserHandler handler = new(world.Users, new FakePasswordHasher(), world.Profiles, world.Mailer);
+        CreateUserHandler handler = new(world.Users, new FakePasswordHasher(), world.Profiles, world.Mailer, world.RateLimiter);
 
         Result<Guid> result = await handler.Handle(
             new CreateUserCommand { UserName = userName, Email = "utocnik@example.cz", Password = "heslo123", Gender = Gender.Male },

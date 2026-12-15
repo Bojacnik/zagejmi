@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 
 using Zagejmi.Application.Abstractions;
 using Zagejmi.Application.Auth.Passwords;
+using Zagejmi.Application.Auth.RateLimiting;
 using Zagejmi.Application.Auth.Tokens;
 using Zagejmi.Application.Auth.Users.Abstractions;
 using Zagejmi.Domain.Auth;
@@ -31,6 +32,7 @@ public class LoginUserHandler : IHandlerRequest<LoginUserCommand, Result<LoginUs
     private readonly IPasswordHasher passwordHasher;
     private readonly ITokenService tokenService;
     private readonly IRefreshTokenRepository refreshTokenRepository;
+    private readonly AuthRateLimiter rateLimiter;
 
     /// <summary>
     ///     Initializes a new instance of the <see cref="LoginUserHandler" /> class.
@@ -39,16 +41,19 @@ public class LoginUserHandler : IHandlerRequest<LoginUserCommand, Result<LoginUs
     /// <param name="passwordHasher">The password hasher.</param>
     /// <param name="tokenService">The token service.</param>
     /// <param name="refreshTokenRepository">The refresh token store.</param>
+    /// <param name="rateLimiter">Limits sign-in attempts per client address and per identifier.</param>
     public LoginUserHandler(
         IUserRepository userRepository,
         IPasswordHasher passwordHasher,
         ITokenService tokenService,
-        IRefreshTokenRepository refreshTokenRepository)
+        IRefreshTokenRepository refreshTokenRepository,
+        AuthRateLimiter rateLimiter)
     {
         this.userRepository = userRepository;
         this.passwordHasher = passwordHasher;
         this.tokenService = tokenService;
         this.refreshTokenRepository = refreshTokenRepository;
+        this.rateLimiter = rateLimiter;
     }
 
     /// <summary>
@@ -68,6 +73,12 @@ public class LoginUserHandler : IHandlerRequest<LoginUserCommand, Result<LoginUs
             return Result<LoginUserResult>.Failure(ErrorDetail.Validation(
                 "User.CredentialsRequired",
                 "Zadejte uživatelské jméno nebo e-mail a heslo."));
+        }
+
+        // Before the lookup and the (deliberately expensive) password check.
+        if (this.rateLimiter.TryLogin(identifier) is { } tooMany)
+        {
+            return Result<LoginUserResult>.Failure(tooMany);
         }
 
         User? user = await this.userRepository.GetByUserNameOrEmailAsync(identifier, cancellationToken);
