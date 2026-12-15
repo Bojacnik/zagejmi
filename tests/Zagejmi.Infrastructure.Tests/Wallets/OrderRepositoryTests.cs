@@ -225,6 +225,63 @@ public sealed class OrderRepositoryTests : IAsyncLifetime
         Assert.False(await orders.HasReviewableOrderAsync(Guid.CreateVersion7(), playerId, Ct));
     }
 
+    [Fact]
+    public async Task Concurrent_orders_never_spend_the_same_goins_twice()
+    {
+        (WalletRepository wallets, OrderRepository orders) = this.CreateRepositories();
+        Customer customer = await CustomerWithBonusAsync(wallets, 50);
+        Order[] placed = [.. Enumerable.Range(0, 6).Select(_ => NewOrder(customer.ProfileId, unitPrice: 50))];
+
+        // Every order was prepared from the same wallet snapshot (50 Goins), as concurrent requests would be.
+        OrderWriteOutcome[] outcomes = await Task.WhenAll(
+            placed.Select(o => Task.Run(() => orders.PlaceAsync(o, Payment(o, customer, 50), Ct), Ct)));
+
+        Assert.Equal(1, outcomes.Count(o => o == OrderWriteOutcome.Saved));
+        Assert.All(outcomes.Where(o => o != OrderWriteOutcome.Saved), o => Assert.Equal(OrderWriteOutcome.InsufficientFunds, o));
+        Assert.Equal(0, await BalanceAsync(wallets, customer.ProfileId, AccountKind.CustomerBonus));
+        Assert.Equal(1, (await orders.ListForCustomerAsync(customer.ProfileId, 0, 10, Ct)).TotalCount);
+        await this.AssertLedgerConsistentAsync();
+    }
+
+    [Fact]
+    public async Task Concurrent_dispute_resolutions_move_the_escrow_only_once()
+    {
+        (WalletRepository wallets, OrderRepository orders) = this.CreateRepositories();
+        Customer customer = await CustomerWithBonusAsync(wallets, 100);
+        Guid playerProfileId = Guid.CreateVersion7();
+        Order order = NewOrder(customer.ProfileId, unitPrice: 100, playerProfileId: playerProfileId);
+        await orders.PlaceAsync(order, Payment(order, customer, 100), Ct);
+        order.Accept(Now);
+        await orders.SaveTransitionAsync(order, OrderStatus.Pending, null, null, Ct);
+        order.Report("Nepřipojil se.", Now);
+        await orders.SaveTransitionAsync(order, OrderStatus.Active, null, null, Ct);
+
+        // Two admins (or one double click) decide the same dispute at once, one each way.
+        EscrowFunding funding = await orders.GetEscrowFundingAsync(order.Id, Ct);
+        Account earnings = await wallets.GetOrOpenAccountAsync(playerProfileId, AccountKind.PlayerEarnings, Ct);
+        Order forPlayer = (await orders.GetAsync(order.Id, Ct))!;
+        forPlayer.ResolveForPlayer(Guid.CreateVersion7(), Now);
+        Order forCustomer = (await orders.GetAsync(order.Id, Ct))!;
+        forCustomer.ResolveForCustomer(Guid.CreateVersion7(), Now);
+        LedgerTransaction payout = LedgerTransaction.OrderPayout(
+            order.Id, order.ServiceName, funding, order.Fee, earnings, Now);
+        LedgerTransaction refund = LedgerTransaction.OrderRefund(
+            order.Id, order.ServiceName, funding, customer.Paid, customer.Bonus, Now);
+
+        OrderWriteOutcome[] outcomes = await Task.WhenAll(
+            Task.Run(() => orders.SaveTransitionAsync(forPlayer, OrderStatus.Disputed, payout, null, Ct), Ct),
+            Task.Run(() => orders.SaveTransitionAsync(forCustomer, OrderStatus.Disputed, refund, null, Ct), Ct));
+
+        Assert.Equal(1, outcomes.Count(o => o == OrderWriteOutcome.Saved));
+        Assert.Equal(1, outcomes.Count(o => o == OrderWriteOutcome.StateChanged));
+        long paidToPlayer = await BalanceAsync(wallets, playerProfileId, AccountKind.PlayerEarnings);
+        long refunded = await BalanceAsync(wallets, customer.ProfileId, AccountKind.CustomerBonus);
+        Assert.True(
+            (paidToPlayer == 90 && refunded == 0) || (paidToPlayer == 0 && refunded == 100),
+            $"Escrow moved more than once: player {paidToPlayer}, customer {refunded}.");
+        await this.AssertLedgerConsistentAsync();
+    }
+
     private static Order NewOrder(
         Guid customerProfileId,
         long unitPrice,
