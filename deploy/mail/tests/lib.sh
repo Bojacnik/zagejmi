@@ -47,9 +47,14 @@ app_env_own() {
         SMTP_PORT=465 MAIL_NOREPLY_PASSWORD_VUTREGBOT=vbsecret > "$ZAGEJMI_DIR/.env"
 }
 
-# Installs a stub switch-vutregbot-smtp.sh in the sandbox's mail/ (for check-mail.sh tests).
+# Installs a stub of the root-owned vutregbot switch (VUTREGBOT_SWITCH_BIN) for check-mail.sh tests, and a decoy in
+# the deploy-writable mail/ directory that must never run.
 stub_vutregbot_switch() {
-    printf '#!/usr/bin/env bash\necho "switch-vutregbot-smtp.sh $*" >> "$SANDBOX/calls.log"\n' \
+    mkdir -p "$SANDBOX/sbin"
+    export VUTREGBOT_SWITCH_BIN=$SANDBOX/sbin/zagejmi-switch-vutregbot-smtp
+    printf '#!/usr/bin/env bash\necho "switch-vutregbot-smtp.sh $*" >> "$SANDBOX/calls.log"\n' > "$VUTREGBOT_SWITCH_BIN"
+    chmod +x "$VUTREGBOT_SWITCH_BIN"
+    printf '#!/usr/bin/env bash\necho "DECOY from deploy-writable dir $*" >> "$SANDBOX/calls.log"\n' \
         > "$ZAGEJMI_DIR/mail/switch-vutregbot-smtp.sh"
 }
 

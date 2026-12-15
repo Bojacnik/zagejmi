@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Switches where vutregbot (systemd service, /etc/vutregbot/production.env) sends its mail. Run as root:
-#   bash mail/switch-vutregbot-smtp.sh own     # our own mail server, noreply@vutregbot.<DOMAIN> on port 587 (STARTTLS)
-#   bash mail/switch-vutregbot-smtp.sh relay   # the backup relay (Brevo), settings saved in /etc/vutregbot/smtp-relay.env
-#   bash mail/switch-vutregbot-smtp.sh status
+# Switches where vutregbot (systemd service, /etc/vutregbot/production.env) sends its mail. Run as root, as the copy install-host.sh puts in /usr/local/sbin:
+#   zagejmi-switch-vutregbot-smtp own     # our own mail server, noreply@vutregbot.<DOMAIN> on port 587 (STARTTLS)
+#   zagejmi-switch-vutregbot-smtp relay   # the backup relay (Brevo), settings saved in /etc/vutregbot/smtp-relay.env
+#   zagejmi-switch-vutregbot-smtp status
 # Only the Accounts__Smtp__* lines change, then the service restarts. check-mail.sh calls "relay" automatically when
 # our mail server stays down; going back is manual. Port 587, not 465: the app uses System.Net.Mail (STARTTLS only).
 set -euo pipefail
@@ -44,7 +44,7 @@ status() {
         echo "= our own mail server"
     else
         echo "= relay"
-        echo "WARNING: vutregbot sends through the BACKUP relay. Back: bash mail/switch-vutregbot-smtp.sh own" >&2
+        echo "WARNING: vutregbot sends through the BACKUP relay. Back: zagejmi-switch-vutregbot-smtp own" >&2
     fi
 }
 
@@ -62,7 +62,7 @@ case "${1:-}" in
     relay)
         [ -f "$RELAY_FILE" ] || { echo "No saved relay settings ($RELAY_FILE)." >&2; exit 1; }
         apply < "$RELAY_FILE"
-        echo "WARNING: switching vutregbot to the BACKUP relay. Switch back with: bash mail/switch-vutregbot-smtp.sh own" >&2
+        echo "WARNING: switching vutregbot to the BACKUP relay. Switch back with: zagejmi-switch-vutregbot-smtp own" >&2
         logger -t zagejmi-mail -p user.warning "vutregbot switched to the backup relay" 2> /dev/null || true
         ;;
     status)
@@ -70,7 +70,7 @@ case "${1:-}" in
         exit 0
         ;;
     *)
-        echo "Usage: bash mail/switch-vutregbot-smtp.sh own|relay|status" >&2
+        echo "Usage: zagejmi-switch-vutregbot-smtp own|relay|status" >&2
         exit 2
         ;;
 esac

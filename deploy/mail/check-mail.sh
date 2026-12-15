@@ -9,6 +9,8 @@ set -uo pipefail
 APP_DIR=${ZAGEJMI_DIR:-/opt/zagejmi}
 VUTREGBOT_ENV=${VUTREGBOT_ENV:-/etc/vutregbot/production.env}
 VUTREGBOT_RELAY_FILE=${VUTREGBOT_RELAY_FILE:-/etc/vutregbot/smtp-relay.env}
+# Root-owned copy installed by install-host.sh. Never run the one in $APP_DIR/mail: the deploy user can write there.
+VUTREGBOT_SWITCH_BIN=${VUTREGBOT_SWITCH_BIN:-/usr/local/sbin/zagejmi-switch-vutregbot-smtp}
 problems=0
 
 warn() {
@@ -70,8 +72,8 @@ if [ "$down" = 1 ]; then
         warn "Our mail server is down, but we cannot switch vutregbot to the backup relay: no saved relay settings ($VUTREGBOT_RELAY_FILE)."
     elif [ "$fails" -ge "$FAIL_LIMIT" ] && [ -n "$mail_host" ] && [ "$vb" = "$mail_host" ]; then
         warn "Our mail server has been down for $fails checks in a row: switching vutregbot to the BACKUP relay."
-        bash "$APP_DIR/mail/switch-vutregbot-smtp.sh" relay \
-            || warn "Automatic switch of vutregbot FAILED. Switch by hand: bash mail/switch-vutregbot-smtp.sh relay"
+        "$VUTREGBOT_SWITCH_BIN" relay \
+            || warn "Automatic switch of vutregbot FAILED. Switch by hand: zagejmi-switch-vutregbot-smtp relay"
     fi
 else
     rm -f "$state"

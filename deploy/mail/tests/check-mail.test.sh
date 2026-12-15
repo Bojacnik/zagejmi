@@ -99,4 +99,19 @@ test_docker_check_cannot_hang() {
         || fail "zagejmi-mail-check.service has no TimeoutStartSec"
 }
 
+test_vutregbot_switch_never_runs_from_deploy_dir() {
+    app_env_own; stub_vutregbot_switch; echo SMTP_HOST=smtp-relay.brevo.com > "$ZAGEJMI_DIR/.env.smtp-relay"
+    echo Accounts__Smtp__Host=mx.zagejmi.cz > "$VUTREGBOT_ENV"
+    echo Accounts__Smtp__Host=smtp-relay.brevo.com > "$VUTREGBOT_RELAY_FILE"
+    touch "$SANDBOX/ports_down"; echo 2 > "$STATE_FILE"
+    check
+    assert_not_called DECOY
+    assert_called "switch-vutregbot-smtp.sh relay"
+}
+
+test_install_host_puts_vutregbot_switch_in_root_path() {
+    grep -q 'install -m 755 mail/switch-vutregbot-smtp.sh /usr/local/sbin/zagejmi-switch-vutregbot-smtp' \
+        "$MAIL_DIR/install-host.sh" || fail "install-host.sh does not install the vutregbot switch to /usr/local/sbin"
+}
+
 run_tests

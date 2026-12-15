@@ -29,8 +29,8 @@ Skripty jsou v [mail/](mail) a nasazení je kopíruje do `/opt/zagejmi/mail`:
 | `setup-mail.sh` | deploy, kdykoli znovu | zapne a nastaví Stalwart, založí schránky, vypíše DNS záznamy |
 | `switch-smtp.sh own\|relay\|status` | deploy | přepne, kudy aplikace posílá e-maily (jen řádky `SMTP_*` v `.env` + restart aplikace) |
 | `sync-cert.sh` | timer (root) | kopie certifikátu od Caddy a jeho načtení ve Stalwartu |
-| `check-mail.sh` | timer (root), každých 5 minut | varování do logu, když se posílá přes záložní Brevo nebo mail server neodpovídá; po 3 selháních za sebou (asi 15 min) přepne zagejmi i vutregbot na Brevo (zpět ručně `switch-smtp.sh own` a `switch-vutregbot-smtp.sh own`) |
-| `switch-vutregbot-smtp.sh own\|relay\|status` | root | totéž pro vutregbot (`/etc/vutregbot/production.env`, port 587 STARTTLS; nastavení Brevo je v `/etc/vutregbot/smtp-relay.env`) |
+| `check-mail.sh` | timer (root), každých 5 minut | varování do logu, když se posílá přes záložní Brevo nebo mail server neodpovídá; po 3 selháních za sebou (asi 15 min) přepne zagejmi i vutregbot na Brevo (zpět ručně `switch-smtp.sh own` a `zagejmi-switch-vutregbot-smtp own`) |
+| `switch-vutregbot-smtp.sh own\|relay\|status` | root, jako `zagejmi-switch-vutregbot-smtp` | totéž pro vutregbot (`/etc/vutregbot/production.env`, port 587 STARTTLS; nastavení Brevo je v `/etc/vutregbot/smtp-relay.env`) |
 
 ## Přepnutí krok za krokem
 
@@ -167,11 +167,15 @@ Co se při problému stane:
 
 ```bash
 cd /opt/zagejmi && bash mail/switch-smtp.sh own
-bash /opt/zagejmi/mail/switch-vutregbot-smtp.sh own   # jako root
+zagejmi-switch-vutregbot-smtp own                     # jako root
 ```
 
-Před prvním `switch-vutregbot-smtp.sh own` musí proběhnout `setup-mail.sh` s `vutregbot.zagejmi.cz` v
+Před prvním `zagejmi-switch-vutregbot-smtp own` musí proběhnout `setup-mail.sh` s `vutregbot.zagejmi.cz` v
 `MAIL_EXTRA_DOMAINS`, jinak v `.env` chybí heslo `MAIL_NOREPLY_PASSWORD_VUTREGBOT`.
+
+`check-mail.sh` i přepínač vutregbotu běží jako root, proto `install-host.sh` instaluje jejich kopie do
+`/usr/local/sbin` (vlastník root). Kopie v `/opt/zagejmi/mail` může přepsat uživatel deploy, root je nespouští. Po
+změně těchto dvou skriptů je potřeba `install-host.sh` pustit znovu, nasazení je samo neobnoví.
 
 Testy skriptů (bez Dockeru a bez roota): `bash deploy/mail/tests/run.sh`.
 
