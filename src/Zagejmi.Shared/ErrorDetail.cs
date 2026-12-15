@@ -1,3 +1,5 @@
+using System;
+
 namespace Zagejmi.Shared;
 
 /// <summary>
@@ -16,6 +18,23 @@ public sealed record ErrorDetail(
     /// </summary>
     public static readonly ErrorDetail None =
         new(string.Empty, string.Empty);
+
+    /// <summary>
+    ///     Gets how long the caller should wait before trying again (only for <see cref="ErrorType.TooManyRequests" />).
+    /// </summary>
+    public TimeSpan? RetryAfter { get; init; }
+
+    /// <summary>
+    ///     Creates an error saying that the caller made too many attempts and must wait.
+    /// </summary>
+    /// <param name="code">The error code.</param>
+    /// <param name="message">The error message.</param>
+    /// <param name="retryAfter">How long to wait before trying again.</param>
+    /// <returns>The created <see cref="ErrorDetail" /> instance.</returns>
+    public static ErrorDetail TooManyRequests(string code, string message, TimeSpan retryAfter)
+    {
+        return new ErrorDetail(code, message, ErrorType.TooManyRequests) { RetryAfter = retryAfter };
+    }
 
     /// <summary>
     ///     Creates a new instance of <see cref="ErrorDetail" /> with the specified code and message.
@@ -86,4 +105,9 @@ public enum ErrorType
     ///     The caller is not allowed to perform the operation.
     /// </summary>
     Forbidden,
+
+    /// <summary>
+    ///     The caller made too many attempts and has to wait (see <see cref="ErrorDetail.RetryAfter" />).
+    /// </summary>
+    TooManyRequests,
 }

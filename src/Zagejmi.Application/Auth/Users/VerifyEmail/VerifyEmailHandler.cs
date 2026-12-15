@@ -112,6 +112,13 @@ public sealed class VerifyEmailHandler : IHandlerRequest<VerifyEmailCommand, Res
             return 0L;
         }
 
+        // One bonus per mailbox: plus-addresses and Gmail dot variants of an already rewarded email get none.
+        string canonicalEmail = CanonicalEmail.For(user.AuthCredentials.Email);
+        if (!await this.userRepository.TryClaimSignUpBonusAsync(user.Id, canonicalEmail, cancellationToken))
+        {
+            return 0L;
+        }
+
         Result<bool> granted = await this.grantRewardHandler.Handle(
             new GrantRewardCommand
             {

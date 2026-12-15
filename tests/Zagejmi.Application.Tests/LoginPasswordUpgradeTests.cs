@@ -20,7 +20,7 @@ public sealed class LoginPasswordUpgradeTests
         (User user, _) = world.AddUser("jana", verified: true);
         user.AuthCredentials.PasswordHash = "legacy:heslo123";
         FakeAccessTokens tokens = new();
-        LoginUserHandler handler = new(world.Users, new FakePasswordHasher(), tokens);
+        LoginUserHandler handler = new(world.Users, new FakePasswordHasher(), tokens, world.RateLimiter);
 
         Result<LoginUserResult> result = await handler.Handle(
             new LoginUserCommand { UserIdentifier = "jana", Password = "heslo123" },
@@ -38,7 +38,7 @@ public sealed class LoginPasswordUpgradeTests
         (User user, _) = world.AddUser("jana", verified: true);
         user.AuthCredentials.PasswordHash = "legacy:heslo123";
         FakeAccessTokens tokens = new();
-        LoginUserHandler handler = new(world.Users, new FakePasswordHasher(), tokens);
+        LoginUserHandler handler = new(world.Users, new FakePasswordHasher(), tokens, world.RateLimiter);
 
         Result<LoginUserResult> result = await handler.Handle(
             new LoginUserCommand { UserIdentifier = "jana", Password = "spatne" },
@@ -55,7 +55,7 @@ public sealed class LoginPasswordUpgradeTests
         TestWorld world = new();
         world.AddUser("jana", verified: true);
         FakeAccessTokens tokens = new();
-        LoginUserHandler handler = new(world.Users, new FakePasswordHasher(), tokens);
+        LoginUserHandler handler = new(world.Users, new FakePasswordHasher(), tokens, world.RateLimiter);
 
         Result<LoginUserResult> result = await handler.Handle(
             new LoginUserCommand { UserIdentifier = "jana", Password = "heslo123" },

@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 using Zagejmi.Api.Extensions;
 using Zagejmi.Api.Filters;
@@ -105,6 +106,7 @@ public class UserController : ControllerBase
     /// <returns>The new user ID.</returns>
     [HttpPost]
     [AllowAnonymous]
+    [EnableRateLimiting(ZagejmiRateLimitingExtensions.RegistrationPolicy)]
     public async Task<IActionResult> Create([FromBody] CreateUserCommand command, CancellationToken cancellationToken)
     {
         Result<Guid> result = await this.createUserHandler.Handle(command, cancellationToken);
@@ -120,6 +122,7 @@ public class UserController : ControllerBase
     /// <returns>The access token (sign out with <c>POST logout</c> to revoke it).</returns>
     [HttpPost("login")]
     [AllowAnonymous]
+    [EnableRateLimiting(ZagejmiRateLimitingExtensions.LoginPolicy)]
     public async Task<IActionResult> Login([FromBody] LoginUserCommand command, CancellationToken cancellationToken)
     {
         Result<LoginUserResult> result = await this.loginUserHandler.Handle(command, cancellationToken);

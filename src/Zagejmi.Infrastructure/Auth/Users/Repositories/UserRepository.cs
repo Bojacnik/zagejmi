@@ -112,13 +112,17 @@ public class UserRepository : IUserRepository
     {
         await using ZagejmiUsersContext context = await this.contextFactory.CreateDbContextAsync(cancellationToken);
 
-        string normalizedUserName = userName.ToLowerInvariant();
-        string normalizedEmail = email.ToLowerInvariant();
+        string normalizedUserName = userName.Trim().ToLowerInvariant();
+        string normalizedEmail = email.Trim().ToLowerInvariant();
 
         // Runs in PostgreSQL as lower(column); Npgsql cannot translate ToLowerInvariant or StringComparison overloads.
+        // Each value is checked against both columns, so a user name can never equal someone's email or vice versa.
 #pragma warning disable CA1304, CA1311, CA1862
         return await context.Users.AnyAsync(
-            x => x.UserName.ToLower() == normalizedUserName || x.Email.ToLower() == normalizedEmail,
+            x => x.UserName.ToLower() == normalizedUserName
+                 || x.Email.ToLower() == normalizedEmail
+                 || x.UserName.ToLower() == normalizedEmail
+                 || x.Email.ToLower() == normalizedUserName,
             cancellationToken);
 #pragma warning restore CA1304, CA1311, CA1862
     }
@@ -132,16 +136,44 @@ public class UserRepository : IUserRepository
 
         string normalized = userNameOrEmail.Trim().ToLowerInvariant();
 
-        // Runs in PostgreSQL as lower(column); Npgsql cannot translate ToLowerInvariant or StringComparison overloads.
+        // An identifier with @ is an email, anything else a user name: one column per lookup, so a legacy user name
+        // that looks like someone's email can never shadow that email. The unique lower(...) indexes make it one row.
 #pragma warning disable CA1304, CA1311, CA1862
-        UserRecord? record = await context.Users
-            .AsNoTracking()
-            .FirstOrDefaultAsync(
-                x => x.UserName.ToLower() == normalized || x.Email.ToLower() == normalized,
-                cancellationToken);
+        IQueryable<UserRecord> query = normalized.Contains('@', StringComparison.Ordinal)
+            ? context.Users.Where(x => x.Email.ToLower() == normalized)
+            : context.Users.Where(x => x.UserName.ToLower() == normalized);
 #pragma warning restore CA1304, CA1311, CA1862
 
+        UserRecord? record = await query
+            .AsNoTracking()
+            .FirstOrDefaultAsync(cancellationToken);
+
         return record is null ? null : ToDomain(record);
+    }
+
+    /// <inheritdoc />
+    public async Task<bool> TryClaimSignUpBonusAsync(
+        Guid userId,
+        string canonicalEmail,
+        CancellationToken cancellationToken = default)
+    {
+        await using ZagejmiUsersContext context = await this.contextFactory.CreateDbContextAsync(cancellationToken);
+
+        // ON CONFLICT keeps two concurrent verifications of one mailbox from both winning.
+        await context.Database.ExecuteSqlAsync(
+            $"""
+             INSERT INTO users."SignUpBonusClaims" ("CanonicalEmail", "UserId", "ClaimedAt")
+             VALUES ({canonicalEmail}, {userId}, now())
+             ON CONFLICT ("CanonicalEmail") DO NOTHING
+             """,
+            cancellationToken);
+
+        Guid owner = await context.SignUpBonusClaims
+            .Where(x => x.CanonicalEmail == canonicalEmail)
+            .Select(x => x.UserId)
+            .SingleAsync(cancellationToken);
+
+        return owner == userId;
     }
 
     private static User ToDomain(UserRecord record)

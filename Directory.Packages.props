@@ -33,6 +33,8 @@
         <!-- Testing (runs on Microsoft.Testing.Platform, see global.json) -->
         <PackageVersion Include="Microsoft.AspNetCore.TestHost" Version="11.0.0"/>
         <PackageVersion Include="xunit.v3" Version="4.0.3"/>
+        <!-- In-process API host (WebApplicationFactory) for the Zagejmi.Api tests -->
+        <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="11.0.0"/>
         <!-- Code Analysis -->
         <PackageVersion Include="StyleCop.Analyzers" Version="1.3.180"/>
     </ItemGroup>

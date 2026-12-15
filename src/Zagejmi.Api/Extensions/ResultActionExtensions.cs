@@ -19,13 +19,22 @@ public static class ResultActionExtensions
     /// <returns>The error response.</returns>
     public static ObjectResult Error(this ControllerBase controller, ErrorDetail error)
     {
+        System.ArgumentNullException.ThrowIfNull(controller);
+        System.ArgumentNullException.ThrowIfNull(error);
+
         int status = error.Type switch
         {
             ErrorType.NotFound => StatusCodes.Status404NotFound,
             ErrorType.Conflict => StatusCodes.Status409Conflict,
             ErrorType.Forbidden => StatusCodes.Status403Forbidden,
+            ErrorType.TooManyRequests => StatusCodes.Status429TooManyRequests,
             _ => StatusCodes.Status400BadRequest,
         };
+
+        if (error.RetryAfter is { } retryAfter)
+        {
+            ZagejmiRateLimitingExtensions.SetRetryAfter(controller.Response, retryAfter);
+        }
 
         return controller.StatusCode(status, new { code = error.Code, errors = new[] { error.Message } });
     }

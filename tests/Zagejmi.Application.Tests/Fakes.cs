@@ -9,6 +9,7 @@ using Microsoft.Extensions.Options;
 
 using Zagejmi.Application.Abstractions;
 using Zagejmi.Application.Auth.Passwords;
+using Zagejmi.Application.Auth.RateLimiting;
 using Zagejmi.Application.Auth.Tokens;
 using Zagejmi.Application.Auth.Users.Abstractions;
 using Zagejmi.Application.Auth.Users.EmailVerification;
@@ -100,17 +101,25 @@ internal sealed class TestWorld
 
     public GrantRewardHandler GrantReward { get; }
 
+    public FakeClientAddress ClientAddress { get; } = new();
+
+    public FakeAttemptLimiter Attempts { get; } = new();
+
+    public AuthRateLimitOptions RateLimitOptions { get; } = new();
+
+    public AuthRateLimiter RateLimiter => new(this.Attempts, this.ClientAddress, Options.Create(this.RateLimitOptions));
+
     /// <summary>
     ///     Adds a user with a customer profile; the password is always "heslo123".
     /// </summary>
-    public (User User, CustomerProfile Customer) AddUser(string userName, bool verified)
+    public (User User, CustomerProfile Customer) AddUser(string userName, bool verified, string? email = null)
     {
         User user = new(Guid.CreateVersion7())
         {
             AuthCredentials = new AuthCredentials(
                 userName,
                 "hash:heslo123",
-                $"{userName}@example.test",
+                email ?? $"{userName}@example.test",
                 verified ? this.Clock.GetUtcNow() : null),
         };
 
@@ -170,18 +179,34 @@ internal sealed class FakeUserRepository : IUserRepository
         return Task.CompletedTask;
     }
 
+    public Dictionary<string, Guid> SignUpBonusClaims { get; } = [];
+
     public Task<bool> IsUserNameOrEmailTakenAsync(string userName, string email, CancellationToken cancellationToken = default)
     {
         return Task.FromResult(this.Items.Any(u =>
-            string.Equals(u.AuthCredentials.UserName, userName, StringComparison.OrdinalIgnoreCase)
-            || string.Equals(u.AuthCredentials.Email, email, StringComparison.OrdinalIgnoreCase)));
+            Same(u.AuthCredentials.UserName, userName)
+            || Same(u.AuthCredentials.Email, email)
+            || Same(u.AuthCredentials.UserName, email)
+            || Same(u.AuthCredentials.Email, userName)));
     }
 
     public Task<User?> GetByUserNameOrEmailAsync(string userNameOrEmail, CancellationToken cancellationToken = default)
     {
+        string identifier = userNameOrEmail.Trim();
+        bool isEmail = identifier.Contains('@', StringComparison.Ordinal);
         return Task.FromResult(this.Items.FirstOrDefault(u =>
-            string.Equals(u.AuthCredentials.UserName, userNameOrEmail, StringComparison.OrdinalIgnoreCase)
-            || string.Equals(u.AuthCredentials.Email, userNameOrEmail, StringComparison.OrdinalIgnoreCase)));
+            Same(isEmail ? u.AuthCredentials.Email : u.AuthCredentials.UserName, identifier)));
+    }
+
+    public Task<bool> TryClaimSignUpBonusAsync(Guid userId, string canonicalEmail, CancellationToken cancellationToken = default)
+    {
+        Guid owner = this.SignUpBonusClaims.TryAdd(canonicalEmail, userId) ? userId : this.SignUpBonusClaims[canonicalEmail];
+        return Task.FromResult(owner == userId);
+    }
+
+    private static bool Same(string a, string b)
+    {
+        return string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
     }
 }
 
@@ -743,4 +768,24 @@ internal sealed class FakeServiceReviewRepository : IServiceReviewRepository
 
     public Task<IReadOnlySet<Guid>> GetReviewedOrderIdsAsync(IReadOnlyCollection<Guid> orderIds, CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlySet<Guid>>(this.Items.Select(r => r.OrderId).Where(orderIds.Contains).ToHashSet());
+}
+
+internal sealed class FakeClientAddress : IClientAddressAccessor
+{
+    public string? ClientAddress { get; set; } = "203.0.113.5";
+}
+
+/// <summary>
+///     Counts attempts per key and never forgets them (window expiry is covered by the in-memory limiter's own tests).
+/// </summary>
+internal sealed class FakeAttemptLimiter : IAttemptLimiter
+{
+    public Dictionary<string, int> Counts { get; } = [];
+
+    public AttemptDecision TryAcquire(string key, RateLimitRule rule)
+    {
+        int count = this.Counts.GetValueOrDefault(key) + 1;
+        this.Counts[key] = count;
+        return count <= rule.PermitLimit ? AttemptDecision.Allowed : AttemptDecision.Rejected(rule.Window);
+    }
 }
