@@ -136,7 +136,7 @@ public static class Program
         builder.Services.AddZagejmiEmail(builder.Configuration);
 
         // Infrastructure implementations of application abstractions
-        builder.Services.AddZagejmiUsers();
+        builder.Services.AddZagejmiUsers(builder.Configuration, builder.Environment.IsProduction());
         builder.Services.AddZagejmiImages(builder.Configuration);
         builder.Services.AddZagejmiWallets(builder.Configuration);
         builder.Services.AddSingleton(TimeProvider.System);

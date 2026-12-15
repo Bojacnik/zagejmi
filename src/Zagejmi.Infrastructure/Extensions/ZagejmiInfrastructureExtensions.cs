@@ -39,15 +39,24 @@ public static class InfrastructureServiceCollectionExtensions
     ///     Adds user and profile persistence and password hashing services.
     /// </summary>
     /// <param name="services">The service collection.</param>
+    /// <param name="configuration">The application configuration (reads the password pepper).</param>
+    /// <param name="isProduction">Whether the application runs in production, where a real pepper is required.</param>
     /// <returns>The updated service collection.</returns>
-    public static IServiceCollection AddZagejmiUsers(this IServiceCollection services)
+    /// <exception cref="InvalidOperationException">In production, when no real password pepper is configured.</exception>
+    public static IServiceCollection AddZagejmiUsers(
+        this IServiceCollection services,
+        IConfiguration configuration,
+        bool isProduction)
     {
+        // Read eagerly so a missing pepper stops startup instead of the first sign-in.
+        string pepper = PasswordPepper.Read(configuration, isProduction);
+
         services.AddScoped<IUserRepository, UserRepository>();
         services.AddScoped<IProfileRepository, ProfileRepository>();
         services.AddScoped<IPlayerReviewRepository, PlayerReviewRepository>();
         services.AddScoped<IServiceReviewRepository, ServiceReviewRepository>();
         services.AddScoped<IAccessTokenRevocations, AccessTokenRevocations>();
-        services.AddSingleton<IPasswordHasher, Argon2PasswordHasher>();
+        services.AddSingleton<IPasswordHasher>(new Argon2PasswordHasher(pepper));
 
         return services;
     }
