@@ -482,7 +482,12 @@ internal sealed class FakePasswordHasher : IPasswordHasher
 
     public bool Verify(string passwordHash, string password)
     {
-        return passwordHash == $"hash:{password}";
+        return passwordHash == $"hash:{password}" || passwordHash == $"legacy:{password}";
+    }
+
+    public bool NeedsRehash(string passwordHash)
+    {
+        return passwordHash.StartsWith("legacy:", StringComparison.Ordinal);
     }
 }
 

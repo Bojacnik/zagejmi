@@ -98,7 +98,8 @@ objednávek, práh pro zobrazení hodnocení) mají rozumné výchozí hodnoty, 
 Po změně `.env` stačí `docker compose up -d` (s `IMAGE_TAG=$(cat .deployed-tag)`), viz „Na serveru“ níže.
 
 > **`PASSWORD_PEPPER` po první registraci už nikdy neměňte**: je součástí každého hashe hesla a po změně by se nikdo
-> nepřihlásil. `.env` si zálohujte mimo server (třeba ve správci hesel).
+> nepřihlásil (rotace pepperu není podporovaná). Bez něj, nebo se zástupnou hodnotou z `appsettings.json`, API
+> v produkci vůbec nenaběhne. `.env` si zálohujte mimo server (třeba ve správci hesel).
 
 ### 5. GitHub
 
