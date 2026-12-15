@@ -16,7 +16,7 @@ partial class ZagejmiUsersContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261113083422_MarkExistingUsersVerified";
+    public override string LastMigrationId => "20261215164932_AddCaseInsensitiveIdentityAndBonusClaims";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -27,6 +27,25 @@ partial class ZagejmiUsersContextModelSnapshot : ModelSnapshot
             .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
         NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
+
+        modelBuilder.Entity("Zagejmi.Infrastructure.Auth.Users.Records.SignUpBonusClaimRecord", b =>
+            {
+                b.Property<string>("CanonicalEmail")
+                    .HasMaxLength(320)
+                    .HasColumnType("character varying(320)");
+
+                b.Property<DateTimeOffset>("ClaimedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid");
+
+                b.HasKey("CanonicalEmail");
+
+                b.HasIndex("UserId");
+
+                b.ToTable("SignUpBonusClaims", "users");
+            });
 
         modelBuilder.Entity("Zagejmi.Infrastructure.Auth.Users.Records.UserRecord", b =>
             {

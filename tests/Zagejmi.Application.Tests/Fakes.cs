@@ -103,14 +103,14 @@ internal sealed class TestWorld
     /// <summary>
     ///     Adds a user with a customer profile; the password is always "heslo123".
     /// </summary>
-    public (User User, CustomerProfile Customer) AddUser(string userName, bool verified)
+    public (User User, CustomerProfile Customer) AddUser(string userName, bool verified, string? email = null)
     {
         User user = new(Guid.CreateVersion7())
         {
             AuthCredentials = new AuthCredentials(
                 userName,
                 "hash:heslo123",
-                $"{userName}@example.test",
+                email ?? $"{userName}@example.test",
                 verified ? this.Clock.GetUtcNow() : null),
         };
 
@@ -170,18 +170,34 @@ internal sealed class FakeUserRepository : IUserRepository
         return Task.CompletedTask;
     }
 
+    public Dictionary<string, Guid> SignUpBonusClaims { get; } = [];
+
     public Task<bool> IsUserNameOrEmailTakenAsync(string userName, string email, CancellationToken cancellationToken = default)
     {
         return Task.FromResult(this.Items.Any(u =>
-            string.Equals(u.AuthCredentials.UserName, userName, StringComparison.OrdinalIgnoreCase)
-            || string.Equals(u.AuthCredentials.Email, email, StringComparison.OrdinalIgnoreCase)));
+            Same(u.AuthCredentials.UserName, userName)
+            || Same(u.AuthCredentials.Email, email)
+            || Same(u.AuthCredentials.UserName, email)
+            || Same(u.AuthCredentials.Email, userName)));
     }
 
     public Task<User?> GetByUserNameOrEmailAsync(string userNameOrEmail, CancellationToken cancellationToken = default)
     {
+        string identifier = userNameOrEmail.Trim();
+        bool isEmail = identifier.Contains('@', StringComparison.Ordinal);
         return Task.FromResult(this.Items.FirstOrDefault(u =>
-            string.Equals(u.AuthCredentials.UserName, userNameOrEmail, StringComparison.OrdinalIgnoreCase)
-            || string.Equals(u.AuthCredentials.Email, userNameOrEmail, StringComparison.OrdinalIgnoreCase)));
+            Same(isEmail ? u.AuthCredentials.Email : u.AuthCredentials.UserName, identifier)));
+    }
+
+    public Task<bool> TryClaimSignUpBonusAsync(Guid userId, string canonicalEmail, CancellationToken cancellationToken = default)
+    {
+        Guid owner = this.SignUpBonusClaims.TryAdd(canonicalEmail, userId) ? userId : this.SignUpBonusClaims[canonicalEmail];
+        return Task.FromResult(owner == userId);
+    }
+
+    private static bool Same(string a, string b)
+    {
+        return string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
     }
 }
 
