@@ -127,6 +127,11 @@ git push origin master:production
 Po prvním úspěšném nasazení bude image na **github.com/Bojacnik?tab=packages**. Server se přihlašuje při každém
 nasazení dočasným tokenem, takže image může zůstat soukromý.
 
+### 7. Zálohy
+
+Po prvním nasazení (které na server nakopíruje `backup/`) zapněte denní zálohy databáze:
+`cd /opt/zagejmi && bash backup/install-host.sh` jako root, viz [Zálohy](#zálohy).
+
 ## Na serveru
 
 ```bash
@@ -140,10 +145,119 @@ docker compose restart api
 docker compose exec postgres psql -U zagejmi zagejmi
 ```
 
-**Zálohy** zatím nejsou automatické. Ruční záloha databáze:
+Zálohy databáze: viz [Zálohy](#zálohy) níže.
+
+## Zálohy
+
+Databáze se zálohuje **automaticky každý den kolem 03:30** (systemd timer `zagejmi-backup-db.timer`, skript
+[`backup/backup-db.sh`](backup/backup-db.sh) nainstalovaný jako `/usr/local/sbin/zagejmi-backup-db`):
+
+- `pg_dump -Fc` ze služby `postgres` do `/var/backups/zagejmi/daily/zagejmi-RRRR-MM-DD.dump`; před uložením se dump
+  zkontroluje (`pg_restore --list`), takže rozbitý dump nikdy nepřepíše dobrý;
+- první dump každého týdne se drží i jako `weekly/zagejmi-RRRR-Wtt.dump`;
+- drží se **14 denních a 8 týdenních** dumpů (`KEEP_DAILY`, `KEEP_WEEKLY`), starší se mažou;
+- adresář je jen pro roota (700), soubory 600;
+- volitelně **kopie mimo server** přes [restic](https://restic.net) (šifrovaná), např. na Hetzner Storage Box; bere i
+  `/opt/zagejmi/.env` (bez `PASSWORD_PEPPER` se po obnově nikdo nepřihlásí).
+
+Selhání je vidět: služba `zagejmi-backup-db.service` skončí jako *failed* a do logu jde varování s tagem
+`zagejmi-backup`.
 
 ```bash
-docker compose exec -T postgres pg_dump -U zagejmi -Fc zagejmi > zagejmi-$(date +%F).dump
+systemctl list-timers zagejmi-backup-db.timer   # kdy poběží příště
+systemctl status zagejmi-backup-db.service      # jak dopadla poslední záloha
+journalctl -t zagejmi-backup -u zagejmi-backup-db -n 50
+sudo systemctl start zagejmi-backup-db.service  # záloha hned teď
+sudo ls -l /var/backups/zagejmi/daily /var/backups/zagejmi/weekly
 ```
 
-Pro celý server stačí zapnout **Backups** v Hetzner Cloud Console (denní snapshoty, +20 % ceny serveru).
+### Instalace (jednou, jako root)
+
+Skripty na server kopíruje každé nasazení do `/opt/zagejmi/backup`. Instalace (a znovu po každé změně v `backup/`):
+
+```bash
+ssh root@<IP serveru>
+cd /opt/zagejmi && bash backup/install-host.sh
+```
+
+Nainstaluje `restic`, skripty do `/usr/local/sbin` (timer tak nikdy nespouští soubory z `/opt/zagejmi`, kam smí psát
+uživatel `deploy`), vytvoří `/etc/zagejmi/backup.env` z [`backup/backup.env.example`](backup/backup.env.example),
+zapne timer a hned udělá první zálohu.
+
+### Kopie mimo server (Hetzner Storage Box)
+
+Místní zálohy nepřežijí ztrátu serveru, proto je dobré je kopírovat jinam. Bez nastavení se kopie jen přeskočí
+(v logu „off-server copy skipped“).
+
+1. V Hetzner Console objednejte **Storage Box** (BX11 stačí), zapněte *SSH support* a vytvořte podúčet nebo použijte
+   hlavní účet `uXXXXXX`.
+2. Na serveru jako root vytvořte klíč a nahrajte ho do Storage Boxu:
+
+   ```bash
+   ssh-keygen -t ed25519 -N '' -f /root/.ssh/zagejmi_backup
+   cat /root/.ssh/zagejmi_backup.pub | ssh -p 23 uXXXXXX@uXXXXXX.your-storagebox.de install-ssh-key
+   cat >> /root/.ssh/config <<'EOF'
+   Host storagebox
+       HostName uXXXXXX.your-storagebox.de
+       User uXXXXXX
+       Port 23
+       IdentityFile /root/.ssh/zagejmi_backup
+   EOF
+   ```
+
+3. Šifrovací klíč repozitáře a inicializace (klíč si **uložte i mimo server**, třeba do správce hesel; bez něj kopii
+   nikdo nepřečte):
+
+   ```bash
+   openssl rand -hex 32 > /etc/zagejmi/restic-password && chmod 600 /etc/zagejmi/restic-password
+   RESTIC_PASSWORD_FILE=/etc/zagejmi/restic-password restic -r sftp:storagebox:zagejmi-restic init
+   ```
+
+4. V `/etc/zagejmi/backup.env` nastavte `RESTIC_REPOSITORY=sftp:storagebox:zagejmi-restic` a vyzkoušejte
+   `systemctl start zagejmi-backup-db.service`. Restic drží mimo server 14 denních, 8 týdenních a 12 měsíčních snapshotů.
+
+Přístupové údaje do repozitáře nikdy nepatří do gitu; `backup.env.example` má jen prázdná místa.
+
+### Obnova
+
+```bash
+sudo zagejmi-restore-db /var/backups/zagejmi/daily/zagejmi-2026-12-15.dump         # jen zkontroluje dump
+sudo zagejmi-restore-db /var/backups/zagejmi/daily/zagejmi-2026-12-15.dump --yes   # obnoví
+```
+
+Obnova ([`backup/restore-db.sh`](backup/restore-db.sh)) nejdřív nahraje dump do vedlejší databáze `zagejmi_restore`;
+aplikace mezitím běží dál. Teprve když se to povede, zastaví `api`, přejmenuje současnou databázi na
+`zagejmi_pre_restore_<čas>`, `zagejmi_restore` na `zagejmi` a `api` znovu spustí. Když cokoli selže, databáze zůstane,
+jak byla. Starou databázi po kontrole smažte (příkaz vypíše skript), dokud tam je, zabírá místo.
+
+Z kopie mimo server (třeba na novém serveru, kde už běží `docker compose up -d` s původním `.env`):
+
+```bash
+export RESTIC_REPOSITORY=sftp:storagebox:zagejmi-restic RESTIC_PASSWORD_FILE=/etc/zagejmi/restic-password
+restic snapshots
+restic restore latest --target /root/restore     # dumpy + .env pod /root/restore/var/backups/zagejmi a /root/restore/opt/zagejmi
+sudo zagejmi-restore-db /root/restore/var/backups/zagejmi/daily/zagejmi-RRRR-MM-DD.dump --yes
+```
+
+**Test obnovy** proti dočasnému kontejneru Postgresu (stejný image jako v produkci; produkce se nedotkne), na počítači
+s Dockerem:
+
+```bash
+bash deploy/backup/tests/run.sh            # testy skriptů se stuby (bez Dockeru)
+bash deploy/backup/tests/restore-real.sh   # skutečná záloha → poškození dat → obnova → kontrola, i přes restic
+```
+
+### Co se nezálohuje
+
+- **Obrázky v MinIO** (`zagejmi_minio_data`) a **pošta** (`zagejmi_mail_data`, `zagejmi_mail_config`): Stalwart drží
+  poštu i většinu nastavení (včetně DKIM klíčů) v RocksDB, kterou nejde spolehlivě zkopírovat za běhu, a obrázků může
+  být hodně. Pro ně (a pro celý server) zapněte **Backups** v Hetzner Cloud Console (denní snapshoty disku, +20 % ceny
+  serveru). Ruční záloha svazku s vypnutou službou, např. pošty:
+
+  ```bash
+  docker compose stop mail
+  docker run --rm -v zagejmi_mail_data:/v:ro -v "$PWD":/out alpine tar czf /out/mail-data-$(date +%F).tar.gz -C /v .
+  docker compose start mail
+  ```
+
+- `/etc/caddy/Caddyfile` a nastavení serveru: obnoví je `setup-server.sh` a tento návod.
