@@ -25,10 +25,12 @@ Skripty jsou v [mail/](mail) a nasazení je kopíruje do `/opt/zagejmi/mail`:
 
 | Skript | Spouští | K čemu |
 |---|---|---|
-| `install-host.sh` | root, jednou | blok v Caddyfile, timer na certifikát, kontrola reverzního DNS a portu 25 |
+| `install-host.sh` | root, jednou | blok v Caddyfile, timery na certifikát a hlídání pošty, kontrola reverzního DNS a portu 25 |
 | `setup-mail.sh` | deploy, kdykoli znovu | zapne a nastaví Stalwart, založí schránky, vypíše DNS záznamy |
 | `switch-smtp.sh own\|relay\|status` | deploy | přepne, kudy aplikace posílá e-maily (jen řádky `SMTP_*` v `.env` + restart aplikace) |
 | `sync-cert.sh` | timer (root) | kopie certifikátu od Caddy a jeho načtení ve Stalwartu |
+| `check-mail.sh` | timer (root), každých 5 minut | varování do logu, když se posílá přes záložní Brevo nebo mail server neodpovídá; po 3 selháních za sebou (asi 15 min) přepne zagejmi i vutregbot na Brevo (zpět ručně `switch-smtp.sh own` a `zagejmi-switch-vutregbot-smtp own`) |
+| `switch-vutregbot-smtp.sh own\|relay\|status` | root, jako `zagejmi-switch-vutregbot-smtp` | totéž pro vutregbot (`/etc/vutregbot/production.env`, port 587 STARTTLS; nastavení Brevo je v `/etc/vutregbot/smtp-relay.env`) |
 
 ## Přepnutí krok za krokem
 
@@ -68,8 +70,10 @@ Skript:
 1. Přidá do `/etc/caddy/Caddyfile` jeden nový blok pro `mx.zagejmi.cz` a další jména. Před tím soubor zazálohuje a
    pak ho ověří přes `caddy validate`. Ostatní weby (vutregbot) nemění.
 2. Nainstaluje timer na kopírování certifikátu.
-3. Počká na certifikát.
-4. Zkontroluje reverzní DNS a port 25.
+3. Nainstaluje timer `zagejmi-mail-check` (každých 5 minut), viz [Hlídání a záložní relay](#hlídání-a-záložní-relay).
+   Dokud mail server není zapnutý (krok 4), nic nehlásí.
+4. Počká na certifikát.
+5. Zkontroluje reverzní DNS a port 25.
 
 ### 4. Server, jako deploy
 
@@ -117,6 +121,67 @@ cd /opt/zagejmi && bash mail/switch-smtp.sh relay
 ```
 
 `switch-smtp.sh status` ukáže, co se právě používá. Hesla nevypisuje.
+
+## Další domény (kaimo, vutregbot)
+
+Stejný server obsluhuje i ostatní projekty na tomhle stroji, každý na vlastní subdoméně. Seznam je v `.env`:
+
+```
+MAIL_EXTRA_DOMAINS=kaimo.zagejmi.cz vutregbot.zagejmi.cz
+```
+
+`setup-mail.sh` pro každou z nich:
+
+- založí doménu a její DKIM klíče;
+- založí schránku `noreply@<doména>` s heslem v `.env` jako `MAIL_NOREPLY_PASSWORD_<JMÉNO>`, např.
+  `MAIL_NOREPLY_PASSWORD_KAIMO`;
+- přidá `postmaster@<doména>` jako alias schránky `postmaster@zagejmi.cz`;
+- vypíše jen záznamy, které pošta potřebuje: DKIM, SPF, MX, DMARC a TLS-RPT.
+
+Mail klienti a aplikace se i u subdomén připojují na `mx.zagejmi.cz`, takže subdomény nepotřebují vlastní certifikát
+ani blok v Caddy. Další doménu přidáte tak, že ji připíšete do `MAIL_EXTRA_DOMAINS` a skript pustíte znovu.
+
+**DKIM klíče se samy nemění.** Skript vypne jejich automatickou rotaci u všech domén. DNS na Wedosu se spravuje ručně,
+takže by Stalwart po rotaci podepisoval klíčem, který v DNS není, a pošta by neprošla kontrolou DKIM.
+
+`setup-mail.sh` jde pustit i před krokem 3. Bez certifikátu jen vypíše varování, server zatím použije self-signed
+certifikát a DNS záznamy vypíše i tak. Po `install-host.sh` ho pusťte znovu a certifikát se doplní.
+
+## Hlídání a záložní relay
+
+Timer `zagejmi-mail-check` (root, každých 5 minut) spouští `check-mail.sh`. Kontroluje:
+
+- jestli je kontejner `mail` ve stavu `healthy`;
+- jestli mail server přijímá spojení na portech 25, 465 a 587;
+- jestli zagejmi (`SMTP_HOST` v `.env`) a vutregbot (`Accounts__Smtp__Host` v `/etc/vutregbot/production.env`)
+  posílají přes `mx.zagejmi.cz`, a ne přes Brevo.
+
+Co se při problému stane:
+
+- Varování jde do logu: `journalctl -t zagejmi-mail`. Unit `zagejmi-mail-check.service` pak svítí v
+  `systemctl --failed`.
+- Když je mail server dole 3 kontroly za sebou (asi 15 minut), skript přepne zagejmi i vutregbot na Brevo. Nastavení
+  Brevo bere z `/opt/zagejmi/.env.smtp-relay` a `/etc/vutregbot/smtp-relay.env`. Ty soubory vznikají při přepnutí na
+  vlastní server (`own`); když chybí, skript nepřepne a do logu napíše proč.
+- Zpět na vlastní server se přepíná vždy ručně, aby se nepřepínalo tam a zpátky:
+
+```bash
+cd /opt/zagejmi && bash mail/switch-smtp.sh own
+zagejmi-switch-vutregbot-smtp own                     # jako root
+```
+
+Přepínat zpět až po opravě: `own` při stále nefunkčním serveru výpadek vrátí a kontrola pak znovu přepne na Brevo až
+po dalších 15 minutách. Výpadek samotného portu 25 (příchozí pošta) jen varuje, odesílání se nepřepíná. Přepínač
+vutregbotu si před každou změnou `production.env` nechá jeho kopii `production.env.bak-<čas>` (práva 600).
+
+Před prvním `zagejmi-switch-vutregbot-smtp own` musí proběhnout `setup-mail.sh` s `vutregbot.zagejmi.cz` v
+`MAIL_EXTRA_DOMAINS`, jinak v `.env` chybí heslo `MAIL_NOREPLY_PASSWORD_VUTREGBOT`.
+
+`check-mail.sh` i přepínač vutregbotu běží jako root, proto `install-host.sh` instaluje jejich kopie do
+`/usr/local/sbin` (vlastník root). Kopie v `/opt/zagejmi/mail` může přepsat uživatel deploy, root je nespouští. Po
+změně těchto dvou skriptů je potřeba `install-host.sh` pustit znovu, nasazení je samo neobnoví.
+
+Testy skriptů (bez Dockeru a bez roota): `bash deploy/mail/tests/run.sh`.
 
 ## Schránky a správa
 

@@ -7,7 +7,10 @@
 #      web part on 127.0.0.1:8090 and, as a side effect, gets the TLS certificate the mail server uses. Only adds this
 #      block (after a backup and `caddy validate`); other sites in the Caddyfile are not touched.
 #   2. Installs sync-cert.sh as /usr/local/sbin/zagejmi-mail-cert-sync with a daily systemd timer, and runs it.
-#   3. Checks what Hetzner has to do (reverse DNS, outgoing port 25) and says what is missing.
+#   3. Installs check-mail.sh as /usr/local/sbin/zagejmi-mail-check with a systemd timer every 5 minutes, and
+#      switch-vutregbot-smtp.sh as /usr/local/sbin/zagejmi-switch-vutregbot-smtp (root-owned copies; warnings in
+#      the journal, automatic switch to the backup relay when our mail server stays down; see deploy/MAIL.md).
+#   4. Checks what Hetzner has to do (reverse DNS, outgoing port 25) and says what is missing.
 set -euo pipefail
 
 [ "$(id -u)" = 0 ] || { echo "Run as root." >&2; exit 1; }
@@ -65,8 +68,34 @@ Persistent=true
 [Install]
 WantedBy=timers.target
 EOF
+
+# 3. Warning when the backup relay is in use or our mail server is down (every 5 minutes)
+install -m 755 mail/check-mail.sh /usr/local/sbin/zagejmi-mail-check
+# The check runs as root, so the vutregbot switch it calls is a root-owned copy too (not the deploy-writable mail/).
+install -m 755 mail/switch-vutregbot-smtp.sh /usr/local/sbin/zagejmi-switch-vutregbot-smtp
+cat > /etc/systemd/system/zagejmi-mail-check.service <<'EOF'
+[Unit]
+Description=Warn when Zagejmi mail uses the backup relay or the mail server is down
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/zagejmi-mail-check
+TimeoutStartSec=4min
+EOF
+cat > /etc/systemd/system/zagejmi-mail-check.timer <<'EOF'
+[Unit]
+Description=Check the Zagejmi mail setup every 5 minutes
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=5min
+
+[Install]
+WantedBy=timers.target
+EOF
 systemctl daemon-reload
-systemctl enable --now zagejmi-mail-cert-sync.timer > /dev/null
+systemctl enable --now zagejmi-mail-cert-sync.timer zagejmi-mail-check.timer > /dev/null
 
 echo "Waiting for Caddy to get the certificate for $MAIL_HOSTNAME ..."
 for _ in $(seq 1 30); do
