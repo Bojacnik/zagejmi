@@ -19,4 +19,12 @@ public interface IPasswordHasher
     /// <param name="password">The plain text password.</param>
     /// <returns><see langword="true" /> when the password matches; otherwise <see langword="false" />.</returns>
     bool Verify(string passwordHash, string password);
+
+    /// <summary>
+    ///     Tells whether an encoded hash uses an outdated format (for example one without the pepper) and should be
+    ///     replaced by a fresh <see cref="Hash" /> of the password once it has been verified.
+    /// </summary>
+    /// <param name="passwordHash">The stored encoded hash.</param>
+    /// <returns><see langword="true" /> when the hash should be upgraded.</returns>
+    bool NeedsRehash(string passwordHash);
 }
