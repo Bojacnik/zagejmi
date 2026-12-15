@@ -1,9 +1,7 @@
 using System;
 using System.Globalization;
 using System.IdentityModel.Tokens.Jwt;
-using System.Linq;
 using System.Security.Claims;
-using System.Security.Cryptography;
 using System.Text;
 
 using Microsoft.Extensions.Configuration;
@@ -36,44 +34,6 @@ public class TokenService : ITokenService
         this.configuration = configuration;
     }
 
-    /// <inheritdoc />
-    public string GenerateRefreshToken()
-    {
-        byte[] randomBytes = RandomNumberGenerator.GetBytes(64);
-        return Convert.ToBase64String(randomBytes);
-    }
-
-    /// <inheritdoc />
-    public string HashRefreshToken(string refreshToken)
-    {
-        byte[] input = Encoding.UTF8.GetBytes(refreshToken);
-        byte[] hash = SHA256.HashData(input);
-        return Convert.ToHexString(hash);
-    }
-
-    /// <inheritdoc />
-    public bool TryGetUserId(string jwtToken, out Guid userId)
-    {
-        userId = Guid.Empty;
-
-        if (string.IsNullOrWhiteSpace(jwtToken))
-        {
-            return false;
-        }
-
-        try
-        {
-            JwtSecurityToken token = new JwtSecurityTokenHandler().ReadJwtToken(jwtToken);
-            string? subject = token.Claims.FirstOrDefault(c => c.Type == JwtRegisteredClaimNames.Sub)?.Value;
-
-            return Guid.TryParse(subject, out userId);
-        }
-        catch
-        {
-            return false;
-        }
-    }
-
     /// <summary>
     ///     Generates a JWT token for the given user.
     /// </summary>
@@ -100,18 +60,6 @@ public class TokenService : ITokenService
             signingCredentials: credentials);
 
         return new JwtSecurityTokenHandler().WriteToken(token);
-    }
-
-    /// <inheritdoc />
-    public TimeSpan RefreshTokenLifetime
-    {
-        get
-        {
-            string? configured = this.configuration["Jwt:RefreshTokenDays"];
-            return int.TryParse(configured, NumberStyles.Integer, CultureInfo.InvariantCulture, out int days) && days > 0
-                ? TimeSpan.FromDays(days)
-                : TimeSpan.FromDays(30);
-        }
     }
 
     private int GetAccessTokenLifetimeMinutes()

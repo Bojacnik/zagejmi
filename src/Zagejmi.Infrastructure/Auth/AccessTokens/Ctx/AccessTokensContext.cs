@@ -22,11 +22,6 @@ public class AccessTokensContext : DbContext
     }
 
     /// <summary>
-    ///     Gets or sets persisted refresh tokens used for rotation/revocation checks.
-    /// </summary>
-    public DbSet<RefreshTokenRecord> RefreshTokens { get; set; }
-
-    /// <summary>
     ///     Gets or sets revoked JWT IDs for access-token blacklist checks.
     /// </summary>
     public DbSet<RevokedAccessTokenRecord> RevokedAccessTokens { get; set; }
@@ -43,25 +38,6 @@ public class AccessTokensContext : DbContext
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema("access_tokens");
-
-        modelBuilder.Entity<RefreshTokenRecord>(entity =>
-        {
-            entity.HasKey(x => x.Id);
-
-            entity.Property(x => x.TokenHash)
-                .IsRequired()
-                .HasMaxLength(256);
-
-            entity.Property(x => x.RevocationReason)
-                .HasMaxLength(256);
-
-            entity.HasIndex(x => x.TokenHash)
-                .IsUnique();
-
-            entity.HasIndex(x => new { x.UserId, x.TokenFamilyId });
-
-            entity.HasIndex(x => x.ExpiresAt);
-        });
 
         modelBuilder.Entity<RevokedAccessTokenRecord>(entity =>
         {

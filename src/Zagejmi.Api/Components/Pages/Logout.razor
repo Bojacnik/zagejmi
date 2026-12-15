@@ -29,10 +29,10 @@
         {
             if (AuthenticationStateProvider is JwtAuthenticationStateProvider jwtProvider)
             {
-                await jwtProvider.ClearTokensAsync();
+                // Revokes the token on the server (so a copied token stops working too), then forgets it here.
+                await jwtProvider.SignOutAsync();
             }
 
-            // Signing out only forgets the tokens in this browser; the server does not revoke them yet (issue #32).
             // Redirect to homepage with full page reload
             NavigationManager.NavigateTo("/", true);
         }

@@ -189,7 +189,7 @@
 
             if (AuthenticationStateProvider is JwtAuthenticationStateProvider jwtProvider)
             {
-                await jwtProvider.SetTokensAsync(result.Value.AccessToken, result.Value.RefreshToken);
+                await jwtProvider.SetTokenAsync(result.Value.AccessToken);
             }
 
             NavManager.NavigateTo(normalizedReturnUrl, forceLoad: true);

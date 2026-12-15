@@ -500,35 +500,38 @@ internal sealed class FakePasswordHasher : IPasswordHasher
     }
 }
 
-internal sealed class FakeAccessTokens : ITokenService, IRefreshTokenRepository
+internal sealed class FakeAccessTokens : ITokenService
 {
-    public TimeSpan RefreshTokenLifetime => TimeSpan.FromDays(30);
-
     public string GenerateToken(User user)
     {
         return $"jwt:{user.Id}";
     }
+}
 
-    public string GenerateRefreshToken()
-    {
-        return "refresh";
-    }
+/// <summary>
+///     In-memory list of revoked access tokens.
+/// </summary>
+internal sealed class FakeAccessTokenRevocations : IAccessTokenRevocations
+{
+    public List<Entry> Revoked { get; } = [];
 
-    public string HashRefreshToken(string refreshToken)
+    public Task RevokeAsync(
+        Guid userId,
+        string jwtId,
+        DateTimeOffset expiresAt,
+        string reason,
+        CancellationToken cancellationToken = default)
     {
-        return $"hash:{refreshToken}";
-    }
-
-    public bool TryGetUserId(string jwtToken, out Guid userId)
-    {
-        userId = Guid.Empty;
-        return false;
-    }
-
-    public Task AddAsync(Guid userId, string tokenHash, DateTimeOffset expiresAt, CancellationToken cancellationToken = default)
-    {
+        this.Revoked.Add(new Entry(userId, jwtId, expiresAt, reason));
         return Task.CompletedTask;
     }
+
+    public Task<bool> IsRevokedAsync(string jwtId, CancellationToken cancellationToken = default)
+    {
+        return Task.FromResult(this.Revoked.Exists(e => e.JwtId == jwtId));
+    }
+
+    internal sealed record Entry(Guid UserId, string JwtId, DateTimeOffset ExpiresAt, string Reason);
 }
 
 /// <summary>

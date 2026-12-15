@@ -199,7 +199,7 @@ public sealed class AuthRateLimitingTests
     private static LoginUserHandler NewLoginHandler(TestWorld world)
     {
         FakeAccessTokens tokens = new();
-        return new LoginUserHandler(world.Users, new FakePasswordHasher(), tokens, tokens, world.RateLimiter);
+        return new LoginUserHandler(world.Users, new FakePasswordHasher(), tokens, world.RateLimiter);
     }
 
     private static CreateUserHandler NewCreateHandler(TestWorld world)

@@ -1,14 +1,13 @@
-using System;
 using System.IdentityModel.Tokens.Jwt;
 using System.Text;
 
 using Microsoft.AspNetCore.Authentication.JwtBearer;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Tokens;
 
-using Zagejmi.Infrastructure.Auth.AccessTokens.Ctx;
+using Zagejmi.Api.Services;
+using Zagejmi.Application.Auth.Tokens;
 
 namespace Zagejmi.Api.Extensions;
 
@@ -17,6 +16,29 @@ namespace Zagejmi.Api.Extensions;
 /// </summary>
 public static class AuthenticationServiceCollectionExtensions
 {
+    /// <summary>
+    ///     Builds the rules every access token must pass: our signature, issuer and audience, and not expired. The API
+    ///     (bearer tokens) and the Blazor circuit (<see cref="AccessTokenValidator" />) use the same rules.
+    /// </summary>
+    /// <param name="configuration">The configuration with the <c>Jwt</c> section.</param>
+    /// <returns>The validation parameters.</returns>
+    public static TokenValidationParameters CreateTokenValidationParameters(IConfiguration configuration)
+    {
+        return new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidateAudience = true,
+            ValidateLifetime = true,
+            ValidateIssuerSigningKey = true,
+            RequireExpirationTime = true,
+            RequireSignedTokens = true,
+            ValidAlgorithms = [SecurityAlgorithms.HmacSha256],
+            ValidIssuer = configuration["Jwt:Issuer"],
+            ValidAudience = configuration["Jwt:Audience"],
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(configuration["Jwt:Key"]!)),
+        };
+    }
+
     /// <summary>
     ///     Configures JWT authentication for the Zagejmi application using the provided configuration settings.
     /// </summary>
@@ -27,20 +49,13 @@ public static class AuthenticationServiceCollectionExtensions
         this IServiceCollection services,
         IConfiguration configuration)
     {
+        services.AddScoped<AccessTokenValidator>();
+
         services
             .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             .AddJwtBearer(options =>
             {
-                options.TokenValidationParameters = new TokenValidationParameters
-                {
-                    ValidateIssuer = true,
-                    ValidateAudience = true,
-                    ValidateLifetime = true,
-                    ValidateIssuerSigningKey = true,
-                    ValidIssuer = configuration["Jwt:Issuer"],
-                    ValidAudience = configuration["Jwt:Audience"],
-                    IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(configuration["Jwt:Key"]!)),
-                };
+                options.TokenValidationParameters = CreateTokenValidationParameters(configuration);
                 options.Events = new JwtBearerEvents
                 {
                     OnTokenValidated = async context =>
@@ -52,14 +67,10 @@ public static class AuthenticationServiceCollectionExtensions
                             return;
                         }
 
-                        AccessTokensContext dbContext = context.HttpContext.RequestServices
-                            .GetRequiredService<AccessTokensContext>();
+                        IAccessTokenRevocations revocations = context.HttpContext.RequestServices
+                            .GetRequiredService<IAccessTokenRevocations>();
 
-                        bool isRevoked = await dbContext.RevokedAccessTokens
-                            .AsNoTracking()
-                            .AnyAsync(x => x.JwtId == jti && x.ExpiresAt > DateTimeOffset.UtcNow);
-
-                        if (isRevoked)
+                        if (await revocations.IsRevokedAsync(jti, context.HttpContext.RequestAborted))
                         {
                             context.Fail("Token has been revoked.");
                         }

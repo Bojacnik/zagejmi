@@ -57,7 +57,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddScoped<IProfileRepository, ProfileRepository>();
         services.AddScoped<IPlayerReviewRepository, PlayerReviewRepository>();
         services.AddScoped<IServiceReviewRepository, ServiceReviewRepository>();
-        services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
+        services.AddScoped<IAccessTokenRevocations, AccessTokenRevocations>();
         services.AddSingleton<IPasswordHasher>(new Argon2PasswordHasher(pepper));
 
         return services;

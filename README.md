@@ -53,7 +53,7 @@ Každý DbContext má vlastní schéma a vlastní migrace; aplikace je při star
 | `ZagejmiUsersContext` | `users` | `Migrations/Users` | uživatelé, ověření e-mailu, Ghost Mode, nárok na registrační bonus (jeden na e-mailovou schránku) |
 | `ProfilesContext` | `profiles` | `Migrations/Profiles` | profily, služby, doporučení (`PlayerReviews`), recenze služeb (`ServiceReviews`) |
 | `WalletsContext` | `wallets` | `Migrations/Wallets` | účty, ledger, bonusy a objednávky (objednávka a její pohyb Goinů se ukládají v jedné transakci) |
-| `AccessTokensContext`, `BlobImagesContext` | `access_tokens`, `image_blobs` | `Migrations/AccessTokens`, `Migrations/BlobImages` | refresh tokeny, metadata obrázků |
+| `AccessTokensContext`, `BlobImagesContext` | `access_tokens`, `image_blobs` | `Migrations/AccessTokens`, `Migrations/BlobImages` | odvolané přístupové tokeny (odhlášení), metadata obrázků |
 
 ```bash
 dotnet ef migrations add <Nazev> --context ProfilesContext \
