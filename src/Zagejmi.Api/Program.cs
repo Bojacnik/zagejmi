@@ -21,6 +21,7 @@ using Zagejmi.Application.Auth.Users.CreateUser;
 using Zagejmi.Application.Auth.Users.DeleteUser;
 using Zagejmi.Application.Auth.Users.EmailVerification;
 using Zagejmi.Application.Auth.Users.LoginUser;
+using Zagejmi.Application.Auth.Users.LogoutUser;
 using Zagejmi.Application.Auth.Users.ResendVerificationEmail;
 using Zagejmi.Application.Auth.Users.SetDefaultProfile;
 using Zagejmi.Application.Auth.Users.SetGhostMode;
@@ -144,6 +145,7 @@ public static class Program
         builder.Services.AddScoped<CreateUserHandler>();
         builder.Services.AddScoped<DeleteUserHandler>();
         builder.Services.AddScoped<LoginUserHandler>();
+        builder.Services.AddScoped<LogoutUserHandler>();
         builder.Services.AddScoped<SetDefaultProfileHandler>();
         builder.Services.AddScoped<SetGhostModeHandler>();
         builder.Services.AddScoped<CreatePlayerProfileHandler>();
@@ -181,6 +183,7 @@ public static class Program
         // Blazor (interactive server) UI
         builder.Services.AddRazorComponents().AddInteractiveServerComponents();
         builder.Services.AddCascadingAuthenticationState();
+        builder.Services.AddScoped<IAccessTokenStorage, ProtectedLocalAccessTokenStorage>();
         builder.Services.AddScoped<AuthenticationStateProvider, JwtAuthenticationStateProvider>();
 
         // HTTP clients used by the Blazor pages. "WriteAPI" is a leftover name from the read/write split and now

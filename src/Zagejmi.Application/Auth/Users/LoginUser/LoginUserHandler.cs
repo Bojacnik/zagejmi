@@ -1,4 +1,3 @@
-using System;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -12,7 +11,8 @@ using Zagejmi.Shared;
 namespace Zagejmi.Application.Auth.Users.LoginUser;
 
 /// <summary>
-///     Signs a user in: verifies the credentials and issues an access token together with a refresh token.
+///     Signs a user in: verifies the credentials and issues an access token. There are no refresh tokens: the user
+///     signs in again when the access token expires, and signing out revokes it (see LogoutUserHandler).
 /// </summary>
 public class LoginUserHandler : IHandlerRequest<LoginUserCommand, Result<LoginUserResult>>
 {
@@ -30,7 +30,6 @@ public class LoginUserHandler : IHandlerRequest<LoginUserCommand, Result<LoginUs
     private readonly IUserRepository userRepository;
     private readonly IPasswordHasher passwordHasher;
     private readonly ITokenService tokenService;
-    private readonly IRefreshTokenRepository refreshTokenRepository;
 
     /// <summary>
     ///     Initializes a new instance of the <see cref="LoginUserHandler" /> class.
@@ -38,25 +37,22 @@ public class LoginUserHandler : IHandlerRequest<LoginUserCommand, Result<LoginUs
     /// <param name="userRepository">The user repository.</param>
     /// <param name="passwordHasher">The password hasher.</param>
     /// <param name="tokenService">The token service.</param>
-    /// <param name="refreshTokenRepository">The refresh token store.</param>
     public LoginUserHandler(
         IUserRepository userRepository,
         IPasswordHasher passwordHasher,
-        ITokenService tokenService,
-        IRefreshTokenRepository refreshTokenRepository)
+        ITokenService tokenService)
     {
         this.userRepository = userRepository;
         this.passwordHasher = passwordHasher;
         this.tokenService = tokenService;
-        this.refreshTokenRepository = refreshTokenRepository;
     }
 
     /// <summary>
-    ///     Verifies the credentials and issues tokens.
+    ///     Verifies the credentials and issues an access token.
     /// </summary>
     /// <param name="request">The sign-in data.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>The issued tokens, or a validation failure.</returns>
+    /// <returns>The issued token, or a validation failure.</returns>
     public async Task<Result<LoginUserResult>> Handle(
         LoginUserCommand request,
         CancellationToken cancellationToken = default)
@@ -84,14 +80,7 @@ public class LoginUserHandler : IHandlerRequest<LoginUserCommand, Result<LoginUs
         }
 
         string accessToken = this.tokenService.GenerateToken(user);
-        string refreshToken = this.tokenService.GenerateRefreshToken();
 
-        await this.refreshTokenRepository.AddAsync(
-            user.Id,
-            this.tokenService.HashRefreshToken(refreshToken),
-            DateTimeOffset.UtcNow.Add(this.tokenService.RefreshTokenLifetime),
-            cancellationToken);
-
-        return new LoginUserResult(user.Id, accessToken, refreshToken);
+        return new LoginUserResult(user.Id, accessToken);
     }
 }

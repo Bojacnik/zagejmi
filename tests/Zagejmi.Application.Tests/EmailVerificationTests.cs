@@ -133,7 +133,7 @@ public sealed class EmailVerificationTests
         TestWorld world = new();
         world.AddUser("jana", verified: false);
         FakeAccessTokens tokens = new();
-        LoginUserHandler handler = new(world.Users, new FakePasswordHasher(), tokens, tokens);
+        LoginUserHandler handler = new(world.Users, new FakePasswordHasher(), tokens);
 
         Result<LoginUserResult> wrongPassword = await handler.Handle(
             new LoginUserCommand { UserIdentifier = "jana", Password = "spatne" },
@@ -152,7 +152,7 @@ public sealed class EmailVerificationTests
         TestWorld world = new();
         world.AddUser("jana", verified: true);
         FakeAccessTokens tokens = new();
-        LoginUserHandler handler = new(world.Users, new FakePasswordHasher(), tokens, tokens);
+        LoginUserHandler handler = new(world.Users, new FakePasswordHasher(), tokens);
 
         Result<LoginUserResult> result = await handler.Handle(
             new LoginUserCommand { UserIdentifier = "jana@example.test", Password = "heslo123" },

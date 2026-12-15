@@ -3,95 +3,159 @@ using System.Collections.Generic;
 using System.IdentityModel.Tokens.Jwt;
 using System.Linq;
 using System.Security.Claims;
+using System.Threading;
 using System.Threading.Tasks;
 
 using Microsoft.AspNetCore.Components.Authorization;
-using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage;
+
+using Zagejmi.Application.Auth.Users.LogoutUser;
 
 namespace Zagejmi.Api.Services;
 
 /// <summary>
-///     Authentication state provider backed by protected browser storage for JWT mode.
+///     Authentication state of one Blazor circuit, backed by the access token in protected browser storage. The token is
+///     trusted only after the same checks the API does (signature, issuer, audience, lifetime, revocation), and an open
+///     circuit re-checks it periodically, so signing out elsewhere or the token expiring ends the session here too.
 /// </summary>
-public sealed class JwtAuthenticationStateProvider : AuthenticationStateProvider
+public sealed class JwtAuthenticationStateProvider : AuthenticationStateProvider, IDisposable
 {
-    private const string AccessTokenKey = "auth.access-token";
-    private const string RefreshTokenKey = "auth.refresh-token";
+    /// <summary>
+    ///     How often an open circuit re-checks its token.
+    /// </summary>
+    public static readonly TimeSpan RevalidationInterval = TimeSpan.FromMinutes(1);
 
-    private readonly ProtectedLocalStorage protectedLocalStorage;
+    private readonly IAccessTokenStorage storage;
+    private readonly AccessTokenValidator validator;
+    private readonly LogoutUserHandler logoutHandler;
+    private readonly CancellationTokenSource revalidationStop = new();
+
+    private string? currentToken;
+    private int revalidationStarted;
 
     /// <summary>
     ///     Initializes a new instance of the <see cref="JwtAuthenticationStateProvider" /> class.
     /// </summary>
-    /// <param name="protectedLocalStorage">Protected local storage accessor.</param>
-    public JwtAuthenticationStateProvider(ProtectedLocalStorage protectedLocalStorage)
+    /// <param name="storage">Where the access token is kept in the browser.</param>
+    /// <param name="validator">Checks the access token like the API does.</param>
+    /// <param name="logoutHandler">Revokes the token on sign-out.</param>
+    public JwtAuthenticationStateProvider(
+        IAccessTokenStorage storage,
+        AccessTokenValidator validator,
+        LogoutUserHandler logoutHandler)
     {
-        this.protectedLocalStorage = protectedLocalStorage;
+        this.storage = storage;
+        this.validator = validator;
+        this.logoutHandler = logoutHandler;
     }
 
     /// <inheritdoc />
     public override async Task<AuthenticationState> GetAuthenticationStateAsync()
     {
-        string? token = await this.GetAccessTokenAsync();
+        string? token = await this.storage.GetAsync();
         if (string.IsNullOrWhiteSpace(token))
         {
+            this.currentToken = null;
             return Anonymous();
         }
 
-        ClaimsIdentity identity = CreateIdentity(token);
-        if (!identity.IsAuthenticated)
+        ValidatedAccessToken? validated = await this.validator.ValidateAsync(token);
+        if (validated is null)
         {
-            await this.ClearTokensAsync();
+            // Forged, expired or revoked: never trust it again in this browser.
+            this.currentToken = null;
+            await this.storage.DeleteAsync();
             return Anonymous();
         }
 
-        return new AuthenticationState(new ClaimsPrincipal(identity));
+        this.Track(token);
+        return Authenticated(token, validated);
     }
 
     /// <summary>
-    ///     Persists access and refresh tokens and notifies authentication state change.
+    ///     Stores a freshly issued access token and publishes the signed-in state.
     /// </summary>
     /// <param name="accessToken">JWT access token.</param>
-    /// <param name="refreshToken">Refresh token.</param>
-    /// <returns>A task that completes after tokens are stored and state is refreshed.</returns>
-    public async Task SetTokensAsync(string accessToken, string refreshToken)
+    /// <returns>A task that completes after the token is stored and the state is published.</returns>
+    public async Task SetTokenAsync(string accessToken)
     {
-        await this.protectedLocalStorage.SetAsync(AccessTokenKey, accessToken);
-        await this.protectedLocalStorage.SetAsync(RefreshTokenKey, refreshToken);
+        ValidatedAccessToken? validated = await this.validator.ValidateAsync(accessToken);
+        if (validated is null)
+        {
+            await this.ClearTokensAsync();
+            return;
+        }
 
-        ClaimsIdentity identity = CreateIdentity(accessToken);
-        this.NotifyAuthenticationStateChanged(Task.FromResult(new AuthenticationState(new ClaimsPrincipal(identity))));
+        await this.storage.SetAsync(accessToken);
+        this.Track(accessToken);
+        this.NotifyAuthenticationStateChanged(Task.FromResult(Authenticated(accessToken, validated)));
     }
 
     /// <summary>
-    ///     Removes stored tokens and transitions to anonymous state.
+    ///     Signs out: revokes the access token on the server (so copies of it stop working), then forgets it here.
     /// </summary>
-    /// <returns>A task that completes after tokens are removed and anonymous state is published.</returns>
+    /// <returns>A task that completes after the token is revoked and removed.</returns>
+    public async Task SignOutAsync()
+    {
+        try
+        {
+            string? token = await this.storage.GetAsync() ?? this.currentToken;
+            ValidatedAccessToken? validated = token is null ? null : await this.validator.ValidateAsync(token);
+            if (validated is not null)
+            {
+                await this.logoutHandler.Handle(
+                    new LogoutUserCommand(validated.UserId, validated.JwtId, validated.ExpiresAt));
+            }
+        }
+        finally
+        {
+            await this.ClearTokensAsync();
+        }
+    }
+
+    /// <summary>
+    ///     Forgets the stored token without revoking it and transitions to the anonymous state.
+    /// </summary>
+    /// <returns>A task that completes after the token is removed and the anonymous state is published.</returns>
     public async Task ClearTokensAsync()
     {
-        await this.protectedLocalStorage.DeleteAsync(AccessTokenKey);
-        await this.protectedLocalStorage.DeleteAsync(RefreshTokenKey);
+        this.currentToken = null;
+        await this.storage.DeleteAsync();
         this.NotifyAuthenticationStateChanged(Task.FromResult(Anonymous()));
     }
 
     /// <summary>
-    ///     Reads the current access token from protected storage.
+    ///     Re-checks the token this circuit is signed in with and publishes the anonymous state when it is no longer
+    ///     valid (revoked, expired). Runs periodically; public so it can be tested.
     /// </summary>
-    /// <returns>Stored access token when available; otherwise <see langword="null" />.</returns>
-    public async Task<string?> GetAccessTokenAsync()
+    /// <param name="cancellationToken">A token to cancel the check.</param>
+    /// <returns><see langword="true" /> while the circuit stays signed in.</returns>
+    public async Task<bool> RevalidateAsync(CancellationToken cancellationToken = default)
     {
-        try
+        string? token = this.currentToken;
+        if (token is null)
         {
-            ProtectedBrowserStorageResult<string> stored =
-                await this.protectedLocalStorage.GetAsync<string>(AccessTokenKey);
+            return false;
+        }
 
-            return stored.Success ? stored.Value : null;
-        }
-        catch (InvalidOperationException)
+        if (await this.validator.ValidateAsync(token, cancellationToken) is not null)
         {
-            // During static prerender, JS interop is unavailable.
-            return null;
+            return true;
         }
+
+        // Only sign out if no other token was stored in the meantime.
+        if (Interlocked.CompareExchange(ref this.currentToken, null, token) == token)
+        {
+            this.NotifyAuthenticationStateChanged(Task.FromResult(Anonymous()));
+        }
+
+        return false;
+    }
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        this.revalidationStop.Cancel();
+        this.revalidationStop.Dispose();
     }
 
     private static AuthenticationState Anonymous()
@@ -99,42 +163,56 @@ public sealed class JwtAuthenticationStateProvider : AuthenticationStateProvider
         return new AuthenticationState(new ClaimsPrincipal(new ClaimsIdentity()));
     }
 
-    private static ClaimsIdentity CreateIdentity(string jwtToken)
+    private static AuthenticationState Authenticated(string token, ValidatedAccessToken validated)
     {
+        List<Claim> claims = validated.Claims.ToList();
+        claims.Add(new Claim("access_token", token));
+        claims.Add(new Claim(ClaimTypes.NameIdentifier, validated.UserId.ToString()));
+
+        string? email = claims.FirstOrDefault(c => c.Type == JwtRegisteredClaimNames.Email)?.Value;
+        if (!string.IsNullOrWhiteSpace(email))
+        {
+            claims.Add(new Claim(ClaimTypes.Email, email));
+        }
+
+        string? username = claims.FirstOrDefault(c => c.Type == JwtRegisteredClaimNames.UniqueName)?.Value;
+        if (!string.IsNullOrWhiteSpace(username))
+        {
+            claims.Add(new Claim(ClaimTypes.Name, username));
+        }
+
+        return new AuthenticationState(new ClaimsPrincipal(new ClaimsIdentity(claims, "jwt")));
+    }
+
+    private void Track(string token)
+    {
+        this.currentToken = token;
+        if (Interlocked.Exchange(ref this.revalidationStarted, 1) == 0)
+        {
+            _ = this.RevalidatePeriodicallyAsync(this.revalidationStop.Token);
+        }
+    }
+
+    private async Task RevalidatePeriodicallyAsync(CancellationToken cancellationToken)
+    {
+        using PeriodicTimer timer = new(RevalidationInterval);
         try
         {
-            JwtSecurityToken token = new JwtSecurityTokenHandler().ReadJwtToken(jwtToken);
-            if (token.ValidTo <= DateTime.UtcNow)
+            while (await timer.WaitForNextTickAsync(cancellationToken))
             {
-                return new ClaimsIdentity();
+                try
+                {
+                    await this.RevalidateAsync(cancellationToken);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    // A database hiccup must not sign the user out or crash the circuit; the next tick retries.
+                }
             }
-
-            var claims = token.Claims.ToList();
-            claims.Add(new Claim("access_token", jwtToken));
-
-            string? subject = claims.FirstOrDefault(c => c.Type == JwtRegisteredClaimNames.Sub)?.Value;
-            if (!string.IsNullOrWhiteSpace(subject) && claims.All(c => c.Type != ClaimTypes.NameIdentifier))
-            {
-                claims.Add(new Claim(ClaimTypes.NameIdentifier, subject));
-            }
-
-            string? email = claims.FirstOrDefault(c => c.Type == JwtRegisteredClaimNames.Email)?.Value;
-            if (!string.IsNullOrWhiteSpace(email) && claims.All(c => c.Type != ClaimTypes.Email))
-            {
-                claims.Add(new Claim(ClaimTypes.Email, email));
-            }
-
-            string? username = claims.FirstOrDefault(c => c.Type == JwtRegisteredClaimNames.UniqueName)?.Value;
-            if (!string.IsNullOrWhiteSpace(username) && claims.All(c => c.Type != ClaimTypes.Name))
-            {
-                claims.Add(new Claim(ClaimTypes.Name, username));
-            }
-
-            return new ClaimsIdentity(claims, "jwt");
         }
-        catch
+        catch (OperationCanceledException)
         {
-            return new ClaimsIdentity();
+            // The circuit ended.
         }
     }
 }

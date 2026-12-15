@@ -117,7 +117,7 @@ public class UserController : ControllerBase
     /// </summary>
     /// <param name="command">The sign-in data.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>The access and refresh tokens.</returns>
+    /// <returns>The access token (sign out with <c>POST logout</c> to revoke it).</returns>
     [HttpPost("login")]
     [AllowAnonymous]
     public async Task<IActionResult> Login([FromBody] LoginUserCommand command, CancellationToken cancellationToken)
@@ -125,7 +125,7 @@ public class UserController : ControllerBase
         Result<LoginUserResult> result = await this.loginUserHandler.Handle(command, cancellationToken);
 
         return result.IsSuccess
-            ? this.Ok(new { accessToken = result.Value.AccessToken, refreshToken = result.Value.RefreshToken })
+            ? this.Ok(new { accessToken = result.Value.AccessToken })
             : this.Error(result.Error!);
     }
 
