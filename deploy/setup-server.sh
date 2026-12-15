@@ -20,7 +20,7 @@ echo "==> Updating packages"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -q
 apt-get upgrade -yq
-apt-get install -yq ca-certificates curl ufw unattended-upgrades
+apt-get install -yq ca-certificates curl ufw unattended-upgrades restic
 
 echo "==> Installing Docker"
 if ! command -v docker > /dev/null; then
@@ -61,4 +61,5 @@ dpkg-reconfigure -f noninteractive unattended-upgrades
 
 echo
 echo "Done. Next: create $APP_DIR/.env from deploy/.env.example (as the deploy user, chmod 600),"
-echo "then push to the production branch."
+echo "then push to the production branch. After the first deploy, as root: cd $APP_DIR && bash backup/install-host.sh"
+echo "(daily database backups, deploy/README.md \"Zálohy\")."

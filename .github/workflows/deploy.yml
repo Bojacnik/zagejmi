@@ -112,9 +112,11 @@ jobs:
           printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
           chmod 600 ~/.ssh/id_ed25519 ~/.ssh/known_hosts
 
-      - name: Copy compose file and mail scripts
+      - name: Copy compose file, mail and backup scripts
         # deploy/mail → /opt/zagejmi/mail (setup and switch of our own mail server, see deploy/MAIL.md).
-        run: scp -o BatchMode=yes -r deploy/compose.yaml deploy/mail "$SSH_TARGET:/opt/zagejmi/"
+        # deploy/backup → /opt/zagejmi/backup (database backups; installed by root with backup/install-host.sh, which
+        # copies the scripts to /usr/local/sbin, so nothing in here runs as root on its own).
+        run: scp -o BatchMode=yes -r deploy/compose.yaml deploy/mail deploy/backup "$SSH_TARGET:/opt/zagejmi/"
 
       - name: Pull and start
         env:
