@@ -184,5 +184,10 @@ public sealed class RateLimitingApiTests
         {
             return Task.FromResult<User?>(null);
         }
+
+        public Task<bool> TryClaimSignUpBonusAsync(Guid userId, string canonicalEmail, CancellationToken cancellationToken = default)
+        {
+            throw new NotSupportedException();
+        }
     }
 }
