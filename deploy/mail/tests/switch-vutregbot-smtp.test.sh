@@ -73,4 +73,21 @@ test_status_does_not_print_password() {
     grep -q "= our own mail server" "$SANDBOX/out" || fail "status did not say own server"
 }
 
+test_rewrite_keeps_a_private_backup() {
+    app_env_own; vb_env_relay; cp "$VUTREGBOT_ENV" "$SANDBOX/before"
+    switch own
+    bak=$(ls "$VUTREGBOT_ENV".bak-* 2> /dev/null | head -n 1)
+    [ -n "$bak" ] || { fail "no backup of production.env"; return; }
+    cmp -s "$bak" "$SANDBOX/before" || fail "backup differs from the original"
+    assert_eq "$(stat -c %a "$bak")" 600 "backup mode"
+    [ -z "$(ls "$SANDBOX/etc" | grep -v -e '^production.env' -e '^smtp-relay.env$')" ] || fail "temp file left behind"
+}
+
+test_relay_does_not_write_empty_keys() {
+    app_env_own; vb_env_relay; sed -i '/^Accounts__Smtp__UseSsl=/d' "$VUTREGBOT_ENV"
+    switch own; switch relay
+    ! grep -qx 'Accounts__Smtp__UseSsl=' "$VUTREGBOT_ENV" || fail "empty UseSsl written back"
+    ! grep -qx 'Accounts__Smtp__UseSsl=' "$VUTREGBOT_RELAY_FILE" || fail "empty UseSsl saved"
+}
+
 run_tests

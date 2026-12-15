@@ -114,4 +114,29 @@ test_install_host_puts_vutregbot_switch_in_root_path() {
         "$MAIL_DIR/install-host.sh" || fail "install-host.sh does not install the vutregbot switch to /usr/local/sbin"
 }
 
+test_port_25_alone_does_not_fail_over() {
+    app_env_own; stub_vutregbot_switch; echo SMTP_HOST=smtp-relay.brevo.com > "$ZAGEJMI_DIR/.env.smtp-relay"
+    echo 25 > "$SANDBOX/ports_down"; echo 2 > "$STATE_FILE"
+    check
+    assert_called "port 25"
+    assert_not_called runuser
+    assert_eq "$(rc)" 1 "exit code"
+}
+
+test_garbage_state_file_counts_from_zero() {
+    app_env_own; stub_vutregbot_switch; echo SMTP_HOST=smtp-relay.brevo.com > "$ZAGEJMI_DIR/.env.smtp-relay"
+    touch "$SANDBOX/ports_down"; echo garbage > "$STATE_FILE"
+    check
+    assert_eq "$(cat "$STATE_FILE")" 1 "fail counter"
+    assert_not_called runuser
+}
+
+test_relay_warning_names_no_missing_backup() {
+    app_env_own; stub_vutregbot_switch
+    echo Accounts__Smtp__Host=smtp-relay.brevo.com > "$VUTREGBOT_ENV"
+    check
+    assert_called "vutregbot sends through the BACKUP relay"
+    assert_not_called ".bak-"
+}
+
 run_tests

@@ -170,6 +170,10 @@ cd /opt/zagejmi && bash mail/switch-smtp.sh own
 zagejmi-switch-vutregbot-smtp own                     # jako root
 ```
 
+Přepínat zpět až po opravě: `own` při stále nefunkčním serveru výpadek vrátí a kontrola pak znovu přepne na Brevo až
+po dalších 15 minutách. Výpadek samotného portu 25 (příchozí pošta) jen varuje, odesílání se nepřepíná. Přepínač
+vutregbotu si před každou změnou `production.env` nechá jeho kopii `production.env.bak-<čas>` (práva 600).
+
 Před prvním `zagejmi-switch-vutregbot-smtp own` musí proběhnout `setup-mail.sh` s `vutregbot.zagejmi.cz` v
 `MAIL_EXTRA_DOMAINS`, jinak v `.env` chybí heslo `MAIL_NOREPLY_PASSWORD_VUTREGBOT`.
 

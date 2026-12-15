@@ -18,10 +18,11 @@ app_get() { sed -n "s/^$1=//p" "$APP_DIR/.env" | tail -n 1; }
 mail_host=$(app_get MAIL_HOSTNAME)
 domain=$(app_get DOMAIN)
 
-# Rewrites the given KEY=value lines (from stdin) in the env file, adding the ones that are missing.
+# Rewrites the given KEY=value lines (from stdin) in the env file, adding the ones that are missing. Keeps a private
+# copy of the old file (<file>.bak-<time>) and swaps the new one in atomically with the same owner and mode.
 apply() {
     python3 -c '
-import sys
+import os, shutil, sys, time
 f = sys.argv[1]
 new = dict(l.rstrip("\n").split("=", 1) for l in sys.stdin if "=" in l)
 out, seen = [], set()
@@ -33,7 +34,18 @@ for l in open(f).read().splitlines():
     else:
         out.append(l)
 out += [f"{k}={v}" for k, v in new.items() if k not in seen]
-open(f, "w").write("\n".join(out) + "\n")
+st = os.stat(f)
+bak = f + time.strftime(".bak-%Y%m%d%H%M%S")
+shutil.copyfile(f, bak)
+os.chmod(bak, 0o600)
+tmp = f + ".tmp"
+with open(tmp, "w") as t:
+    t.write("\n".join(out) + "\n")
+    t.flush()
+    os.fsync(t.fileno())
+os.chown(tmp, st.st_uid, st.st_gid)
+os.chmod(tmp, st.st_mode & 0o7777)
+os.replace(tmp, f)
 ' "$ENV_FILE"
 }
 
@@ -53,7 +65,11 @@ case "${1:-}" in
         pw=$(app_get MAIL_NOREPLY_PASSWORD_VUTREGBOT)
         [ -n "$mail_host" ] && [ -n "$pw" ] || { echo "Mail server not set up (setup-mail.sh)." >&2; exit 1; }
         if [ "$(env_get Accounts__Smtp__Host)" != "$mail_host" ]; then
-            for k in $KEYS; do printf 'Accounts__Smtp__%s=%s\n' "$k" "$(env_get "Accounts__Smtp__$k")"; done > "$RELAY_FILE"
+            # Only keys that are set: an empty value written back later could stop vutregbot from starting.
+            for k in $KEYS; do
+                v=$(env_get "Accounts__Smtp__$k")
+                [ -z "$v" ] || printf 'Accounts__Smtp__%s=%s\n' "$k" "$v"
+            done > "$RELAY_FILE"
         fi
         printf '%s\n' "Accounts__Smtp__Host=$mail_host" "Accounts__Smtp__Port=587" \
             "Accounts__Smtp__Username=noreply@vutregbot.$domain" "Accounts__Smtp__Password=$pw" \

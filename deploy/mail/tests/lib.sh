@@ -5,7 +5,7 @@ MAIL_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 
 # make_sandbox: sets SANDBOX, ZAGEJMI_DIR, VUTREGBOT_ENV, VUTREGBOT_RELAY_FILE, STATE_FILE, FAIL_LIMIT and PATH.
 # Knobs: $SANDBOX/health (the mail container health: healthy, unhealthy, or empty = no container),
-#        $SANDBOX/ports_down (exists = TCP connections to the mail ports fail).
+#        $SANDBOX/ports_down (missing = mail ports up; empty = all down; else the listed ports are down).
 make_sandbox() {
     SANDBOX=$(mktemp -d)
     export SANDBOX
@@ -32,7 +32,11 @@ STUB
 echo "timeout $*" >> "$SANDBOX/calls.log"
 shift
 [ "$1" = docker ] && exec "$@"
-[ ! -e "$SANDBOX/ports_down" ]
+# ports_down: missing = all ports up; empty = all down; otherwise the listed ports (one per line) are down.
+[ -e "$SANDBOX/ports_down" ] || exit 0
+[ -s "$SANDBOX/ports_down" ] || exit 1
+last=${!#}; port=${last##*/}
+! grep -qx "$port" "$SANDBOX/ports_down"
 STUB
     for c in logger runuser systemctl sleep; do
         printf '#!/usr/bin/env bash\necho "%s $*" >> "$SANDBOX/calls.log"\n' "$c" > "$SANDBOX/bin/$c"

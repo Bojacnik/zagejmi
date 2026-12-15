@@ -39,17 +39,20 @@ if [ "$(timeout 30 docker compose ps --format '{{.Health}}' mail 2> /dev/null)" 
     warn "The mail container is not healthy: mail is not being delivered by our own server."
     down=1
 fi
+# Port 25 only receives mail; the apps send through 465/587, so a port-25 problem warns but does not switch them.
 for port in 25 465 587; do
     if ! timeout 5 bash -c "exec 3<>/dev/tcp/127.0.0.1/$port" 2> /dev/null; then
         warn "Mail server does not accept connections on port $port."
-        down=1
+        [ "$port" = 25 ] || down=1
     fi
 done
 
 # Automatic failover of the zagejmi app: after FAIL_LIMIT checks in a row (5 minutes apart) with our server down, the
 # app switches to the backup relay (switch-smtp.sh relay). Going back is manual (switch-smtp.sh own), so it cannot flap.
 if [ "$down" = 1 ]; then
-    fails=$(( $(cat "$state" 2> /dev/null || echo 0) + 1 ))
+    fails=$(cat "$state" 2> /dev/null)
+    [[ "$fails" =~ ^[0-9]+$ ]] || fails=0
+    fails=$((fails + 1))
     echo "$fails" > "$state"
     cur=$(env_get SMTP_HOST "$APP_DIR/.env")
     # switch-smtp.sh rewrites .env before it recreates the app container; if that last part failed, .env already names
@@ -87,7 +90,7 @@ fi
 if [ -f "$VUTREGBOT_ENV" ]; then
     vb_host=$(env_get Accounts__Smtp__Host "$VUTREGBOT_ENV")
     if [ -n "$mail_host" ] && [ "$vb_host" != "$mail_host" ]; then
-        warn "vutregbot sends through the BACKUP relay ($vb_host), not through $mail_host (backup of the old settings: $VUTREGBOT_ENV.bak-*)."
+        warn "vutregbot sends through the BACKUP relay ($vb_host), not through $mail_host. Switch back: zagejmi-switch-vutregbot-smtp own"
     fi
 fi
 
