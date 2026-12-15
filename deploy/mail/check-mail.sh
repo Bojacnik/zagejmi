@@ -33,7 +33,7 @@ esac
 # 1. Does our own mail server answer? (container healthy, SMTP ports accept connections)
 cd "$APP_DIR" || exit 1
 down=0
-if [ "$(docker compose ps --format '{{.Health}}' mail 2> /dev/null)" != healthy ]; then
+if [ "$(timeout 30 docker compose ps --format '{{.Health}}' mail 2> /dev/null)" != healthy ]; then
     warn "The mail container is not healthy: mail is not being delivered by our own server."
     down=1
 fi
@@ -50,12 +50,20 @@ if [ "$down" = 1 ]; then
     fails=$(( $(cat "$state" 2> /dev/null || echo 0) + 1 ))
     echo "$fails" > "$state"
     cur=$(env_get SMTP_HOST "$APP_DIR/.env")
+    # switch-smtp.sh rewrites .env before it recreates the app container; if that last part failed, .env already names
+    # the relay while the app still sends through our dead server. The retry marker makes the next check try again.
+    retry="$state.app-retry"
+    [ -f "$retry" ] && cur=$mail_host
     if [ "$fails" -ge "$FAIL_LIMIT" ] && [ -n "$mail_host" ] && [ "$cur" = "$mail_host" ] && [ ! -f "$APP_DIR/.env.smtp-relay" ]; then
         warn "Our mail server is down, but we cannot switch the zagejmi app to the backup relay: no saved relay settings ($APP_DIR/.env.smtp-relay)."
     elif [ "$fails" -ge "$FAIL_LIMIT" ] && [ -n "$mail_host" ] && [ "$cur" = "$mail_host" ]; then
         warn "Our mail server has been down for $fails checks in a row: switching the zagejmi app to the BACKUP relay."
-        runuser -u deploy -- bash -c "cd $APP_DIR && bash mail/switch-smtp.sh relay" \
-            || warn "Automatic switch to the backup relay FAILED. Switch by hand: bash mail/switch-smtp.sh relay"
+        if runuser -u deploy -- bash -c "cd $APP_DIR && bash mail/switch-smtp.sh relay"; then
+            rm -f "$retry"
+        else
+            touch "$retry"
+            warn "Automatic switch to the backup relay FAILED (will retry in 5 minutes). Switch by hand: bash mail/switch-smtp.sh relay"
+        fi
     fi
     vb=$(env_get Accounts__Smtp__Host "$VUTREGBOT_ENV")
     if [ "$fails" -ge "$FAIL_LIMIT" ] && [ -n "$mail_host" ] && [ "$vb" = "$mail_host" ] && [ ! -f "$VUTREGBOT_RELAY_FILE" ]; then

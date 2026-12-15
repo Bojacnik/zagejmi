@@ -78,6 +78,7 @@ After=docker.service
 [Service]
 Type=oneshot
 ExecStart=/usr/local/sbin/zagejmi-mail-check
+TimeoutStartSec=4min
 EOF
 cat > /etc/systemd/system/zagejmi-mail-check.timer <<'EOF'
 [Unit]

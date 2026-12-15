@@ -29,6 +29,9 @@ esac
 STUB
     cat > "$SANDBOX/bin/timeout" <<'STUB'
 #!/usr/bin/env bash
+echo "timeout $*" >> "$SANDBOX/calls.log"
+shift
+[ "$1" = docker ] && exec "$@"
 [ ! -e "$SANDBOX/ports_down" ]
 STUB
     for c in logger runuser systemctl sleep; do

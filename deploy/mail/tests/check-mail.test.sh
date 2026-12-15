@@ -76,4 +76,27 @@ test_vutregbot_failover_needs_relay_file() {
     assert_called "cannot switch vutregbot to the backup relay"
 }
 
+test_failed_switch_is_retried() {
+    app_env_own; stub_vutregbot_switch; echo SMTP_HOST=smtp-relay.brevo.com > "$ZAGEJMI_DIR/.env.smtp-relay"
+    # switch-smtp.sh relay rewrote .env, then failed to recreate the app container
+    printf '#!/usr/bin/env bash\necho "runuser $*" >> "$SANDBOX/calls.log"\nsed -i "s/^SMTP_HOST=.*/SMTP_HOST=smtp-relay.brevo.com/" "$ZAGEJMI_DIR/.env"\n[ ! -e "$SANDBOX/runuser_fail" ]\n' > "$SANDBOX/bin/runuser"
+    touch "$SANDBOX/runuser_fail" "$SANDBOX/ports_down"; echo 2 > "$STATE_FILE"
+    check
+    assert_called "FAILED"
+    rm "$SANDBOX/runuser_fail"; : > "$SANDBOX/calls.log"
+    check
+    assert_called "switch-smtp.sh relay"
+    : > "$SANDBOX/calls.log"
+    check
+    assert_not_called runuser
+}
+
+test_docker_check_cannot_hang() {
+    app_env_own; stub_vutregbot_switch
+    check
+    assert_called "timeout 30 docker compose ps"
+    grep -q '^TimeoutStartSec=' <(sed -n '/zagejmi-mail-check.service/,/^EOF/p' "$MAIL_DIR/install-host.sh") \
+        || fail "zagejmi-mail-check.service has no TimeoutStartSec"
+}
+
 run_tests
