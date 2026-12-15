@@ -78,6 +78,13 @@ public class LoginUserHandler : IHandlerRequest<LoginUserCommand, Result<LoginUs
             return Result<LoginUserResult>.Failure(InvalidCredentials);
         }
 
+        // Transparent upgrade of hashes created before the pepper was used; only ever after a correct password.
+        if (this.passwordHasher.NeedsRehash(user.AuthCredentials.PasswordHash))
+        {
+            user.AuthCredentials.PasswordHash = this.passwordHasher.Hash(request.Password);
+            await this.userRepository.UpdateAsync(user, cancellationToken);
+        }
+
         if (user.AuthCredentials.EmailVerifiedAt is null)
         {
             return Result<LoginUserResult>.Failure(EmailNotVerified);
