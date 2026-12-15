@@ -33,6 +33,7 @@ status() {
         echo "= our own mail server"
     else
         echo "= relay"
+        echo "WARNING: the app sends through the BACKUP relay, not through our own mail server. Back: bash mail/switch-smtp.sh own" >&2
     fi
 }
 
@@ -56,6 +57,8 @@ case "${1:-}" in
     relay)
         [ -f .env.smtp-relay ] || { echo "No saved relay settings (.env.smtp-relay); already on the relay?" >&2; exit 1; }
         for k in $KEYS; do V="$(env_get "$k" .env.smtp-relay)" env_set "$k"; done
+        echo "WARNING: switching to the BACKUP relay. Use it only while our own mail server is broken, and switch back with: bash mail/switch-smtp.sh own" >&2
+        logger -t zagejmi-mail -p user.warning "App switched to the backup relay" 2> /dev/null || true
         ;;
     status)
         status

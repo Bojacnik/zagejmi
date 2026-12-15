@@ -65,8 +65,31 @@ Persistent=true
 [Install]
 WantedBy=timers.target
 EOF
+
+# 3. Warning when the backup relay is in use or our mail server is down (every 5 minutes)
+install -m 755 mail/check-mail.sh /usr/local/sbin/zagejmi-mail-check
+cat > /etc/systemd/system/zagejmi-mail-check.service <<'EOF'
+[Unit]
+Description=Warn when Zagejmi mail uses the backup relay or the mail server is down
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/zagejmi-mail-check
+EOF
+cat > /etc/systemd/system/zagejmi-mail-check.timer <<'EOF'
+[Unit]
+Description=Check the Zagejmi mail setup every 5 minutes
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=5min
+
+[Install]
+WantedBy=timers.target
+EOF
 systemctl daemon-reload
-systemctl enable --now zagejmi-mail-cert-sync.timer > /dev/null
+systemctl enable --now zagejmi-mail-cert-sync.timer zagejmi-mail-check.timer > /dev/null
 
 echo "Waiting for Caddy to get the certificate for $MAIL_HOSTNAME ..."
 for _ in $(seq 1 30); do
