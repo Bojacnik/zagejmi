@@ -21,6 +21,34 @@ namespace Zagejmi.Api.Services;
 public class SidebarStateService
 {
     /// <summary>
+    ///     Gets the section a page belongs to.
+    /// </summary>
+    /// <param name="path">The page path, e.g. <c>/orders/incoming</c>.</param>
+    /// <returns>The section name.</returns>
+    public static string SectionForPath(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        string p = path.Trim('/');
+        return p switch
+        {
+            _ when Is(p, "people") || Is(p, "players") => "People",
+            _ when Is(p, "services") => "Services",
+            _ when Is(p, "orders") || Is(p, "admin/orders") => "Orders",
+            _ when Is(p, "wallet") => "Wallets",
+            _ when Is(p, "profile") => "Profile",
+            _ when Is(p, "login") => "Login",
+            _ when Is(p, "register") => "Register",
+            _ => "Home",
+        };
+
+        static bool Is(string path, string section)
+        {
+            return path.Equals(section, StringComparison.OrdinalIgnoreCase)
+                   || path.StartsWith(section + "/", StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    /// <summary>
     ///     Gets a value indicating whether the sidebar is currently open or closed. The IsSidebarOpen property is used to
     ///     determine the visibility of the sidebar in the user interface, allowing components to react accordingly based on
     ///     its value. When IsSidebarOpen is true, the sidebar should be displayed, and when it is false, the sidebar should be
@@ -44,6 +72,11 @@ public class SidebarStateService
     ///     they interact with different pages and features within the application.
     /// </summary>
     public string SelectedPage { get; private set; } = "Home";
+
+    /// <summary>
+    ///     Gets the absolute address of the current page, which the sidebar is chosen from.
+    /// </summary>
+    public string CurrentUri { get; private set; } = "http://localhost/";
 
     /// <summary>
     ///     An event that is triggered whenever there is a change in the sidebar's state, such as toggling the sidebar's
@@ -185,6 +218,13 @@ public class SidebarStateService
         string newPage = SectionForPath(new Uri(uri).AbsolutePath);
         bool needsNotify = false;
 
+        // The sidebar follows the whole address (tabs live in the query, page parts in the fragment).
+        if (this.CurrentUri != uri)
+        {
+            this.CurrentUri = uri;
+            needsNotify = true;
+        }
+
         // The sign-in pages are full-width forms; an open sidebar would only get in the way.
         if (newPage is "Login" or "Register" && this.IsSidebarOpen)
         {
@@ -201,34 +241,6 @@ public class SidebarStateService
         if (needsNotify)
         {
             this.NotifyStateChanged();
-        }
-    }
-
-    /// <summary>
-    ///     Gets the section a page belongs to.
-    /// </summary>
-    /// <param name="path">The page path, e.g. <c>/orders/incoming</c>.</param>
-    /// <returns>The section name.</returns>
-    public static string SectionForPath(string path)
-    {
-        ArgumentNullException.ThrowIfNull(path);
-        string p = path.Trim('/');
-        return p switch
-        {
-            _ when Is(p, "people") || Is(p, "players") => "People",
-            _ when Is(p, "services") => "Services",
-            _ when Is(p, "orders") || Is(p, "admin/orders") => "Orders",
-            _ when Is(p, "wallet") => "Wallets",
-            _ when Is(p, "profile") => "Profile",
-            _ when Is(p, "login") => "Login",
-            _ when Is(p, "register") => "Register",
-            _ => "Home",
-        };
-
-        static bool Is(string path, string section)
-        {
-            return path.Equals(section, StringComparison.OrdinalIgnoreCase)
-                   || path.StartsWith(section + "/", StringComparison.OrdinalIgnoreCase);
         }
     }
 
