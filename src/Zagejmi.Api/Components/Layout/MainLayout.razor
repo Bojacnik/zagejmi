@@ -34,7 +34,7 @@
     protected override void OnInitialized()
     {
         NavigationManager.LocationChanged += HandleLocationChanged;
-        SetSelectedPageFromUri(NavigationManager.Uri);
+        SidebarStateService.SetSelectedPageFromUri(NavigationManager.Uri);
         currentPath = new Uri(NavigationManager.Uri).AbsolutePath;
     }
 
@@ -61,7 +61,7 @@
 
     private void HandleLocationChanged(object? sender, LocationChangedEventArgs e)
     {
-        SetSelectedPageFromUri(e.Location);
+        SidebarStateService.SetSelectedPageFromUri(e.Location);
 
         // Only a move to another page starts at the top; query-string or #fragment changes keep the position.
         string path = new Uri(e.Location).AbsolutePath;
@@ -72,31 +72,6 @@
         }
 
         InvokeAsync(StateHasChanged);
-    }
-
-    private void SetSelectedPageFromUri(string uri)
-    {
-        string relativePath = new Uri(uri).AbsolutePath.Trim('/').ToLower();
-        if (relativePath.StartsWith("people") || relativePath.StartsWith("players"))
-        {
-            SidebarStateService.SetSelectedPage("People");
-        }
-        else if (relativePath.StartsWith("wallet"))
-        {
-            SidebarStateService.SetSelectedPage("Wallets");
-        }
-        else if (relativePath.StartsWith("profile"))
-        {
-            SidebarStateService.SetSelectedPage("Profile");
-        }
-        else if (relativePath == "login" || relativePath == "register")
-        {
-            SidebarStateService.SetSelectedPage(""); // No sidebar content
-        }
-        else
-        {
-            SidebarStateService.SetSelectedPage("Home");
-        }
     }
 
     public async ValueTask DisposeAsync()

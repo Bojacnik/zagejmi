@@ -182,52 +182,14 @@ public class SidebarStateService
     /// </param>
     public void SetSelectedPageFromUri(string uri)
     {
-        string relativePath = new Uri(uri).AbsolutePath.Trim('/');
-        string newPage;
+        string newPage = SectionForPath(new Uri(uri).AbsolutePath);
         bool needsNotify = false;
 
-        if (relativePath.StartsWith("people", StringComparison.Ordinal) || relativePath.StartsWith("players", StringComparison.Ordinal))
+        // The sign-in pages are full-width forms; an open sidebar would only get in the way.
+        if (newPage is "Login" or "Register" && this.IsSidebarOpen)
         {
-            newPage = "People";
-        }
-        else if (relativePath.StartsWith("services", StringComparison.Ordinal))
-        {
-            newPage = "Services";
-        }
-        else if (relativePath.StartsWith("orders", StringComparison.Ordinal)
-                 || relativePath.StartsWith("admin/orders", StringComparison.Ordinal))
-        {
-            newPage = "Orders";
-        }
-        else if (relativePath.StartsWith("wallet", StringComparison.Ordinal))
-        {
-            newPage = "Wallets";
-        }
-        else if (relativePath.StartsWith("profile", StringComparison.Ordinal))
-        {
-            newPage = "Profile";
-        }
-        else if (relativePath.StartsWith("login", StringComparison.Ordinal))
-        {
-            newPage = "Login";
-            if (this.IsSidebarOpen)
-            {
-                this.IsSidebarOpen = false;
-                needsNotify = true;
-            }
-        }
-        else if (relativePath.StartsWith("register", StringComparison.Ordinal))
-        {
-            newPage = "Register";
-            if (this.IsSidebarOpen)
-            {
-                this.IsSidebarOpen = false;
-                needsNotify = true;
-            }
-        }
-        else
-        {
-            newPage = "Home";
+            this.IsSidebarOpen = false;
+            needsNotify = true;
         }
 
         if (this.SelectedPage != newPage)
@@ -239,6 +201,34 @@ public class SidebarStateService
         if (needsNotify)
         {
             this.NotifyStateChanged();
+        }
+    }
+
+    /// <summary>
+    ///     Gets the section a page belongs to.
+    /// </summary>
+    /// <param name="path">The page path, e.g. <c>/orders/incoming</c>.</param>
+    /// <returns>The section name.</returns>
+    public static string SectionForPath(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        string p = path.Trim('/');
+        return p switch
+        {
+            _ when Is(p, "people") || Is(p, "players") => "People",
+            _ when Is(p, "services") => "Services",
+            _ when Is(p, "orders") || Is(p, "admin/orders") => "Orders",
+            _ when Is(p, "wallet") => "Wallets",
+            _ when Is(p, "profile") => "Profile",
+            _ when Is(p, "login") => "Login",
+            _ when Is(p, "register") => "Register",
+            _ => "Home",
+        };
+
+        static bool Is(string path, string section)
+        {
+            return path.Equals(section, StringComparison.OrdinalIgnoreCase)
+                   || path.StartsWith(section + "/", StringComparison.OrdinalIgnoreCase);
         }
     }
 

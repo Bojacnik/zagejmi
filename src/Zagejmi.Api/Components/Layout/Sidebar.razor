@@ -1,4 +1,9 @@
+@using System.Security.Claims
+@using Microsoft.Extensions.Options
+@using Zagejmi.Application.Admin
 @inject SidebarStateService SidebarStateService
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject IOptions<AdminOptions> AdminOptions
 @implements IDisposable
 @rendermode InteractiveServer
 
@@ -14,69 +19,18 @@
 
 <aside
     class="@AsideClass">
-    <div class="flex flex-col gap-2 overflow-hidden">
-        @switch (SidebarStateService.SelectedPage)
-        {
-            case "Home":
-                <span class="px-3 pt-2 pb-1 text-xs font-bold text-text-muted uppercase tracking-wider">Pracovní plocha</span>
-                <NavLink href="dashboard"
+    @if (Group is { } group)
+    {
+        <nav aria-label="@group.Title" class="flex flex-col gap-2 overflow-hidden">
+            <span class="px-3 pt-2 pb-1 text-xs font-bold text-text-muted uppercase tracking-wider whitespace-nowrap">@group.Title</span>
+            @foreach (SidebarLink link in group.Links)
+            {
+                <NavLink href="@link.Href" Match="@link.Match" @onclick="SidebarStateService.CloseMobileSidebar"
                          class="px-3 py-2 rounded-md text-sm font-medium text-text-muted hover:bg-accent-800/50 hover:text-text-default transition-colors whitespace-nowrap"
-                         activeClass="text-text-default bg-accent-800/50">Přehled
-                </NavLink>
-                <NavLink href="analytics"
-                         class="px-3 py-2 rounded-md text-sm font-medium text-text-muted hover:bg-accent-800/50 hover:text-text-default transition-colors whitespace-nowrap"
-                         activeClass="text-text-default bg-accent-800/50">Statistiky
-                </NavLink>
-                <NavLink href="settings"
-                         class="px-3 py-2 rounded-md text-sm font-medium text-text-muted hover:bg-accent-800/50 hover:text-text-default transition-colors whitespace-nowrap"
-                         activeClass="text-text-default bg-accent-800/50">Nastavení
-                </NavLink>
-                break;
-            case "People":
-                <span class="px-3 pt-2 pb-1 text-xs font-bold text-text-muted uppercase tracking-wider">Hráči</span>
-                <NavLink href="people/all"
-                         class="px-3 py-2 rounded-md text-sm font-medium text-text-muted hover:bg-accent-800/50 hover:text-text-default transition-colors whitespace-nowrap"
-                         activeClass="text-text-default bg-accent-800/50">Všichni hráči
-                </NavLink>
-                <NavLink href="people/add"
-                         class="px-3 py-2 rounded-md text-sm font-medium text-text-muted hover:bg-accent-800/50 hover:text-text-default transition-colors whitespace-nowrap"
-                         activeClass="text-text-default bg-accent-800/50">Přidat hráče
-                </NavLink>
-                break;
-            case "Services":
-                <span class="px-3 pt-2 pb-1 text-xs font-bold text-text-muted uppercase tracking-wider">Služby</span>
-                <NavLink href="services"
-                         class="px-3 py-2 rounded-md text-sm font-medium text-text-muted hover:bg-accent-800/50 hover:text-text-default transition-colors whitespace-nowrap"
-                         activeClass="text-text-default bg-accent-800/50">Všechny služby
-                </NavLink>
-                break;
-            case "Orders":
-                <span class="px-3 pt-2 pb-1 text-xs font-bold text-text-muted uppercase tracking-wider">Objednávky</span>
-                <NavLink href="orders" Match="NavLinkMatch.All"
-                         class="px-3 py-2 rounded-md text-sm font-medium text-text-muted hover:bg-accent-800/50 hover:text-text-default transition-colors whitespace-nowrap"
-                         activeClass="text-text-default bg-accent-800/50">Moje objednávky
-                </NavLink>
-                <NavLink href="orders/incoming"
-                         class="px-3 py-2 rounded-md text-sm font-medium text-text-muted hover:bg-accent-800/50 hover:text-text-default transition-colors whitespace-nowrap"
-                         activeClass="text-text-default bg-accent-800/50">Objednávky mých služeb
-                </NavLink>
-                break;
-            case "Wallets":
-                <span class="px-3 pt-2 pb-1 text-xs font-bold text-text-muted uppercase tracking-wider">Peněženka</span>
-                <NavLink href="wallet"
-                         class="px-3 py-2 rounded-md text-sm font-medium text-text-muted hover:bg-accent-800/50 hover:text-text-default transition-colors whitespace-nowrap"
-                         activeClass="text-text-default bg-accent-800/50">Zůstatek a historie
-                </NavLink>
-                break;
-            case "Profile":
-                <span class="px-3 pt-2 pb-1 text-xs font-bold text-text-muted uppercase tracking-wider">Profil</span>
-                <NavLink href="profile"
-                         class="px-3 py-2 rounded-md text-sm font-medium text-text-muted hover:bg-accent-800/50 hover:text-text-default transition-colors whitespace-nowrap"
-                         activeClass="text-text-default bg-accent-800/50">Zobrazit profil
-                </NavLink>
-                break;
-        }
-    </div>
+                         activeClass="text-text-default bg-accent-800/50">@link.Label</NavLink>
+            }
+        </nav>
+    }
 </aside>
 
 @code {
@@ -94,14 +48,42 @@
         }
     }
 
-    protected override void OnInitialized()
+    private bool isAuthenticated;
+    private bool isAdmin;
+
+    private SidebarGroup? Group => SidebarMenu.For(SidebarStateService.SelectedPage, isAuthenticated, isAdmin);
+
+    protected override async Task OnInitializedAsync()
     {
         SidebarStateService.OnChange += StateHasChanged;
+        AuthenticationStateProvider.AuthenticationStateChanged += HandleAuthenticationStateChanged;
+        await RefreshUserAsync(AuthenticationStateProvider.GetAuthenticationStateAsync());
     }
 
     public void Dispose()
     {
         SidebarStateService.OnChange -= StateHasChanged;
+        AuthenticationStateProvider.AuthenticationStateChanged -= HandleAuthenticationStateChanged;
+    }
+
+    private void HandleAuthenticationStateChanged(Task<AuthenticationState> state)
+    {
+        _ = InvokeAsync(async () =>
+        {
+            await RefreshUserAsync(state);
+            StateHasChanged();
+        });
+    }
+
+    private async Task RefreshUserAsync(Task<AuthenticationState> state)
+    {
+        ClaimsPrincipal user = (await state).User;
+        isAuthenticated = user.Identity?.IsAuthenticated == true;
+
+        // Only decides whether the link is shown; /admin/orders itself checks the verified e-mail.
+        string? email = user.FindFirst(ClaimTypes.Email)?.Value;
+        isAdmin = isAuthenticated && email is not null
+                  && AdminOptions.Value.Emails.Any(e => string.Equals(e.Trim(), email, StringComparison.OrdinalIgnoreCase));
     }
 
 }
