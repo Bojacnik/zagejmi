@@ -40,7 +40,7 @@
                       d="M4 6h16M4 12h16M4 18h16"></path>
             </svg>
         </button>
-        <a href="/" @onclick='() => NavigateToSection("Home")' @onclick:preventDefault class="flex items-center gap-2">
+        <a href="/" @onclick="CloseMenu" class="flex items-center gap-2">
             <img src="img/cat.jpg" class="h-10 w-10 shrink-0 rounded-full" alt="Logo Zagejmi"/>
             <span class="hidden sm:inline lg:hidden xl:inline text-xl font-bold text-text-default">Zagejmi</span>
         </a>
@@ -49,7 +49,7 @@
     <nav aria-label="Hlavní navigace" class="hidden lg:flex shrink-0 items-center justify-center gap-1 xl:gap-2">
         @foreach ((string section, string label) in VisibleSections)
         {
-            <a @onclick="() => NavigateToSection(section)" @onclick:preventDefault href="#"
+            <a href="@UrlFor(section)" @onclick="CloseMenu"
                aria-current="@(IsActive(section) ? "page" : null)"
                class="whitespace-nowrap px-2 xl:px-3 py-2 rounded-md text-sm font-medium @(IsActive(section) ? "text-text-default bg-accent-800/50" : "text-text-muted hover:bg-accent-800/50 hover:text-text-default") transition-colors">
                 @label
@@ -117,7 +117,7 @@
             <nav aria-label="Hlavní navigace" class="flex flex-col gap-1">
                 @foreach ((string section, string label) in VisibleSections)
                 {
-                    <a @onclick="() => NavigateToSection(section)" @onclick:preventDefault href="#"
+                    <a href="@UrlFor(section)" @onclick="CloseMenu"
                        aria-current="@(IsActive(section) ? "page" : null)"
                        class="px-3 py-2.5 rounded-md text-base font-medium @(IsActive(section) ? "text-text-default bg-accent-800/50" : "text-text-muted hover:bg-accent-800/50 hover:text-text-default") transition-colors">
                         @label
@@ -281,19 +281,17 @@
         isMenuOpen = false;
     }
 
-    private void NavigateToSection(string section)
+    private static string UrlFor(string section)
     {
-        isMenuOpen = false;
-        string url = section switch
+        return section switch
         {
-            "People" => "people",
-            "Services" => "services",
-            "Orders" => "orders",
-            "Wallets" => "wallet",
-            "Profile" => "profile",
-            _ => "/"
+            "People" => "/people",
+            "Services" => "/services",
+            "Orders" => "/orders",
+            "Wallets" => "/wallet",
+            "Profile" => "/profile",
+            _ => "/",
         };
-        NavigationManager.NavigateTo(url);
     }
 
     private void HandleLogout()
