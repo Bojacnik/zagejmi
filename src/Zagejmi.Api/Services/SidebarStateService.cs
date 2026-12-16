@@ -181,10 +181,8 @@ public class SidebarStateService
     ///     be set as the currently selected page, allowing components to update their state and display content accordingly
     ///     based on the user's navigation actions. The method checks the relative path of the URI to determine which page to
     ///     set as the selected page, such as "People", "Wallets", "Profile", "Login", or "Register". If the URI does not match
-    ///     any of the known page paths, it defaults to setting the selected page to "Home". Additionally, if the URI
-    ///     corresponds to the "Login" or "Register" pages, the method will also check if the sidebar is currently open and
-    ///     close it if necessary, ensuring that the user interface remains consistent with the user's navigation actions.
-    ///     After updating the selected page and potentially toggling the sidebar's visibility, the method will trigger the
+    ///     any of the known page paths, it defaults to setting the selected page to "Home". It also
+    ///     remembers the whole address for the sidebar. After updating the selected page, the method will trigger the
     ///     OnChange event to notify any subscribed components that the state of the sidebar has changed, allowing them to
     ///     update their own state or re-render as necessary to reflect the new selected page and sidebar state. This method is
     ///     essential for managing the navigation state of the application and ensuring that users can easily understand where
@@ -200,10 +198,8 @@ public class SidebarStateService
     ///     to extract the relative path and determine which page to set as the currently selected page based on the path
     ///     segments. If the URI corresponds to known page paths like "People", "Wallets", "Profile", "Login", or "Register",
     ///     the method will set the SelectedPage property accordingly. If the URI does not match any of the known page paths,
-    ///     it will default to setting the selected page to "Home". Additionally, if the URI corresponds to the "Login" or
-    ///     "Register" pages, the method will also check if the sidebar is currently open and close it if necessary, ensuring
-    ///     that the user interface remains consistent with the user's navigation actions. After updating the selected page and
-    ///     potentially toggling the sidebar's visibility, the method will trigger the OnChange event to notify any subscribed
+    ///     it will default to setting the selected page to "Home". After updating the selected page and the current address,
+    ///     the method will trigger the OnChange event to notify any subscribed
     ///     components that the state of the sidebar has changed, allowing them to update their own state or render as
     ///     necessary to reflect the new selected page and sidebar state. This parameter is essential for managing the
     ///     navigation state of the application and ensuring that users can easily understand where they are within the
@@ -225,13 +221,7 @@ public class SidebarStateService
             needsNotify = true;
         }
 
-        // The sign-in pages are full-width forms; an open sidebar would only get in the way.
-        if (newPage is "Login" or "Register" && this.IsSidebarOpen)
-        {
-            this.IsSidebarOpen = false;
-            needsNotify = true;
-        }
-
+        // The sign-in pages have no sidebar at all (see SidebarMenu), so nothing needs collapsing for them.
         if (this.SelectedPage != newPage)
         {
             this.SelectedPage = newPage;

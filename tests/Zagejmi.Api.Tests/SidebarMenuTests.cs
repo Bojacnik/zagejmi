@@ -224,6 +224,17 @@ public sealed class SidebarMenuTests
         Assert.DoesNotContain("/profile/settings#default-profile", Hrefs(Ctx("/profile/settings", profiles: Profiles(1))));
     }
 
+    [Fact]
+    public void Signing_in_does_not_collapse_the_sidebar_for_later_pages()
+    {
+        SidebarStateService state = new();
+
+        state.SetSelectedPageFromUri("http://localhost/login");
+        state.SetSelectedPageFromUri("http://localhost/people");
+
+        Assert.True(state.IsSidebarOpen);
+    }
+
     [Theory]
     [InlineData("/", "Home")]
     [InlineData("/not-found", "Home")]

@@ -10,7 +10,9 @@
 @*
     Top bar. Built to work at any width (UI-001):
     - from lg (1024 px) the main navigation sits in the middle; below that it moves into the "Menu" panel;
-    - the username shows from 2xl, "Odhlásit se" is always an icon (with a tooltip); both are in the Menu panel below lg;
+    - the nav bar switches between the main pages; the profile and settings are in the user menu (avatar + name of
+      the active profile: Profil, Nastavení, Odhlásit). The button shows from sm, its name from xl; below lg the
+      Menu panel lists the same three at the bottom. The sidebar toggles show only on pages that have a sidebar;
     - below sm (640 px) the profile switch also moves into the Menu panel and the logo text hides;
     - between lg and xl (1024–1279 px) the logo text hides and the navigation links are tighter, so the profile switch
       keeps its full width next to the centered navigation (it never shrinks, see ProfileSwitch).
@@ -22,24 +24,27 @@
     class="sticky top-0 z-20 flex items-center gap-2 sm:gap-4 h-16 px-2 sm:px-4 bg-primary-950/70 backdrop-blur-md backdrop-saturate-150 border-b border-accent-800/50 shadow-lg shadow-black/30">
     <div class="flex shrink-0 lg:flex-1 lg:basis-0 items-center gap-2 sm:gap-4">
         @* Two buttons, one per layout: the server cannot know the width, CSS shows the right one. *@
-        <button @onclick="SidebarStateService.ToggleMobileSidebar" aria-label="Postranní panel" title="Postranní panel"
-                aria-expanded="@(SidebarStateService.IsMobileSidebarOpen ? "true" : "false")"
-                class="lg:hidden p-2 rounded-md text-text-muted hover:bg-accent-800/50 hover:text-text-default transition-colors">
-            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"
-                 xmlns="http://www.w3.org/2000/svg">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                      d="M4 6h16M4 12h16M4 18h16"></path>
-            </svg>
-        </button>
-        <button @onclick="ToggleSidebar" aria-label="Postranní panel" title="Postranní panel"
-                aria-expanded="@(SidebarStateService.IsSidebarOpen ? "true" : "false")"
-                class="hidden lg:block p-2 rounded-md text-text-muted hover:bg-accent-800/50 hover:text-text-default transition-colors">
-            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"
-                 xmlns="http://www.w3.org/2000/svg">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                      d="M4 6h16M4 12h16M4 18h16"></path>
-            </svg>
-        </button>
+        @if (HasSidebar)
+        {
+            <button @onclick="SidebarStateService.ToggleMobileSidebar" aria-label="Postranní panel" title="Postranní panel"
+                    aria-expanded="@(SidebarStateService.IsMobileSidebarOpen ? "true" : "false")"
+                    class="lg:hidden p-2 rounded-md text-text-muted hover:bg-accent-800/50 hover:text-text-default transition-colors">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"
+                     xmlns="http://www.w3.org/2000/svg">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                          d="M4 6h16M4 12h16M4 18h16"></path>
+                </svg>
+            </button>
+            <button @onclick="ToggleSidebar" aria-label="Postranní panel" title="Postranní panel"
+                    aria-expanded="@(SidebarStateService.IsSidebarOpen ? "true" : "false")"
+                    class="hidden lg:block p-2 rounded-md text-text-muted hover:bg-accent-800/50 hover:text-text-default transition-colors">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"
+                     xmlns="http://www.w3.org/2000/svg">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                          d="M4 6h16M4 12h16M4 18h16"></path>
+                </svg>
+            </button>
+        }
         <a href="/" @onclick="CloseMenu" class="flex items-center gap-2">
             <img src="img/cat.jpg" class="h-10 w-10 shrink-0 rounded-full" alt="Logo Zagejmi"/>
             <span class="hidden sm:inline lg:hidden xl:inline text-xl font-bold text-text-default">Zagejmi</span>
@@ -47,12 +52,12 @@
     </div>
 
     <nav aria-label="Hlavní navigace" class="hidden lg:flex shrink-0 items-center justify-center gap-1 xl:gap-2">
-        @foreach ((string section, string label) in VisibleSections)
+        @foreach (NavbarItem item in NavbarMenu.Items(isAuthenticated))
         {
-            <a href="@UrlFor(section)" @onclick="CloseMenu"
-               aria-current="@(IsActive(section) ? "page" : null)"
-               class="whitespace-nowrap px-2 xl:px-3 py-2 rounded-md text-sm font-medium @(IsActive(section) ? "text-text-default bg-accent-800/50" : "text-text-muted hover:bg-accent-800/50 hover:text-text-default") transition-colors">
-                @label
+            <a href="@item.Href" @onclick="CloseMenu"
+               aria-current="@(IsActive(item.Section) ? "page" : null)"
+               class="whitespace-nowrap px-2 xl:px-3 py-2 rounded-md text-sm font-medium @(IsActive(item.Section) ? "text-text-default bg-accent-800/50" : "text-text-muted hover:bg-accent-800/50 hover:text-text-default") transition-colors">
+                @item.Label
             </a>
         }
     </nav>
@@ -65,14 +70,35 @@
         {
             <div class="hidden sm:block shrink-0"><ProfileSwitch/></div>
             <WalletBadge/>
-            <span class="hidden 2xl:inline text-sm text-text-default font-semibold whitespace-nowrap">@username</span>
-            <button type="button" @onclick="HandleLogout" aria-label="Odhlásit se" title="Odhlásit se"
-                    class="hidden lg:inline-flex shrink-0 items-center justify-center p-2 rounded-md text-text-muted hover:text-text-default hover:bg-accent-800/50 transition-colors">
-                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                          d="M15 12H3m0 0 4-4m-4 4 4 4M13 5h5a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-5"></path>
-                </svg>
-            </button>
+            SidebarHeader identity = Identity;
+            <div class="relative hidden sm:block shrink-0" @onkeydown="OnUserMenuKeyDown">
+                <button type="button" @onclick="ToggleUserMenu" aria-haspopup="menu" aria-controls="user-menu"
+                        aria-expanded="@(isUserMenuOpen ? "true" : "false")" title="@identity.DisplayName"
+                        class="flex items-center gap-2 p-1 xl:pr-3 rounded-full hover:bg-accent-800/50 transition-colors @(isUserMenuOpen ? "bg-accent-800/50" : "")">
+                    @Avatar(identity)
+                    <span class="hidden xl:inline max-w-40 truncate text-sm font-semibold text-text-default">@identity.DisplayName</span>
+                </button>
+
+                @if (isUserMenuOpen)
+                {
+                    @* Clicking anywhere else closes the menu. *@
+                    <button type="button" aria-label="Zavřít nabídku" tabindex="-1" @onclick="CloseUserMenu"
+                            class="fixed inset-0 z-30 h-dvh w-full cursor-default"></button>
+                    <div id="user-menu" role="menu" aria-label="Uživatelská nabídka"
+                         class="absolute right-0 top-full mt-2 z-40 w-56 rounded-xl border border-accent-800/50 bg-primary-950 p-2 shadow-2xl shadow-black/60">
+                        <p class="px-3 py-2 text-sm font-semibold text-text-default truncate border-b border-accent-800/40 mb-1">@identity.DisplayName</p>
+                        @foreach (SidebarLink link in NavbarMenu.UserMenu)
+                        {
+                            <a href="@link.Href" role="menuitem" @onclick="CloseUserMenu"
+                               class="block px-3 py-2 rounded-md text-sm font-medium text-text-muted hover:bg-accent-800/50 hover:text-text-default transition-colors">@link.Label</a>
+                        }
+                        <button type="button" role="menuitem" @onclick="HandleLogout"
+                                class="w-full text-left px-3 py-2 rounded-md text-sm font-medium text-text-muted hover:bg-accent-800/50 hover:text-text-default transition-colors">
+                            Odhlásit se
+                        </button>
+                    </div>
+                }
+            </div>
         }
         else
         {
@@ -115,22 +141,31 @@
             }
 
             <nav aria-label="Hlavní navigace" class="flex flex-col gap-1">
-                @foreach ((string section, string label) in VisibleSections)
+                @foreach (NavbarItem item in NavbarMenu.Items(isAuthenticated))
                 {
-                    <a href="@UrlFor(section)" @onclick="CloseMenu"
-                       aria-current="@(IsActive(section) ? "page" : null)"
-                       class="px-3 py-2.5 rounded-md text-base font-medium @(IsActive(section) ? "text-text-default bg-accent-800/50" : "text-text-muted hover:bg-accent-800/50 hover:text-text-default") transition-colors">
-                        @label
+                    <a href="@item.Href" @onclick="CloseMenu"
+                       aria-current="@(IsActive(item.Section) ? "page" : null)"
+                       class="px-3 py-2.5 rounded-md text-base font-medium @(IsActive(item.Section) ? "text-text-default bg-accent-800/50" : "text-text-muted hover:bg-accent-800/50 hover:text-text-default") transition-colors">
+                        @item.Label
                     </a>
                 }
             </nav>
 
             @if (isAuthenticated)
             {
-                <div class="mt-3 pt-3 border-t border-accent-800/40 flex items-center justify-between gap-3">
-                    <span class="min-w-0 truncate text-sm font-semibold text-text-default">@username</span>
-                    <button @onclick="HandleLogout"
-                            class="shrink-0 whitespace-nowrap px-4 py-2 text-sm font-semibold text-text-default bg-primary-800 hover:bg-primary-700 border border-accent-700 rounded-lg transition-colors">
+                SidebarHeader identity = Identity;
+                <div class="mt-3 pt-3 border-t border-accent-800/40 flex flex-col gap-1">
+                    <div class="flex items-center gap-2 px-3 py-1.5">
+                        @Avatar(identity)
+                        <span class="min-w-0 truncate text-sm font-semibold text-text-default">@identity.DisplayName</span>
+                    </div>
+                    @foreach (SidebarLink link in NavbarMenu.UserMenu)
+                    {
+                        <a href="@link.Href" @onclick="CloseMenu"
+                           class="px-3 py-2.5 rounded-md text-base font-medium text-text-muted hover:bg-accent-800/50 hover:text-text-default transition-colors">@link.Label</a>
+                    }
+                    <button type="button" @onclick="HandleLogout"
+                            class="text-left px-3 py-2.5 rounded-md text-base font-medium text-text-muted hover:bg-accent-800/50 hover:text-text-default transition-colors">
                         Odhlásit se
                     </button>
                 </div>
@@ -140,22 +175,33 @@
 </header>
 
 @code {
-    private static readonly (string Section, string Label, bool NeedsLogin)[] Sections =
-    [
-        ("Home", "Domů", false),
-        ("People", "Hráči", false),
-        ("Services", "Služby", false),
-        ("Orders", "Objednávky", true),
-        ("Wallets", "Peněženka", true),
-        ("Profile", "Profil", true),
-    ];
-
     private bool isAuthenticated;
     private bool isMenuOpen;
+    private bool isUserMenuOpen;
     private string? username;
 
-    private IEnumerable<(string Section, string Label)> VisibleSections =>
-        Sections.Where(s => isAuthenticated || !s.NeedsLogin).Select(s => (s.Section, s.Label));
+    private SidebarHeader Identity => NavbarMenu.Identity(ActiveProfiles.View, ActiveProfiles.Active, username);
+
+    // The sidebar toggles only make sense where the page has a sidebar (not on Domů, sign-in or 404).
+    private bool HasSidebar => SidebarMenu.For(new SidebarContext(
+        SidebarStateService.CurrentUri,
+        isAuthenticated,
+        IsAdmin: false,
+        isAuthenticated ? ActiveProfiles.View : null,
+        ActiveProfiles.Active)) is not null;
+
+    private static RenderFragment Avatar(SidebarHeader identity) => __builder =>
+    {
+        if (identity.ImageUrl is { } imageUrl)
+        {
+            <img src="@imageUrl" alt="" class="h-8 w-8 shrink-0 rounded-full object-cover"/>
+        }
+        else
+        {
+            <span aria-hidden="true"
+                  class="h-8 w-8 shrink-0 rounded-full bg-accent-700/60 flex items-center justify-center text-sm font-bold text-text-default">@(identity.DisplayName.Trim()[..1].ToUpperInvariant())</span>
+        }
+    };
 
     protected override async Task OnInitializedAsync()
     {
@@ -164,6 +210,7 @@
         Debug.WriteLine($"NavMenu: After refresh - isAuthenticated={isAuthenticated}, username={username}");
 
         SidebarStateService.OnChange += StateHasChanged;
+        ActiveProfiles.Changed += OnProfilesChanged;
         NavigationManager.LocationChanged += OnLocationChanged;
         // Sign-in and sign-out update the bar right away. The state is still re-read on every navigation as well,
         // because the provider checks the token's expiry only when asked.
@@ -253,6 +300,7 @@
             SidebarStateService.SetSelectedPageFromUri(location);
             SidebarStateService.CloseMobileSidebar();
             isMenuOpen = false;
+            isUserMenuOpen = false;
             await InvokeAsync(StateHasChanged);
         }
         catch (Exception ex)
@@ -266,8 +314,32 @@
         SidebarStateService.ToggleSidebar();
     }
 
+    private void OnProfilesChanged()
+    {
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void ToggleUserMenu()
+    {
+        isUserMenuOpen = !isUserMenuOpen;
+    }
+
+    private void CloseUserMenu()
+    {
+        isUserMenuOpen = false;
+    }
+
+    private void OnUserMenuKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape")
+        {
+            isUserMenuOpen = false;
+        }
+    }
+
     private void ToggleMenu()
     {
+        isUserMenuOpen = false;
         isMenuOpen = !isMenuOpen;
         if (isMenuOpen)
         {
@@ -279,19 +351,6 @@
     private void CloseMenu()
     {
         isMenuOpen = false;
-    }
-
-    private static string UrlFor(string section)
-    {
-        return section switch
-        {
-            "People" => "/people",
-            "Services" => "/services",
-            "Orders" => "/orders",
-            "Wallets" => "/wallet",
-            "Profile" => "/profile",
-            _ => "/",
-        };
     }
 
     private void HandleLogout()
@@ -312,6 +371,7 @@
     public void Dispose()
     {
         SidebarStateService.OnChange -= StateHasChanged;
+        ActiveProfiles.Changed -= OnProfilesChanged;
         NavigationManager.LocationChanged -= OnLocationChanged;
         AuthenticationStateProvider.AuthenticationStateChanged -= OnAuthenticationStateChanged;
     }
