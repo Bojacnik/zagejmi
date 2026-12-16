@@ -29,10 +29,8 @@
 <div class="space-y-6">
     <header>
         <h1 class="text-3xl font-bold text-text-default">Objednávky</h1>
-        <nav class="mt-4 flex gap-2" aria-label="Druh objednávek">
-            <a href="/orders" class="@TabClass(OrderRole.Customer)" aria-current="@(Role == OrderRole.Customer ? "page" : null)">Moje objednávky</a>
-            <a href="/orders/incoming" class="@TabClass(OrderRole.Player)" aria-current="@(Role == OrderRole.Player ? "page" : null)">Objednávky mých služeb</a>
-        </nav>
+        @* Which list this is; switching between them is in the sidebar. *@
+        <p class="mt-1 text-text-muted">@(Role == OrderRole.Customer ? "Moje objednávky" : "Objednávky mých služeb")</p>
     </header>
 
     @if (errorMessage is not null)
@@ -201,10 +199,6 @@
             busyOrderId = null;
         }
     }
-
-    private string TabClass(OrderRole role) => role == Role
-        ? "px-4 py-2 rounded-lg bg-accent-700/50 text-text-default font-semibold"
-        : "px-4 py-2 rounded-lg text-text-muted hover:bg-accent-800/40 hover:text-text-default";
 
     public void Dispose()
     {

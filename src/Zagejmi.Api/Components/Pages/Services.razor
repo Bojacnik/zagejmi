@@ -14,7 +14,7 @@
 
 @*
     Služby (MARKET-001): every available service of every player, most complete first (images), then newest, with the MARKET-003 filters
-    (game, minimum rank, play style) and a text search. Tabs by the player's gender (MARKET-002): Přehled shows two
+    (game, minimum rank, play style) and a text search. Tabs by the player's gender (MARKET-002, switched in the sidebar): Přehled shows two
     rows of Hráčky, Hráči and Ostatní; each group's tab (?gender=Women) and Všichni (?gender=All) show the full list.
     The filters apply to every tab and its count. Clicking a card opens the player popup at /services/players/{id};
     the same component instance stays throughout, so the filters survive opening a group or a player.
@@ -82,7 +82,6 @@
         </div>
 
         <div class="mb-6">
-            <DiscoveryTabs BasePath="/services" Active="@ActiveTab" Counts="@(sections.Counts.Count == 0 ? null : sections.Counts)"/>
         </div>
 
         @if (isLoading && sections.IsEmpty)
@@ -108,7 +107,7 @@
                 <p class="text-xl text-text-muted">
                     @(HasFilters
                         ? "Žádná služba neodpovídá filtrům"
-                        : ActiveTab is null or DiscoveryTabs.AllTab
+                        : ActiveTab is null or SidebarMenu.AllTab
                             ? "Zatím tu nejsou žádné služby"
                             : "V této skupině zatím nejsou žádné služby")
                 </p>
@@ -223,10 +222,10 @@
 
     /// <summary>
     ///     Gets the active tab: <see langword="null" /> for Přehled, a <see cref="GenderGroup" /> name or
-    ///     <see cref="DiscoveryTabs.AllTab" /> (unknown values fall back to Přehled).
+    ///     <see cref="SidebarMenu.AllTab" /> (unknown values fall back to Přehled).
     /// </summary>
     private string? ActiveTab =>
-        string.Equals(GenderQuery, DiscoveryTabs.AllTab, StringComparison.OrdinalIgnoreCase) ? DiscoveryTabs.AllTab
+        string.Equals(GenderQuery, SidebarMenu.AllTab, StringComparison.OrdinalIgnoreCase) ? SidebarMenu.AllTab
         : Enum.TryParse(GenderQuery, ignoreCase: true, out GenderGroup group) && Enum.IsDefined(group) ? group.ToString()
         : null;
 

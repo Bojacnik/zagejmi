@@ -147,10 +147,16 @@ public static class SidebarMenu
         return new SidebarGroup("Objednávky", null, links);
     }
 
-    private static SidebarGroup Profile(SidebarContext context, string? type)
+    private static SidebarGroup? Profile(SidebarContext context, string? type)
     {
         UserProfilesView? view = context.Profiles;
-        GrammaticalGender gender = view?.GrammaticalGender ?? GrammaticalGender.Masculine;
+        if (view is null || (view.Customer is null && view.Player is null))
+        {
+            // Nothing to switch between yet; the page itself explains the missing profile.
+            return null;
+        }
+
+        GrammaticalGender gender = view.GrammaticalGender;
         ProfileType? requested = Enum.TryParse(type, ignoreCase: true, out ProfileType parsed) ? parsed : null;
         ProfileType? shown = Shown(view, requested ?? context.ActiveProfile);
 
@@ -160,14 +166,10 @@ public static class SidebarMenu
             links.Add(new SidebarLink($"/profile?type={existing}", CzechLabels.Role(existing, gender), existing == shown));
         }
 
-        foreach (ProfileType missing in new[] { ProfileType.Customer, ProfileType.Player })
+        // The customer profile comes with registration; only a player profile can be added on the site.
+        if (view?.Customer is not null && view.Player is null)
         {
-            if (Summary(view, missing) is null)
-            {
-                links.Add(new SidebarLink(
-                    $"/profile?create={missing}",
-                    "Vytvořit profil " + Genitive(missing, gender)));
-            }
+            links.Add(new SidebarLink("/profile?create=Player", "Vytvořit profil " + PlayerGenitive(gender)));
         }
 
         if (shown == ProfileType.Player)
@@ -238,12 +240,9 @@ public static class SidebarMenu
             : null;
     }
 
-    private static string Genitive(ProfileType type, GrammaticalGender gender)
+    private static string PlayerGenitive(GrammaticalGender gender)
     {
-        bool feminine = gender == GrammaticalGender.Feminine;
-        return type == ProfileType.Player
-            ? (feminine ? "hráčky" : "hráče")
-            : (feminine ? "zákaznice" : "zákazníka");
+        return gender == GrammaticalGender.Feminine ? "hráčky" : "hráče";
     }
 
     private static bool Is(string path, string page)

@@ -61,27 +61,6 @@
         else
         {
             <div class="mt-8 space-y-6">
-                <div class="rounded-2xl border border-accent-800/40 bg-primary-950/50 p-4">
-                    <div class="flex flex-wrap items-center gap-3">
-                        @foreach (UserProfileCard profile in profiles)
-                        {
-                            <button @onclick="() => SelectProfile(profile.Type)"
-                                    class="px-4 py-2 rounded-full text-sm font-semibold transition-colors @(selectedProfile?.Type == profile.Type ? "bg-accent-600 text-white" : "bg-primary-900 text-text-muted hover:text-text-default hover:bg-primary-800")">
-                                @GetTypeLabel(profile.Type)
-                            </button>
-                        }
-
-                        @if (CanAddProfile)
-                        {
-                            <button @onclick="OpenCreatePanel"
-                                    class="w-10 h-10 rounded-full border border-accent-600 text-accent-300 hover:bg-accent-700/20 transition-colors text-xl font-bold"
-                                    aria-label="Vytvořit profil">
-                                +
-                            </button>
-                        }
-                    </div>
-                </div>
-
                 @if (showCreatePanel)
                 {
                     <section class="rounded-2xl border border-accent-700/50 bg-primary-900/50 p-6">
@@ -169,8 +148,8 @@
                                     <p class="text-text-muted text-center mt-1">Zákaznický profil</p>
                                     @PictureControls
                                 </div>
-                                <div
-                                    class="lg:col-span-2 rounded-2xl border border-accent-700/50 bg-primary-900/60 p-6">
+                                <div id="stats"
+                                    class="scroll-mt-20 lg:col-span-2 rounded-2xl border border-accent-700/50 bg-primary-900/60 p-6">
                                     <h3 class="text-xl font-bold text-text-default">Statistiky</h3>
                                     <p class="text-text-muted text-sm mt-1">Zatím jen ukázkové hodnoty.</p>
                                     <div class="mt-5 grid sm:grid-cols-3 gap-4">
@@ -248,7 +227,7 @@
                                 </div>
 
                                 @* Services management panel *@
-                                <div class="rounded-xl border border-accent-800/40 bg-primary-950/40 p-4">
+                                <div id="services" class="scroll-mt-20 rounded-xl border border-accent-800/40 bg-primary-950/40 p-4">
                                     @{ int serviceCount = associateDetails?.Services?.Count ?? 0; }
                                     <div class="flex flex-wrap items-center justify-between gap-3">
                                         <div>
@@ -592,13 +571,26 @@ else if (cropTarget is { } target)
 
     private const long CustomerImageMaxSizeBytes = 2 * 1024 * 1024;
 
-    private bool CanAddProfile => availableTypes.Count > 0;
-
     /// <summary>
     ///     The signed-in user, cascaded from the app's authentication state (follows sign-in and sign-out).
     /// </summary>
     [CascadingParameter]
     private Task<AuthenticationState>? AuthenticationState { get; set; }
+
+    /// <summary>
+    ///     Gets or sets the profile to show (?type=Player or ?type=Customer), set by the sidebar's profile links.
+    /// </summary>
+    [SupplyParameterFromQuery(Name = "type")]
+    public string? TypeQuery { get; set; }
+
+    /// <summary>
+    ///     Gets or sets the profile to create (?create=Player), set by the sidebar's "Vytvořit profil" link.
+    /// </summary>
+    [SupplyParameterFromQuery(Name = "create")]
+    public string? CreateQuery { get; set; }
+
+    // False until the first load is done, so the load's own Changed event doesn't rewrite the address.
+    private bool queryApplied;
 
     protected override async Task OnInitializedAsync()
     {
@@ -630,6 +622,8 @@ else if (cropTarget is { } target)
 
             ActiveProfiles.Changed += OnActiveProfileChanged;
             await LoadProfilesAsync();
+            ApplyQuery();
+            queryApplied = true;
         }
         catch (Exception ex)
         {
@@ -712,11 +706,47 @@ else if (cropTarget is { } target)
         }
     }
 
+    protected override void OnParametersSet()
+    {
+        // The sidebar links only change the query; the first load applies it itself.
+        if (queryApplied)
+        {
+            ApplyQuery();
+        }
+    }
+
+    private void ApplyQuery()
+    {
+        if (Enum.TryParse(TypeQuery, ignoreCase: true, out ProfileType type) && profiles.Any(p => p.Type == type))
+        {
+            SelectProfile(type);
+        }
+
+        if (Enum.TryParse(CreateQuery, ignoreCase: true, out ProfileType create)
+            && create == ProfileType.Player
+            && !showCreatePanel
+            && GetMissingTypes(profiles).Contains(create))
+        {
+            OpenCreatePanel();
+            newProfileType = create;
+        }
+    }
+
     private void OnActiveProfileChanged()
     {
         _ = InvokeAsync(() =>
         {
             ShowProfile(ActiveProfiles.Active);
+
+            // The switch in the top bar changed the profile: keep the address (and so the sidebar) in step.
+            if (queryApplied
+                && ActiveProfiles.CanSwitch
+                && TypeQuery is not null
+                && !string.Equals(TypeQuery, ActiveProfiles.Active.ToString(), StringComparison.OrdinalIgnoreCase))
+            {
+                NavigationManager.NavigateTo($"/profile?type={ActiveProfiles.Active}", replace: true);
+            }
+
             StateHasChanged();
         });
     }
@@ -747,6 +777,12 @@ else if (cropTarget is { } target)
     private void CloseCreatePanel()
     {
         showCreatePanel = false;
+        if (CreateQuery is not null)
+        {
+            // Drop ?create, so the sidebar link opens the panel again next time.
+            NavigationManager.NavigateTo("/profile", replace: true);
+        }
+
         createErrorMessage = null;
         customerImageErrorMessage = null;
         newCustomerImageDataUrl = null;
@@ -819,6 +855,7 @@ else if (cropTarget is { } target)
         await LoadProfilesAsync(force: true);
         SelectProfile(ProfileType.Player);
         showCreatePanel = false;
+        NavigationManager.NavigateTo("/profile?type=Player", replace: true);
         newDisplayName = string.Empty;
         newCustomerImageDataUrl = null;
         customerImageErrorMessage = null;

@@ -47,6 +47,12 @@ public sealed class SidebarMenuTests
         Assert.True(RouteCheck.PageExists("/profile/settings"));
     }
 
+    [Fact]
+    public void Discovery_tabs_are_gone_from_the_pages()
+    {
+        Assert.DoesNotContain(typeof(SidebarMenu).Assembly.GetTypes(), t => t.Name == "DiscoveryTabs");
+    }
+
     [Theory]
     [InlineData("/")]
     [InlineData("/login")]
@@ -199,9 +205,9 @@ public sealed class SidebarMenuTests
         UserProfilesView feminine = Profiles(1)! with { GrammaticalGender = GrammaticalGender.Feminine };
         Assert.Contains(SidebarMenu.For(Ctx("/profile", profiles: feminine))!.Links, l => l.Label == "Vytvořit profil hráčky");
 
-        SidebarGroup none = SidebarMenu.For(Ctx("/profile", profiles: Profiles(0)))!;
-        Assert.Null(none.Header);
-        Assert.Equal(["/profile?create=Customer", "/profile?create=Player"], none.Links.Select(l => l.Href));
+        // The customer profile comes with registration; only a player profile can be added on the site.
+        Assert.DoesNotContain(Hrefs(Ctx("/profile", profiles: Profiles(2))), h => h.Contains("create=", StringComparison.Ordinal));
+        Assert.Null(SidebarMenu.For(Ctx("/profile", profiles: Profiles(0))));
     }
 
     [Fact]
