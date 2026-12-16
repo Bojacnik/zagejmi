@@ -47,6 +47,12 @@ public sealed class SidebarMenuTests
     }
 
     [Fact]
+    public void Settings_has_its_own_page()
+    {
+        Assert.True(PageExists("/profile/settings"));
+    }
+
+    [Fact]
     public void Login_and_register_have_no_sidebar()
     {
         Assert.Null(SidebarMenu.For("Login", isAuthenticated: false, isAdmin: false));
