@@ -715,6 +715,9 @@ else if (cropTarget is { } target)
         }
     }
 
+    private ProfileType? QueriedProfile =>
+        Enum.TryParse(TypeQuery, ignoreCase: true, out ProfileType type) && profiles.Any(p => p.Type == type) ? type : null;
+
     private void ApplyQuery()
     {
         if (Enum.TryParse(TypeQuery, ignoreCase: true, out ProfileType type) && profiles.Any(p => p.Type == type))
@@ -736,7 +739,9 @@ else if (cropTarget is { } target)
     {
         _ = InvokeAsync(() =>
         {
-            ShowProfile(ActiveProfiles.Active);
+            // The address wins over the active profile (in ghost mode the active one is always Zákazník, yet
+            // ?type=Player still shows the player profile); without ?type the page follows the switch.
+            ShowProfile(QueriedProfile is { } queried && ActiveProfiles.CanSwitch is false ? queried : ActiveProfiles.Active);
 
             // The switch in the top bar changed the profile: keep the address (and so the sidebar) in step.
             if (queryApplied
@@ -897,7 +902,7 @@ else if (cropTarget is { } target)
         }
 
         // Profiles were rebuilt, so re-resolve the selection against the new list.
-        ProfileType show = selectedProfile?.Type ?? ActiveProfiles.Active;
+        ProfileType show = QueriedProfile ?? selectedProfile?.Type ?? ActiveProfiles.Active;
         selectedProfile = null;
         ShowProfile(profiles.Any(p => p.Type == show) ? show : ProfileType.Customer);
 

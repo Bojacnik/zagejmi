@@ -33,7 +33,7 @@
                     else
                     {
                         <span aria-hidden="true"
-                              class="h-8 w-8 shrink-0 rounded-full bg-accent-700/60 flex items-center justify-center text-sm font-bold text-text-default">@Initial(header.DisplayName)</span>
+                              class="h-8 w-8 shrink-0 rounded-full bg-accent-700/60 flex items-center justify-center text-sm font-bold text-text-default">@NavbarMenu.Initial(header.DisplayName)</span>
                     }
                     <span class="min-w-0 truncate text-sm font-semibold text-text-default">@header.DisplayName</span>
                 </div>
@@ -79,11 +79,6 @@
         isAdmin,
         isAuthenticated ? ActiveProfiles.View : null,
         ActiveProfiles.Active));
-
-    private static string Initial(string name)
-    {
-        return string.IsNullOrWhiteSpace(name) ? "?" : name.Trim()[..1].ToUpperInvariant();
-    }
 
     protected override async Task OnInitializedAsync()
     {

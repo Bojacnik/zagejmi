@@ -253,6 +253,9 @@
             }
 
             defaultProfile = type;
+
+            // Refresh the shared copy, so the page shows the new default when opened again on this circuit.
+            await ActiveProfiles.LoadAsync(currentUserId, force: true);
         }
         finally
         {

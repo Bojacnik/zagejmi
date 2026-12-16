@@ -61,6 +61,16 @@ public sealed class NavbarMenuTests
         Assert.Equal("Účet", NavbarMenu.Identity(null, ProfileType.Customer, null).DisplayName);
     }
 
+    [Theory]
+    [InlineData("navtest", "N")]
+    [InlineData("  žofie ", "Ž")]
+    [InlineData("", "?")]
+    [InlineData("   ", "?")]
+    public void Initial_never_fails(string name, string expected)
+    {
+        Assert.Equal(expected, NavbarMenu.Initial(name));
+    }
+
     private static UserProfilesView View(bool customer, bool player)
     {
         return new UserProfilesView(

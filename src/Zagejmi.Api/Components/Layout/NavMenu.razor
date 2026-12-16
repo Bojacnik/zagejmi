@@ -199,7 +199,7 @@
         else
         {
             <span aria-hidden="true"
-                  class="h-8 w-8 shrink-0 rounded-full bg-accent-700/60 flex items-center justify-center text-sm font-bold text-text-default">@(identity.DisplayName.Trim()[..1].ToUpperInvariant())</span>
+                  class="h-8 w-8 shrink-0 rounded-full bg-accent-700/60 flex items-center justify-center text-sm font-bold text-text-default">@NavbarMenu.Initial(identity.DisplayName)</span>
         }
     };
 
@@ -295,12 +295,14 @@
     {
         try
         {
-            // Refresh authentication state on every navigation to detect login/logout changes
-            await RefreshAuthenticationState();
+            // The sidebar follows the address at once (tabs live in the query), before the slower auth refresh.
             SidebarStateService.SetSelectedPageFromUri(location);
             SidebarStateService.CloseMobileSidebar();
             isMenuOpen = false;
             isUserMenuOpen = false;
+
+            // Refresh authentication state on every navigation to detect login/logout changes
+            await RefreshAuthenticationState();
             await InvokeAsync(StateHasChanged);
         }
         catch (Exception ex)
@@ -321,6 +323,7 @@
 
     private void ToggleUserMenu()
     {
+        isMenuOpen = false;
         isUserMenuOpen = !isUserMenuOpen;
     }
 

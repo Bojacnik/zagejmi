@@ -52,6 +52,16 @@ public static class NavbarMenu
     }
 
     /// <summary>
+    ///     Gets the letter shown in place of a missing avatar.
+    /// </summary>
+    /// <param name="name">The profile or account name.</param>
+    /// <returns>Its first letter in upper case, or "?" for a blank name.</returns>
+    public static string Initial(string? name)
+    {
+        return string.IsNullOrWhiteSpace(name) ? "?" : name.Trim()[..1].ToUpperInvariant();
+    }
+
+    /// <summary>
     ///     Gets the name and avatar on the user menu button: the active profile's, else the profile the user has, else
     ///     the account's name.
     /// </summary>
