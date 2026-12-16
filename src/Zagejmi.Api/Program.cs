@@ -255,6 +255,12 @@ public static class Program
             app.UseHttpsRedirection();
         }
 
+        // An address with no page renders the Blazor "not found" page (still 404) instead of an empty body. The API
+        // and health check keep their plain status codes.
+        app.UseWhen(
+            context => !context.Request.Path.StartsWithSegments("/api") && !context.Request.Path.StartsWithSegments("/healthz"),
+            branch => branch.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true));
+
         // Add routing middleware to the pipeline to enable endpoint routing
         app.UseRouting();
 

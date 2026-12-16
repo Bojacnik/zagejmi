@@ -6,8 +6,6 @@
 @using Microsoft.AspNetCore.Authorization
 @using Zagejmi.Api.Localization
 @using Zagejmi.Api.Models
-@using Zagejmi.Application.Auth.Users.SetDefaultProfile
-@using Zagejmi.Application.Auth.Users.SetGhostMode
 @using Zagejmi.Application.Images
 @using Zagejmi.Application.Images.Abstractions
 @using Zagejmi.Application.Profiles.AddPlayerService
@@ -26,7 +24,6 @@
 
 @inject NavigationManager NavigationManager
 @inject ActiveProfileService ActiveProfiles
-@inject SetDefaultProfileHandler SetDefaultProfileHandler
 @inject SetProfileImageHandler SetProfileImageHandler
 @inject SetPlayerBannerHandler SetPlayerBannerHandler
 @inject IImageProcessor ImageProcessor
@@ -35,7 +32,6 @@
 @inject DeletePlayerServiceHandler DeletePlayerServiceHandler
 @inject GetPlayerDetailHandler GetPlayerDetailHandler
 @inject CreatePlayerProfileHandler CreatePlayerProfileHandler
-@inject SetGhostModeHandler SetGhostModeHandler
 
 <PageTitle>Profil – Zagejmi</PageTitle>
 
@@ -65,27 +61,6 @@
         else
         {
             <div class="mt-8 space-y-6">
-                <div class="rounded-2xl border border-accent-800/40 bg-primary-950/50 p-4">
-                    <div class="flex flex-wrap items-center gap-3">
-                        @foreach (UserProfileCard profile in profiles)
-                        {
-                            <button @onclick="() => SelectProfile(profile.Type)"
-                                    class="px-4 py-2 rounded-full text-sm font-semibold transition-colors @(selectedProfile?.Type == profile.Type ? "bg-accent-600 text-white" : "bg-primary-900 text-text-muted hover:text-text-default hover:bg-primary-800")">
-                                @GetTypeLabel(profile.Type)
-                            </button>
-                        }
-
-                        @if (CanAddProfile)
-                        {
-                            <button @onclick="OpenCreatePanel"
-                                    class="w-10 h-10 rounded-full border border-accent-600 text-accent-300 hover:bg-accent-700/20 transition-colors text-xl font-bold"
-                                    aria-label="Vytvořit profil">
-                                +
-                            </button>
-                        }
-                    </div>
-                </div>
-
                 @if (showCreatePanel)
                 {
                     <section class="rounded-2xl border border-accent-700/50 bg-primary-900/50 p-6">
@@ -173,8 +148,8 @@
                                     <p class="text-text-muted text-center mt-1">Zákaznický profil</p>
                                     @PictureControls
                                 </div>
-                                <div
-                                    class="lg:col-span-2 rounded-2xl border border-accent-700/50 bg-primary-900/60 p-6">
+                                <div id="stats"
+                                    class="scroll-mt-20 lg:col-span-2 rounded-2xl border border-accent-700/50 bg-primary-900/60 p-6">
                                     <h3 class="text-xl font-bold text-text-default">Statistiky</h3>
                                     <p class="text-text-muted text-sm mt-1">Zatím jen ukázkové hodnoty.</p>
                                     <div class="mt-5 grid sm:grid-cols-3 gap-4">
@@ -252,7 +227,7 @@
                                 </div>
 
                                 @* Services management panel *@
-                                <div class="rounded-xl border border-accent-800/40 bg-primary-950/40 p-4">
+                                <div id="services" class="scroll-mt-20 rounded-xl border border-accent-800/40 bg-primary-950/40 p-4">
                                     @{ int serviceCount = associateDetails?.Services?.Count ?? 0; }
                                     <div class="flex flex-wrap items-center justify-between gap-3">
                                         <div>
@@ -356,83 +331,6 @@
                             break;
                     }
                 }
-
-                @if (profiles.Count > 1)
-                {
-                    <section class="rounded-2xl border border-accent-800/40 bg-primary-950/40 p-6">
-                        <div class="flex flex-wrap items-center justify-between gap-4">
-                            <div>
-                                <h3 class="text-lg font-bold text-text-default">Výchozí profil</h3>
-                                <p class="text-text-muted text-sm mt-1">
-                                    Tento profil se zapne po přihlášení. Kdykoli ho můžete přepnout vpravo nahoře.
-                                </p>
-                            </div>
-                            <div role="radiogroup" aria-label="Výchozí profil"
-                                 class="flex items-center gap-1 p-1 rounded-full bg-primary-950/70 border border-accent-700/60">
-                                @foreach (UserProfileCard profile in profiles)
-                                {
-                                    bool isDefault = defaultProfile == profile.Type;
-                                    <button type="button" role="radio" aria-checked="@(isDefault ? "true" : "false")"
-                                            @onclick="() => SetDefaultProfileAsync(profile.Type)"
-                                            disabled="@(isSavingDefault || isGhostMode)"
-                                            class="px-4 py-1.5 rounded-full text-sm font-semibold transition-colors disabled:cursor-not-allowed @(isDefault ? "bg-accent-600 text-white shadow-md shadow-accent-800/40" : "text-text-muted hover:text-text-default disabled:opacity-50")">
-                                        @GetTypeLabel(profile.Type)
-                                    </button>
-                                }
-                            </div>
-                        </div>
-                        @if (isGhostMode)
-                        {
-                            <p class="text-sm text-text-muted mt-3">V režimu ducha výchozí profil změnit nelze.</p>
-                        }
-                        @if (!string.IsNullOrWhiteSpace(defaultProfileErrorMessage))
-                        {
-                            <p class="text-sm text-red-400 mt-3">@defaultProfileErrorMessage</p>
-                        }
-                    </section>
-                }
-
-                <section class="rounded-2xl border border-accent-800/40 bg-primary-950/40 p-6">
-                    <div class="flex flex-wrap items-center justify-between gap-4">
-                        <div>
-                            <h3 class="text-lg font-bold text-text-default">Režim ducha</h3>
-                            <p class="text-text-muted text-sm mt-1">
-                                Jako duch procházíte web jako běžn@(grammaticalGender == GrammaticalGender.Feminine ? "á zákaznice" : "ý zákazník"),
-                                nikdo vás neuvidí online a nezanecháte žádné stopy. Nemůžete ale psát, nakupovat ani hodnotit.
-                            </p>
-                        </div>
-                        <button type="button" @onclick="ToggleGhostModeAsync" disabled="@isTogglingGhost"
-                                class="px-4 py-2 rounded-lg font-semibold transition-colors disabled:opacity-50 @(isGhostMode ? "bg-accent-600 hover:bg-accent-700 text-white" : "bg-primary-800 hover:bg-primary-700 text-text-default")">
-                            @(isGhostMode ? "Vypnout režim ducha" : "Zapnout režim ducha")
-                        </button>
-                    </div>
-                    @if (!string.IsNullOrWhiteSpace(ghostErrorMessage))
-                    {
-                        <p class="text-sm text-red-400 mt-3">@ghostErrorMessage</p>
-                    }
-                </section>
-
-                <section class="rounded-2xl border border-accent-800/40 bg-primary-950/40 p-6">
-                    <h3 class="text-lg font-bold text-text-default">Účet</h3>
-                    <div class="mt-4 grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                        <div>
-                            <p class="text-xs text-text-muted">Uživatelské jméno</p>
-                            <p class="text-text-default break-all">@username</p>
-                        </div>
-                        <div>
-                            <p class="text-xs text-text-muted">E-mail</p>
-                            <p class="text-text-default break-all">@email</p>
-                        </div>
-                        <div>
-                            <p class="text-xs text-text-muted">ID uživatele</p>
-                            <p class="text-text-default break-all">@userId</p>
-                        </div>
-                        <div>
-                            <p class="text-xs text-text-muted">Přihlášení</p>
-                            <p class="text-text-default">@authenticationType</p>
-                        </div>
-                    </div>
-                </section>
             </div>
         }
     </div>
@@ -656,18 +554,8 @@ else if (cropTarget is { } target)
     private string? errorMessage;
     private string? createErrorMessage;
 
-    private string username = UnknownValue;
-    private string email = UnknownValue;
-    private string userId = UnknownValue;
-    private string authenticationType = UnknownValue;
     private Guid currentUserId;
     private GrammaticalGender grammaticalGender;
-    private bool isGhostMode;
-    private ProfileType defaultProfile = ProfileType.Customer;
-    private bool isSavingDefault;
-    private string? defaultProfileErrorMessage;
-    private bool isTogglingGhost;
-    private string? ghostErrorMessage;
 
     private List<UserProfileCard> profiles = new();
     private UserProfileCard? selectedProfile;
@@ -683,13 +571,26 @@ else if (cropTarget is { } target)
 
     private const long CustomerImageMaxSizeBytes = 2 * 1024 * 1024;
 
-    private bool CanAddProfile => availableTypes.Count > 0;
-
     /// <summary>
     ///     The signed-in user, cascaded from the app's authentication state (follows sign-in and sign-out).
     /// </summary>
     [CascadingParameter]
     private Task<AuthenticationState>? AuthenticationState { get; set; }
+
+    /// <summary>
+    ///     Gets or sets the profile to show (?type=Player or ?type=Customer), set by the sidebar's profile links.
+    /// </summary>
+    [SupplyParameterFromQuery(Name = "type")]
+    public string? TypeQuery { get; set; }
+
+    /// <summary>
+    ///     Gets or sets the profile to create (?create=Player), set by the sidebar's "Vytvořit profil" link.
+    /// </summary>
+    [SupplyParameterFromQuery(Name = "create")]
+    public string? CreateQuery { get; set; }
+
+    // False until the first load is done, so the load's own Changed event doesn't rewrite the address.
+    private bool queryApplied;
 
     protected override async Task OnInitializedAsync()
     {
@@ -707,19 +608,7 @@ else if (cropTarget is { } target)
                 return;
             }
 
-            username = GetClaimValue(
-                user,
-                ClaimTypes.Name,
-                JwtRegisteredClaimNames.UniqueName,
-                "unique_name");
-
-            email = GetClaimValue(
-                user,
-                ClaimTypes.Email,
-                JwtRegisteredClaimNames.Email,
-                "email");
-
-            userId = GetClaimValue(
+            string userId = GetClaimValue(
                 user,
                 ClaimTypes.NameIdentifier,
                 JwtRegisteredClaimNames.Sub,
@@ -731,10 +620,10 @@ else if (cropTarget is { } target)
                 return;
             }
 
-            authenticationType = user.Identity.AuthenticationType ?? UnknownValue;
-
             ActiveProfiles.Changed += OnActiveProfileChanged;
             await LoadProfilesAsync();
+            ApplyQuery();
+            queryApplied = true;
         }
         catch (Exception ex)
         {
@@ -817,44 +706,54 @@ else if (cropTarget is { } target)
         }
     }
 
+    protected override void OnParametersSet()
+    {
+        // The sidebar links only change the query; the first load applies it itself.
+        if (queryApplied)
+        {
+            ApplyQuery();
+        }
+    }
+
+    private ProfileType? QueriedProfile =>
+        Enum.TryParse(TypeQuery, ignoreCase: true, out ProfileType type) && profiles.Any(p => p.Type == type) ? type : null;
+
+    private void ApplyQuery()
+    {
+        if (Enum.TryParse(TypeQuery, ignoreCase: true, out ProfileType type) && profiles.Any(p => p.Type == type))
+        {
+            SelectProfile(type);
+        }
+
+        if (Enum.TryParse(CreateQuery, ignoreCase: true, out ProfileType create)
+            && create == ProfileType.Player
+            && !showCreatePanel
+            && GetMissingTypes(profiles).Contains(create))
+        {
+            OpenCreatePanel();
+            newProfileType = create;
+        }
+    }
+
     private void OnActiveProfileChanged()
     {
         _ = InvokeAsync(() =>
         {
-            ShowProfile(ActiveProfiles.Active);
-            StateHasChanged();
-        });
-    }
+            // The address wins over the active profile (in ghost mode the active one is always Zákazník, yet
+            // ?type=Player still shows the player profile); without ?type the page follows the switch.
+            ShowProfile(QueriedProfile is { } queried && ActiveProfiles.CanSwitch is false ? queried : ActiveProfiles.Active);
 
-    private async Task SetDefaultProfileAsync(ProfileType type)
-    {
-        if (type == defaultProfile || isSavingDefault)
-        {
-            return;
-        }
-
-        defaultProfileErrorMessage = null;
-        isSavingDefault = true;
-        try
-        {
-            Result result = await SetDefaultProfileHandler.Handle(new SetDefaultProfileCommand
+            // The switch in the top bar changed the profile: keep the address (and so the sidebar) in step.
+            if (queryApplied
+                && ActiveProfiles.CanSwitch
+                && TypeQuery is not null
+                && !string.Equals(TypeQuery, ActiveProfiles.Active.ToString(), StringComparison.OrdinalIgnoreCase))
             {
-                UserId = currentUserId,
-                Profile = type,
-            });
-
-            if (result.IsFailure)
-            {
-                defaultProfileErrorMessage = result.Error!.Message;
-                return;
+                NavigationManager.NavigateTo($"/profile?type={ActiveProfiles.Active}", replace: true);
             }
 
-            defaultProfile = type;
-        }
-        finally
-        {
-            isSavingDefault = false;
-        }
+            StateHasChanged();
+        });
     }
 
     public void Dispose()
@@ -883,6 +782,12 @@ else if (cropTarget is { } target)
     private void CloseCreatePanel()
     {
         showCreatePanel = false;
+        if (CreateQuery is not null)
+        {
+            // Drop ?create, so the sidebar link opens the panel again next time.
+            NavigationManager.NavigateTo("/profile", replace: true);
+        }
+
         createErrorMessage = null;
         customerImageErrorMessage = null;
         newCustomerImageDataUrl = null;
@@ -955,36 +860,10 @@ else if (cropTarget is { } target)
         await LoadProfilesAsync(force: true);
         SelectProfile(ProfileType.Player);
         showCreatePanel = false;
+        NavigationManager.NavigateTo("/profile?type=Player", replace: true);
         newDisplayName = string.Empty;
         newCustomerImageDataUrl = null;
         customerImageErrorMessage = null;
-    }
-
-    private async Task ToggleGhostModeAsync()
-    {
-        ghostErrorMessage = null;
-        isTogglingGhost = true;
-        try
-        {
-            Result result = await SetGhostModeHandler.Handle(new SetGhostModeCommand
-            {
-                UserId = currentUserId,
-                Enabled = !isGhostMode,
-            });
-
-            if (result.IsFailure)
-            {
-                ghostErrorMessage = result.Error!.Message;
-                return;
-            }
-
-            // Reload so the top-bar switch hides/shows and falls back to Zákazník for a ghost.
-            await LoadProfilesAsync(force: true);
-        }
-        finally
-        {
-            isTogglingGhost = false;
-        }
     }
 
     private async Task LoadProfilesAsync(bool force = false)
@@ -998,8 +877,6 @@ else if (cropTarget is { } target)
         }
 
         grammaticalGender = view.GrammaticalGender;
-        isGhostMode = view.IsGhostMode;
-        defaultProfile = view.DefaultProfile;
 
         profiles = new List<UserProfileCard>();
         if (view.Customer is not null)
@@ -1025,7 +902,7 @@ else if (cropTarget is { } target)
         }
 
         // Profiles were rebuilt, so re-resolve the selection against the new list.
-        ProfileType show = selectedProfile?.Type ?? ActiveProfiles.Active;
+        ProfileType show = QueriedProfile ?? selectedProfile?.Type ?? ActiveProfiles.Active;
         selectedProfile = null;
         ShowProfile(profiles.Any(p => p.Type == show) ? show : ProfileType.Customer);
 

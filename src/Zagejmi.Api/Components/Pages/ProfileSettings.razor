@@ -1,0 +1,292 @@
+@page "/profile/settings"
+@using System.IdentityModel.Tokens.Jwt
+@using System.Security.Claims
+@using Microsoft.AspNetCore.Authorization
+@using Zagejmi.Api.Localization
+@using Zagejmi.Application.Auth.Users.SetDefaultProfile
+@using Zagejmi.Application.Auth.Users.SetGhostMode
+@using Zagejmi.Domain.Auth
+@using Zagejmi.Shared
+@rendermode InteractiveServer
+@attribute [Authorize]
+
+@inject NavigationManager NavigationManager
+@inject ActiveProfileService ActiveProfiles
+@inject SetDefaultProfileHandler SetDefaultProfileHandler
+@inject SetGhostModeHandler SetGhostModeHandler
+
+@*
+    Account settings, reached from the user menu in the nav bar (Nastavení). The sidebar jumps to the sections by
+    their ids: account, default-profile (only with more than one profile) and ghost-mode.
+*@
+<PageTitle>Nastavení – Zagejmi</PageTitle>
+
+<div class="w-full max-w-6xl mx-auto py-8 px-4 sm:px-8">
+    <div
+        class="rounded-3xl border border-accent-800/40 bg-linear-to-br from-primary-900/80 via-primary-950/80 to-primary-900/70 p-6 sm:p-8 shadow-2xl shadow-primary-950/50">
+        <h1 class="text-4xl font-extrabold tracking-tight text-text-default">Nastavení</h1>
+        <p class="text-text-muted mt-2">Údaje o účtu, výchozí profil a režim ducha.</p>
+
+        @if (isLoading)
+        {
+            <div class="mt-8 text-center p-8 bg-primary-900/40 rounded-2xl border border-accent-700/40">
+                <p class="text-text-muted animate-pulse">Načítáme nastavení…</p>
+            </div>
+        }
+        else if (!string.IsNullOrWhiteSpace(errorMessage))
+        {
+            <div class="mt-8 p-6 rounded-2xl border border-red-700/50 bg-red-950/30 text-red-300">
+                <h2 class="font-bold">Nastavení se nepodařilo načíst</h2>
+                <p class="mt-2 text-sm">@errorMessage</p>
+            </div>
+        }
+        else
+        {
+            <div class="mt-8 space-y-6">
+                <section id="account" class="scroll-mt-20 rounded-2xl border border-accent-800/40 bg-primary-950/40 p-6">
+                    <h2 class="text-lg font-bold text-text-default">Účet</h2>
+                    <div class="mt-4 grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                        <div>
+                            <p class="text-xs text-text-muted">Uživatelské jméno</p>
+                            <p class="text-text-default break-all">@username</p>
+                        </div>
+                        <div>
+                            <p class="text-xs text-text-muted">E-mail</p>
+                            <p class="text-text-default break-all">@email</p>
+                        </div>
+                        <div>
+                            <p class="text-xs text-text-muted">ID uživatele</p>
+                            <p class="text-text-default break-all">@userId</p>
+                        </div>
+                        <div>
+                            <p class="text-xs text-text-muted">Přihlášení</p>
+                            <p class="text-text-default">@authenticationType</p>
+                        </div>
+                    </div>
+                </section>
+
+                @if (profileTypes.Count > 1)
+                {
+                    <section id="default-profile" class="scroll-mt-20 rounded-2xl border border-accent-800/40 bg-primary-950/40 p-6">
+                        <div class="flex flex-wrap items-center justify-between gap-4">
+                            <div>
+                                <h2 class="text-lg font-bold text-text-default">Výchozí profil</h2>
+                                <p class="text-text-muted text-sm mt-1">
+                                    Tento profil se zapne po přihlášení. Kdykoli ho můžete přepnout vpravo nahoře.
+                                </p>
+                            </div>
+                            <div role="radiogroup" aria-label="Výchozí profil"
+                                 class="flex items-center gap-1 p-1 rounded-full bg-primary-950/70 border border-accent-700/60">
+                                @foreach (ProfileType type in profileTypes)
+                                {
+                                    bool isDefault = defaultProfile == type;
+                                    <button type="button" role="radio" aria-checked="@(isDefault ? "true" : "false")"
+                                            @onclick="() => SetDefaultProfileAsync(type)"
+                                            disabled="@(isSavingDefault || isGhostMode)"
+                                            class="px-4 py-1.5 rounded-full text-sm font-semibold transition-colors disabled:cursor-not-allowed @(isDefault ? "bg-accent-600 text-white shadow-md shadow-accent-800/40" : "text-text-muted hover:text-text-default disabled:opacity-50")">
+                                        @CzechLabels.Role(type, grammaticalGender)
+                                    </button>
+                                }
+                            </div>
+                        </div>
+                        @if (isGhostMode)
+                        {
+                            <p class="text-sm text-text-muted mt-3">V režimu ducha výchozí profil změnit nelze.</p>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(defaultProfileErrorMessage))
+                        {
+                            <p class="text-sm text-red-400 mt-3">@defaultProfileErrorMessage</p>
+                        }
+                    </section>
+                }
+
+                <section id="ghost-mode" class="scroll-mt-20 rounded-2xl border border-accent-800/40 bg-primary-950/40 p-6">
+                    <div class="flex flex-wrap items-center justify-between gap-4">
+                        <div>
+                            <h2 class="text-lg font-bold text-text-default">Režim ducha</h2>
+                            <p class="text-text-muted text-sm mt-1">
+                                Jako duch procházíte web jako běžn@(grammaticalGender == GrammaticalGender.Feminine ? "á zákaznice" : "ý zákazník"),
+                                nikdo vás neuvidí online a nezanecháte žádné stopy. Nemůžete ale psát, nakupovat ani hodnotit.
+                            </p>
+                        </div>
+                        <button type="button" @onclick="ToggleGhostModeAsync" disabled="@isTogglingGhost"
+                                class="px-4 py-2 rounded-lg font-semibold transition-colors disabled:opacity-50 @(isGhostMode ? "bg-accent-600 hover:bg-accent-700 text-white" : "bg-primary-800 hover:bg-primary-700 text-text-default")">
+                            @(isGhostMode ? "Vypnout režim ducha" : "Zapnout režim ducha")
+                        </button>
+                    </div>
+                    @if (!string.IsNullOrWhiteSpace(ghostErrorMessage))
+                    {
+                        <p class="text-sm text-red-400 mt-3">@ghostErrorMessage</p>
+                    }
+                </section>
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    private const string UnknownValue = "Není k dispozici";
+
+    private bool isLoading = true;
+    private string? errorMessage;
+
+    private string username = UnknownValue;
+    private string email = UnknownValue;
+    private string userId = UnknownValue;
+    private string authenticationType = UnknownValue;
+    private Guid currentUserId;
+
+    private GrammaticalGender grammaticalGender;
+    private List<ProfileType> profileTypes = new();
+    private bool isGhostMode;
+    private ProfileType defaultProfile = ProfileType.Customer;
+    private bool isSavingDefault;
+    private string? defaultProfileErrorMessage;
+    private bool isTogglingGhost;
+    private string? ghostErrorMessage;
+
+    /// <summary>
+    ///     The signed-in user, cascaded from the app's authentication state (follows sign-in and sign-out).
+    /// </summary>
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthenticationState { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            AuthenticationState authState = AuthenticationState is null
+                ? new AuthenticationState(new ClaimsPrincipal(new ClaimsIdentity()))
+                : await AuthenticationState;
+            ClaimsPrincipal user = authState.User;
+
+            if (user.Identity?.IsAuthenticated != true)
+            {
+                string returnUrl = Uri.EscapeDataString("/profile/settings");
+                NavigationManager.NavigateTo($"/login?ReturnUrl={returnUrl}", true);
+                return;
+            }
+
+            username = GetClaimValue(user, ClaimTypes.Name, JwtRegisteredClaimNames.UniqueName, "unique_name");
+            email = GetClaimValue(user, ClaimTypes.Email, JwtRegisteredClaimNames.Email, "email");
+            userId = GetClaimValue(user, ClaimTypes.NameIdentifier, JwtRegisteredClaimNames.Sub, "sub");
+            authenticationType = user.Identity.AuthenticationType ?? UnknownValue;
+
+            if (!Guid.TryParse(userId, out currentUserId))
+            {
+                errorMessage = "Nepodařilo se zjistit vaše ID uživatele.";
+                return;
+            }
+
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Při načítání nastavení nastala neočekávaná chyba: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private static string GetClaimValue(ClaimsPrincipal principal, params string[] claimTypes)
+    {
+        foreach (string claimType in claimTypes)
+        {
+            string? claimValue = principal.FindFirst(claimType)?.Value;
+            if (!string.IsNullOrWhiteSpace(claimValue))
+            {
+                return claimValue;
+            }
+        }
+
+        return UnknownValue;
+    }
+
+    private async Task LoadAsync(bool force = false)
+    {
+        // Shared with the top-bar switch and the sidebar, which read the same data on this circuit.
+        await ActiveProfiles.LoadAsync(currentUserId, force);
+        if (ActiveProfiles.View is not { } view)
+        {
+            errorMessage = "Profily se nepodařilo načíst.";
+            return;
+        }
+
+        grammaticalGender = view.GrammaticalGender;
+        isGhostMode = view.IsGhostMode;
+        defaultProfile = view.DefaultProfile;
+        profileTypes = new List<ProfileType>();
+        if (view.Customer is not null)
+        {
+            profileTypes.Add(ProfileType.Customer);
+        }
+
+        if (view.Player is not null)
+        {
+            profileTypes.Add(ProfileType.Player);
+        }
+    }
+
+    private async Task SetDefaultProfileAsync(ProfileType type)
+    {
+        if (type == defaultProfile || isSavingDefault)
+        {
+            return;
+        }
+
+        defaultProfileErrorMessage = null;
+        isSavingDefault = true;
+        try
+        {
+            Result result = await SetDefaultProfileHandler.Handle(new SetDefaultProfileCommand
+            {
+                UserId = currentUserId,
+                Profile = type,
+            });
+
+            if (result.IsFailure)
+            {
+                defaultProfileErrorMessage = result.Error!.Message;
+                return;
+            }
+
+            defaultProfile = type;
+
+            // Refresh the shared copy, so the page shows the new default when opened again on this circuit.
+            await ActiveProfiles.LoadAsync(currentUserId, force: true);
+        }
+        finally
+        {
+            isSavingDefault = false;
+        }
+    }
+
+    private async Task ToggleGhostModeAsync()
+    {
+        ghostErrorMessage = null;
+        isTogglingGhost = true;
+        try
+        {
+            Result result = await SetGhostModeHandler.Handle(new SetGhostModeCommand
+            {
+                UserId = currentUserId,
+                Enabled = !isGhostMode,
+            });
+
+            if (result.IsFailure)
+            {
+                ghostErrorMessage = result.Error!.Message;
+                return;
+            }
+
+            // Reload so the top-bar switch hides/shows and falls back to Zákazník for a ghost.
+            await LoadAsync(force: true);
+        }
+        finally
+        {
+            isTogglingGhost = false;
+        }
+    }
+}

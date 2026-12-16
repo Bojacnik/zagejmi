@@ -21,6 +21,34 @@ namespace Zagejmi.Api.Services;
 public class SidebarStateService
 {
     /// <summary>
+    ///     Gets the section a page belongs to.
+    /// </summary>
+    /// <param name="path">The page path, e.g. <c>/orders/incoming</c>.</param>
+    /// <returns>The section name.</returns>
+    public static string SectionForPath(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        string p = path.Trim('/');
+        return p switch
+        {
+            _ when Is(p, "people") || Is(p, "players") => "People",
+            _ when Is(p, "services") => "Services",
+            _ when Is(p, "orders") || Is(p, "admin/orders") => "Orders",
+            _ when Is(p, "wallet") => "Wallets",
+            _ when Is(p, "profile") => "Profile",
+            _ when Is(p, "login") => "Login",
+            _ when Is(p, "register") => "Register",
+            _ => "Home",
+        };
+
+        static bool Is(string path, string section)
+        {
+            return path.Equals(section, StringComparison.OrdinalIgnoreCase)
+                   || path.StartsWith(section + "/", StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    /// <summary>
     ///     Gets a value indicating whether the sidebar is currently open or closed. The IsSidebarOpen property is used to
     ///     determine the visibility of the sidebar in the user interface, allowing components to react accordingly based on
     ///     its value. When IsSidebarOpen is true, the sidebar should be displayed, and when it is false, the sidebar should be
@@ -44,6 +72,11 @@ public class SidebarStateService
     ///     they interact with different pages and features within the application.
     /// </summary>
     public string SelectedPage { get; private set; } = "Home";
+
+    /// <summary>
+    ///     Gets the absolute address of the current page, which the sidebar is chosen from.
+    /// </summary>
+    public string CurrentUri { get; private set; } = "http://localhost/";
 
     /// <summary>
     ///     An event that is triggered whenever there is a change in the sidebar's state, such as toggling the sidebar's
@@ -148,10 +181,8 @@ public class SidebarStateService
     ///     be set as the currently selected page, allowing components to update their state and display content accordingly
     ///     based on the user's navigation actions. The method checks the relative path of the URI to determine which page to
     ///     set as the selected page, such as "People", "Wallets", "Profile", "Login", or "Register". If the URI does not match
-    ///     any of the known page paths, it defaults to setting the selected page to "Home". Additionally, if the URI
-    ///     corresponds to the "Login" or "Register" pages, the method will also check if the sidebar is currently open and
-    ///     close it if necessary, ensuring that the user interface remains consistent with the user's navigation actions.
-    ///     After updating the selected page and potentially toggling the sidebar's visibility, the method will trigger the
+    ///     any of the known page paths, it defaults to setting the selected page to "Home". It also
+    ///     remembers the whole address for the sidebar. After updating the selected page, the method will trigger the
     ///     OnChange event to notify any subscribed components that the state of the sidebar has changed, allowing them to
     ///     update their own state or re-render as necessary to reflect the new selected page and sidebar state. This method is
     ///     essential for managing the navigation state of the application and ensuring that users can easily understand where
@@ -167,10 +198,8 @@ public class SidebarStateService
     ///     to extract the relative path and determine which page to set as the currently selected page based on the path
     ///     segments. If the URI corresponds to known page paths like "People", "Wallets", "Profile", "Login", or "Register",
     ///     the method will set the SelectedPage property accordingly. If the URI does not match any of the known page paths,
-    ///     it will default to setting the selected page to "Home". Additionally, if the URI corresponds to the "Login" or
-    ///     "Register" pages, the method will also check if the sidebar is currently open and close it if necessary, ensuring
-    ///     that the user interface remains consistent with the user's navigation actions. After updating the selected page and
-    ///     potentially toggling the sidebar's visibility, the method will trigger the OnChange event to notify any subscribed
+    ///     it will default to setting the selected page to "Home". After updating the selected page and the current address,
+    ///     the method will trigger the OnChange event to notify any subscribed
     ///     components that the state of the sidebar has changed, allowing them to update their own state or render as
     ///     necessary to reflect the new selected page and sidebar state. This parameter is essential for managing the
     ///     navigation state of the application and ensuring that users can easily understand where they are within the
@@ -182,54 +211,17 @@ public class SidebarStateService
     /// </param>
     public void SetSelectedPageFromUri(string uri)
     {
-        string relativePath = new Uri(uri).AbsolutePath.Trim('/');
-        string newPage;
+        string newPage = SectionForPath(new Uri(uri).AbsolutePath);
         bool needsNotify = false;
 
-        if (relativePath.StartsWith("people", StringComparison.Ordinal) || relativePath.StartsWith("players", StringComparison.Ordinal))
+        // The sidebar follows the whole address (tabs live in the query, page parts in the fragment).
+        if (this.CurrentUri != uri)
         {
-            newPage = "People";
-        }
-        else if (relativePath.StartsWith("services", StringComparison.Ordinal))
-        {
-            newPage = "Services";
-        }
-        else if (relativePath.StartsWith("orders", StringComparison.Ordinal)
-                 || relativePath.StartsWith("admin/orders", StringComparison.Ordinal))
-        {
-            newPage = "Orders";
-        }
-        else if (relativePath.StartsWith("wallet", StringComparison.Ordinal))
-        {
-            newPage = "Wallets";
-        }
-        else if (relativePath.StartsWith("profile", StringComparison.Ordinal))
-        {
-            newPage = "Profile";
-        }
-        else if (relativePath.StartsWith("login", StringComparison.Ordinal))
-        {
-            newPage = "Login";
-            if (this.IsSidebarOpen)
-            {
-                this.IsSidebarOpen = false;
-                needsNotify = true;
-            }
-        }
-        else if (relativePath.StartsWith("register", StringComparison.Ordinal))
-        {
-            newPage = "Register";
-            if (this.IsSidebarOpen)
-            {
-                this.IsSidebarOpen = false;
-                needsNotify = true;
-            }
-        }
-        else
-        {
-            newPage = "Home";
+            this.CurrentUri = uri;
+            needsNotify = true;
         }
 
+        // The sign-in pages have no sidebar at all (see SidebarMenu), so nothing needs collapsing for them.
         if (this.SelectedPage != newPage)
         {
             this.SelectedPage = newPage;

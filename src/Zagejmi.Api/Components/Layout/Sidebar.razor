@@ -1,4 +1,10 @@
+@using System.Security.Claims
+@using Microsoft.Extensions.Options
+@using Zagejmi.Application.Admin
 @inject SidebarStateService SidebarStateService
+@inject ActiveProfileService ActiveProfiles
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject IOptions<AdminOptions> AdminOptions
 @implements IDisposable
 @rendermode InteractiveServer
 
@@ -14,69 +20,33 @@
 
 <aside
     class="@AsideClass">
-    <div class="flex flex-col gap-2 overflow-hidden">
-        @switch (SidebarStateService.SelectedPage)
-        {
-            case "Home":
-                <span class="px-3 pt-2 pb-1 text-xs font-bold text-text-muted uppercase tracking-wider">Pracovní plocha</span>
-                <NavLink href="dashboard"
-                         class="px-3 py-2 rounded-md text-sm font-medium text-text-muted hover:bg-accent-800/50 hover:text-text-default transition-colors whitespace-nowrap"
-                         activeClass="text-text-default bg-accent-800/50">Přehled
-                </NavLink>
-                <NavLink href="analytics"
-                         class="px-3 py-2 rounded-md text-sm font-medium text-text-muted hover:bg-accent-800/50 hover:text-text-default transition-colors whitespace-nowrap"
-                         activeClass="text-text-default bg-accent-800/50">Statistiky
-                </NavLink>
-                <NavLink href="settings"
-                         class="px-3 py-2 rounded-md text-sm font-medium text-text-muted hover:bg-accent-800/50 hover:text-text-default transition-colors whitespace-nowrap"
-                         activeClass="text-text-default bg-accent-800/50">Nastavení
-                </NavLink>
-                break;
-            case "People":
-                <span class="px-3 pt-2 pb-1 text-xs font-bold text-text-muted uppercase tracking-wider">Hráči</span>
-                <NavLink href="people/all"
-                         class="px-3 py-2 rounded-md text-sm font-medium text-text-muted hover:bg-accent-800/50 hover:text-text-default transition-colors whitespace-nowrap"
-                         activeClass="text-text-default bg-accent-800/50">Všichni hráči
-                </NavLink>
-                <NavLink href="people/add"
-                         class="px-3 py-2 rounded-md text-sm font-medium text-text-muted hover:bg-accent-800/50 hover:text-text-default transition-colors whitespace-nowrap"
-                         activeClass="text-text-default bg-accent-800/50">Přidat hráče
-                </NavLink>
-                break;
-            case "Services":
-                <span class="px-3 pt-2 pb-1 text-xs font-bold text-text-muted uppercase tracking-wider">Služby</span>
-                <NavLink href="services"
-                         class="px-3 py-2 rounded-md text-sm font-medium text-text-muted hover:bg-accent-800/50 hover:text-text-default transition-colors whitespace-nowrap"
-                         activeClass="text-text-default bg-accent-800/50">Všechny služby
-                </NavLink>
-                break;
-            case "Orders":
-                <span class="px-3 pt-2 pb-1 text-xs font-bold text-text-muted uppercase tracking-wider">Objednávky</span>
-                <NavLink href="orders" Match="NavLinkMatch.All"
-                         class="px-3 py-2 rounded-md text-sm font-medium text-text-muted hover:bg-accent-800/50 hover:text-text-default transition-colors whitespace-nowrap"
-                         activeClass="text-text-default bg-accent-800/50">Moje objednávky
-                </NavLink>
-                <NavLink href="orders/incoming"
-                         class="px-3 py-2 rounded-md text-sm font-medium text-text-muted hover:bg-accent-800/50 hover:text-text-default transition-colors whitespace-nowrap"
-                         activeClass="text-text-default bg-accent-800/50">Objednávky mých služeb
-                </NavLink>
-                break;
-            case "Wallets":
-                <span class="px-3 pt-2 pb-1 text-xs font-bold text-text-muted uppercase tracking-wider">Peněženka</span>
-                <NavLink href="wallet"
-                         class="px-3 py-2 rounded-md text-sm font-medium text-text-muted hover:bg-accent-800/50 hover:text-text-default transition-colors whitespace-nowrap"
-                         activeClass="text-text-default bg-accent-800/50">Zůstatek a historie
-                </NavLink>
-                break;
-            case "Profile":
-                <span class="px-3 pt-2 pb-1 text-xs font-bold text-text-muted uppercase tracking-wider">Profil</span>
-                <NavLink href="profile"
-                         class="px-3 py-2 rounded-md text-sm font-medium text-text-muted hover:bg-accent-800/50 hover:text-text-default transition-colors whitespace-nowrap"
-                         activeClass="text-text-default bg-accent-800/50">Zobrazit profil
-                </NavLink>
-                break;
-        }
-    </div>
+    @if (Group is { } group)
+    {
+        <nav aria-label="@group.Title" class="flex flex-col gap-2 overflow-hidden">
+            @if (group.Header is { } header)
+            {
+                <div class="flex items-center gap-3 px-3 pt-2 pb-3 mb-1 border-b border-accent-800/50">
+                    @if (header.ImageUrl is { } imageUrl)
+                    {
+                        <img src="@imageUrl" alt="" class="h-8 w-8 shrink-0 rounded-full object-cover"/>
+                    }
+                    else
+                    {
+                        <span aria-hidden="true"
+                              class="h-8 w-8 shrink-0 rounded-full bg-accent-700/60 flex items-center justify-center text-sm font-bold text-text-default">@NavbarMenu.Initial(header.DisplayName)</span>
+                    }
+                    <span class="min-w-0 truncate text-sm font-semibold text-text-default">@header.DisplayName</span>
+                </div>
+            }
+            <span class="px-3 pt-2 pb-1 text-xs font-bold text-text-muted uppercase tracking-wider whitespace-nowrap">@group.Title</span>
+            @foreach (SidebarLink link in group.Links)
+            {
+                <a href="@link.Href" @onclick="SidebarStateService.CloseMobileSidebar"
+                   aria-current="@(link.IsActive ? "page" : null)"
+                   class="px-3 py-2 rounded-md text-sm font-medium hover:bg-accent-800/50 hover:text-text-default transition-colors whitespace-nowrap @(link.IsActive ? "text-text-default bg-accent-800/50" : "text-text-muted")">@link.Label</a>
+            }
+        </nav>
+    }
 </aside>
 
 @code {
@@ -84,6 +54,12 @@
     {
         get
         {
+            // Pages outside the topics (Domů, sign-in, 404) have no sidebar at all, not an empty column.
+            if (Group is null)
+            {
+                return "hidden";
+            }
+
             string mobile = SidebarStateService.IsMobileSidebarOpen
                 ? "fixed top-16 bottom-0 left-0 z-30 w-64 p-4 overflow-y-auto bg-primary-950 shadow-2xl shadow-black/60"
                 : "hidden";
@@ -94,14 +70,55 @@
         }
     }
 
-    protected override void OnInitialized()
+    private bool isAuthenticated;
+    private bool isAdmin;
+
+    private SidebarGroup? Group => SidebarMenu.For(new SidebarContext(
+        SidebarStateService.CurrentUri,
+        isAuthenticated,
+        isAdmin,
+        isAuthenticated ? ActiveProfiles.View : null,
+        ActiveProfiles.Active));
+
+    protected override async Task OnInitializedAsync()
     {
         SidebarStateService.OnChange += StateHasChanged;
+        ActiveProfiles.Changed += HandleProfilesChanged;
+        AuthenticationStateProvider.AuthenticationStateChanged += HandleAuthenticationStateChanged;
+        await RefreshUserAsync(AuthenticationStateProvider.GetAuthenticationStateAsync());
     }
 
     public void Dispose()
     {
         SidebarStateService.OnChange -= StateHasChanged;
+        ActiveProfiles.Changed -= HandleProfilesChanged;
+        AuthenticationStateProvider.AuthenticationStateChanged -= HandleAuthenticationStateChanged;
+    }
+
+    // The nav bar loads the profiles; the sidebar only follows them (header, profile links).
+    private void HandleProfilesChanged()
+    {
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void HandleAuthenticationStateChanged(Task<AuthenticationState> state)
+    {
+        _ = InvokeAsync(async () =>
+        {
+            await RefreshUserAsync(state);
+            StateHasChanged();
+        });
+    }
+
+    private async Task RefreshUserAsync(Task<AuthenticationState> state)
+    {
+        ClaimsPrincipal user = (await state).User;
+        isAuthenticated = user.Identity?.IsAuthenticated == true;
+
+        // Only decides whether the link is shown; /admin/orders itself checks the verified e-mail.
+        string? email = user.FindFirst(ClaimTypes.Email)?.Value;
+        isAdmin = isAuthenticated && email is not null
+                  && AdminOptions.Value.Emails.Any(e => string.Equals(e.Trim(), email, StringComparison.OrdinalIgnoreCase));
     }
 
 }

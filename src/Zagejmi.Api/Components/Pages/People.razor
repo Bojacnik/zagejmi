@@ -14,7 +14,7 @@
 
 @*
     Player directory, most complete profiles first (pictures, services with images), then newest, with a name filter.
-    Tabs (MARKET-002): Přehled shows two rows of Hráčky, Hráči and Ostatní; each group's tab (?gender=Women) and
+    Tabs (MARKET-002, switched in the sidebar): Přehled shows two rows of Hráčky, Hráči and Ostatní; each group's tab (?gender=Women) and
     Všichni (?gender=All) show the full list.
     Clicking a card opens the player popup at /players/{id} (shareable; Back closes it) without leaving the page.
 *@
@@ -42,7 +42,6 @@
         </div>
 
         <div class="mb-6">
-            <DiscoveryTabs BasePath="/people" Active="@ActiveTab" Counts="@(sections.Counts.Count == 0 ? null : sections.Counts)"/>
         </div>
 
         @if (isLoading && sections.IsEmpty)
@@ -68,7 +67,7 @@
                 <p class="text-xl text-text-muted">
                     @(!string.IsNullOrWhiteSpace(searchText)
                         ? $"Nikoho s přezdívkou „{searchText.Trim()}“ jsme nenašli"
-                        : ActiveTab is null or DiscoveryTabs.AllTab
+                        : ActiveTab is null or SidebarMenu.AllTab
                             ? "Zatím tu nejsou žádní hráči"
                             : "V této skupině zatím nikdo není")
                 </p>
@@ -150,10 +149,10 @@
 
     /// <summary>
     ///     Gets the active tab: <see langword="null" /> for Přehled, a <see cref="GenderGroup" /> name or
-    ///     <see cref="DiscoveryTabs.AllTab" /> (unknown values fall back to Přehled).
+    ///     <see cref="SidebarMenu.AllTab" /> (unknown values fall back to Přehled).
     /// </summary>
     private string? ActiveTab =>
-        string.Equals(GenderQuery, DiscoveryTabs.AllTab, StringComparison.OrdinalIgnoreCase) ? DiscoveryTabs.AllTab
+        string.Equals(GenderQuery, SidebarMenu.AllTab, StringComparison.OrdinalIgnoreCase) ? SidebarMenu.AllTab
         : Enum.TryParse(GenderQuery, ignoreCase: true, out GenderGroup group) && Enum.IsDefined(group) ? group.ToString()
         : null;
 
