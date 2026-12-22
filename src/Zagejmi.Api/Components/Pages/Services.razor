@@ -221,6 +221,18 @@
     public string? GenderQuery { get; set; }
 
     /// <summary>
+    ///     Gets or sets the search text from the URL (?q=, the home page search); read once when the page opens.
+    /// </summary>
+    [SupplyParameterFromQuery(Name = ServicesLink.SearchParameter)]
+    public string? SearchQuery { get; set; }
+
+    /// <summary>
+    ///     Gets or sets the game key from the URL (?game=, the home page search); unknown keys are ignored.
+    /// </summary>
+    [SupplyParameterFromQuery(Name = ServicesLink.GameParameter)]
+    public string? GameQuery { get; set; }
+
+    /// <summary>
     ///     Gets the active tab: <see langword="null" /> for Přehled, a <see cref="GenderGroup" /> name or
     ///     <see cref="SidebarMenu.AllTab" /> (unknown values fall back to Přehled).
     /// </summary>
@@ -241,6 +253,12 @@
     protected override async Task OnParametersSetAsync()
     {
         // Opening or closing the player popup changes only ProfileId; reload when the shown group changes.
+        if (!hasLoaded)
+        {
+            searchText = SearchQuery?.Trim() ?? string.Empty;
+            gameKey = ServicesLink.KnownGame(GameQuery) ?? string.Empty;
+        }
+
         if (!hasLoaded || loadedTab != ActiveTab)
         {
             hasLoaded = true;
