@@ -34,7 +34,6 @@ public class SidebarStateService
             // The home page is the player catalog.
             _ when p.Length == 0 || Is(p, "players") => "People",
             _ when Is(p, "about") => "About",
-            _ when Is(p, "services") => "Services",
             _ when Is(p, "orders") || Is(p, "admin/orders") => "Orders",
             _ when Is(p, "wallet") => "Wallets",
             _ when Is(p, "profile") => "Profile",

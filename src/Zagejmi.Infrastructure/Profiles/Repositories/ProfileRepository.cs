@@ -10,6 +10,7 @@ using Microsoft.EntityFrameworkCore;
 using Zagejmi.Application.Abstractions;
 using Zagejmi.Application.Profiles;
 using Zagejmi.Application.Profiles.Abstractions;
+using Zagejmi.Application.Profiles.SearchPlayers;
 using Zagejmi.Application.Profiles.SearchServices;
 using Zagejmi.Domain.Auth;
 using Zagejmi.Domain.Games;
@@ -80,9 +81,8 @@ public sealed class ProfileRepository : IProfileRepository
 
     /// <inheritdoc />
     public async Task<PagedResult<PlayerProfile>> SearchPlayersAsync(
-        string? search,
-        GenderGroup? gender,
-        string? gameKey,
+        ServiceSearchFilter filter,
+        PlayerSort sort,
         int skip,
         int take,
         CancellationToken cancellationToken = default)
@@ -94,22 +94,41 @@ public sealed class ProfileRepository : IProfileRepository
             .AsNoTracking()
             .Where(x => context.ProfileOwners.Any(o => o.Id == x.UserId));
 
-        if (!string.IsNullOrWhiteSpace(search))
+        // The services the visitor is looking for; the price order below uses the same ones.
+        IQueryable<PlayerServiceRecord> matching = context.PlayerServices.Where(s => s.IsAvailable);
+        if (filter.GameKey is { } gameKey)
         {
-            string pattern = $"%{EscapeLikePattern(search.Trim())}%";
-            query = query.Where(x => EF.Functions.ILike(x.DisplayName, pattern, "\\"));
+            matching = matching.Where(s => s.GameKey == gameKey);
         }
 
-        if (gender is { } group)
+        if (filter.RankKeys is { } rankKeys)
+        {
+            matching = matching.Where(s => s.RankKey != null && rankKeys.Contains(s.RankKey));
+        }
+
+        if (filter.PlayStyles != PlayStyles.None)
+        {
+            PlayStyles wanted = filter.PlayStyles;
+            matching = matching.Where(s => (s.PlayStyles & wanted) != PlayStyles.None);
+        }
+
+        if (filter.NarrowsServices)
+        {
+            query = query.Where(x => matching.Any(s => s.PlayerProfileId == x.Id));
+        }
+
+        if (filter.Search is { } search)
+        {
+            string pattern = $"%{EscapeLikePattern(search)}%";
+            query = query.Where(x =>
+                EF.Functions.ILike(x.DisplayName, pattern, "\\")
+                || matching.Any(s => s.PlayerProfileId == x.Id && EF.Functions.ILike(s.Name, pattern, "\\")));
+        }
+
+        if (filter.Gender is { } group)
         {
             IQueryable<ProfileOwnerRecord> owners = context.ProfileOwners.Where(InGroup(group));
             query = query.Where(x => owners.Any(o => o.Id == x.UserId));
-        }
-
-        if (gameKey is not null)
-        {
-            IQueryable<PlayerServiceRecord> inGame = context.PlayerServices.Where(s => s.IsAvailable && s.GameKey == gameKey);
-            query = query.Where(x => inGame.Any(s => s.PlayerProfileId == x.Id));
         }
 
         // Players who offer something come first: the others cannot be ordered. Then complete profiles (RANK-001, weights
@@ -118,8 +137,17 @@ public sealed class ProfileRepository : IProfileRepository
         IQueryable<PlayerServiceRecord> availableServices = context.PlayerServices.Where(s => s.IsAvailable);
         IQueryable<PlayerServiceRecord> servicesWithImage = availableServices.Where(s => s.ImageId != null);
         int total = await query.CountAsync(cancellationToken);
-        List<PlayerProfileRecord> records = await query
-            .OrderByDescending(x => availableServices.Any(s => s.PlayerProfileId == x.Id))
+        IOrderedQueryable<PlayerProfileRecord> ordered = query
+            .OrderByDescending(x => availableServices.Any(s => s.PlayerProfileId == x.Id));
+        ordered = sort switch
+        {
+            PlayerSort.Cheapest => ordered
+                .ThenBy(x => matching.Where(s => s.PlayerProfileId == x.Id).Min(s => (long?)s.Price)),
+            PlayerSort.MostExpensive => ordered
+                .ThenByDescending(x => matching.Where(s => s.PlayerProfileId == x.Id).Min(s => (long?)s.Price)),
+            _ => ordered,
+        };
+        List<PlayerProfileRecord> records = await ordered
             .ThenByDescending(x =>
                 (x.CardProfilePictureId != null ? ProfileCompleteness.ProfilePicture : 0)
                 + (x.BannerPictureId != null ? ProfileCompleteness.Banner : 0)

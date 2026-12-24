@@ -38,7 +38,7 @@ Požadavky používají stavy definované v [README](./README.md).
 | Profiles | Jeden účet může mít profil Zákazník i Hráč a přepínat mezi nimi; hráč vypisuje služby (PROFILE-002). |
 | Privacy | Ghost Mode: přepínač existuje a blokuje akce (objednávky, recenze); zbytek rozsahu je otevřený (PRIVACY-001). |
 | Verification | Ověření věku/identity je plánované do budoucna. |
-| Marketplace | Hráči i Služby jsou v navigaci; služby jdou objednat z profilu hráče. |
+| Marketplace | Jeden katalog hráčů na úvodní stránce, hledá i ve službách; služby jdou objednat z profilu hráče. |
 | Wallet | Ledger s oddělenými Paid/Bonus Goins, bonus po registraci, Escrow pro objednávky (viz WALLET-002, ORDER-001). |
 | Orders & reviews | Objednávky s Escrow, lhůtami a řešením problémů; recenze služeb a doporučení hráčů (sekce 12). |
 | Payments | Nákup Goinů přes Stripe a cashout hráčů podle vlastníka produktu zatím nejsou k dispozici. |
@@ -260,6 +260,7 @@ Požadavky používají stavy definované v [README](./README.md).
 - Obě cesty mají pracovat se stejnými hráči a jejich nabídkami; nejde o dva nezávislé marketplace katalogy.
 - **Implementováno:** stránka Služby (`/services`) se všemi dostupnými službami všech hráčů; kliknutí otevře detail hráče. Řazení: nejdřív úplné profily a nabídky s obrázky, potom od nejnovějších (viz RANK-001).
 - **Změna (2026-12-24):** úvodní stránka je přímo katalog hráčů (`/`), samostatná stránka `/people` na ni přesměruje. Kartička ukazuje hru, rank a cenu. Vysvětlení a výzva pro hráče jsou na stránce O nás (`/about`).
+- **Změna (2026-12-24, jeden katalog):** samostatná stránka Služby je zrušená, `/services` přesměruje na úvodní stránku. Hledání tam najde hráče i název služby. Hra, minimální rank a styl hraní musí sedět na stejné službě a kartička ukazuje cenu z odpovídajících služeb. Řazení: doporučené, nejlevnější, nejdražší (podle ceny „od“, bez ohledu na jednotku). Popisy Služeb níž jsou historické; API služeb zůstává.
 
 ### MARKET-002 – Výchozí rozdělení výsledků podle pohlaví
 - **Stav:** `CONFIRMED` (výchozí UX), `OPEN` (okrajové případy a profilová data)

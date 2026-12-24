@@ -4,6 +4,8 @@ using Xunit;
 
 using Zagejmi.Api.Services;
 using Zagejmi.Application.Profiles;
+using Zagejmi.Application.Profiles.SearchPlayers;
+using Zagejmi.Domain.Games;
 
 namespace Zagejmi.Api.Tests;
 
@@ -17,19 +19,25 @@ public sealed class PlayersLinkTests
     [Fact]
     public void Filters_are_kept_with_and_without_a_player()
     {
-        Assert.Equal("/", PlayersLink.For(null, null));
-        Assert.Equal("/?game=valorant&gender=Women", PlayersLink.For("valorant", GenderGroup.Women));
-        Assert.Equal($"/players/{Player}?game=valorant", PlayersLink.For("valorant", null, Player));
-        Assert.True(RouteCheck.PageExists(PlayersLink.For("valorant", null, Player)));
+        PlayersFilter all = new("valorant", "gold", PlayStyles.Casual, GenderGroup.Women, PlayerSort.Cheapest);
+
+        Assert.Equal("/", PlayersLink.For(new PlayersFilter()));
+        Assert.Equal("/?game=valorant&rank=gold&style=casual&gender=Women&sort=cheapest", PlayersLink.For(all));
+        Assert.Equal($"/players/{Player}?game=valorant", PlayersLink.For(new PlayersFilter("valorant"), Player));
+        Assert.Equal("/?q=du%26o", PlayersLink.For(new PlayersFilter(), search: " du&o "));
+        Assert.True(RouteCheck.PageExists(PlayersLink.For(all, Player)));
+        Assert.Equal(all, PlayersLink.Parse("valorant", "gold", "casual", "women", "cheapest"));
     }
 
     [Fact]
     public void Unknown_values_are_ignored()
     {
-        Assert.Equal("/", PlayersLink.For("not-a-game", null));
-        Assert.Equal(GenderGroup.Men, PlayersLink.Group("men"));
-        Assert.Null(PlayersLink.Group("All"));
-        Assert.Null(PlayersLink.Group("42"));
-        Assert.Null(PlayersLink.Group(null));
+        Assert.Equal(new PlayersFilter(), PlayersLink.Parse(null));
+        Assert.Equal(new PlayersFilter(), PlayersLink.Parse("not-a-game", "gold", "both", "All", "random"));
+        Assert.Equal(new PlayersFilter(), PlayersLink.Parse(null, null, "42", "42", "42"));
+
+        // Ranks belong to a game; a rank left over from another one is dropped.
+        Assert.Equal(new PlayersFilter("minecraft"), PlayersLink.Parse("minecraft", "gold"));
+        Assert.Equal("/", PlayersLink.For(new PlayersFilter("not-a-game", "gold")));
     }
 }

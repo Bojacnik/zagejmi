@@ -20,15 +20,25 @@ public sealed record PlayerOffer(string? GameKey, string? RankKey, long Price, s
     /// <summary>
     ///     Sums up a player's services for the card.
     /// </summary>
-    /// <param name="services">The player's services; unavailable ones are ignored.</param>
+    /// <param name="services">The player's services that match the visitor's filters; unavailable ones are ignored.</param>
     /// <param name="gameKey">
     ///     The game the visitor filters by; <see langword="null" /> picks the game with the most services (on a tie the
     ///     one offered first).
     /// </param>
+    /// <param name="cheapestFirst">
+    ///     Whether to show the game of the cheapest service instead, so that a list sorted by price shows the price it is
+    ///     sorted by.
+    /// </param>
     /// <returns>The offer, or <see langword="null" /> when no available service matches.</returns>
-    public static PlayerOffer? From(IEnumerable<PlayerService> services, string? gameKey)
+    public static PlayerOffer? From(IEnumerable<PlayerService> services, string? gameKey, bool cheapestFirst = false)
     {
         List<PlayerService> available = [.. services.Where(s => s.IsAvailable).OrderBy(s => s.CreatedAt)];
+        if (cheapestFirst && gameKey is null && available.MinBy(s => s.Price) is { } best)
+        {
+            // Also when it has no game: then only the other services without one count.
+            available = [.. available.Where(s => s.GameKey == best.GameKey)];
+        }
+
         Game? game = GameCatalog.Find(gameKey) ?? GameCatalog.Find(available
             .Where(s => GameCatalog.Find(s.GameKey) is not null)
             .GroupBy(s => s.GameKey)

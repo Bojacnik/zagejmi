@@ -19,6 +19,7 @@ using Zagejmi.Application.Profiles;
 using Zagejmi.Application.Profiles.Abstractions;
 using Zagejmi.Application.Profiles.Reviews;
 using Zagejmi.Application.Profiles.Reviews.Abstractions;
+using Zagejmi.Application.Profiles.SearchPlayers;
 using Zagejmi.Application.Profiles.SearchServices;
 using Zagejmi.Application.Wallets;
 using Zagejmi.Application.Wallets.Abstractions;
@@ -256,9 +257,8 @@ internal sealed class FakeProfileRepository : IProfileRepository
         throw new NotSupportedException();
 
     public Task<PagedResult<PlayerProfile>> SearchPlayersAsync(
-        string? search,
-        GenderGroup? gender,
-        string? gameKey,
+        ServiceSearchFilter filter,
+        PlayerSort sort,
         int skip,
         int take,
         CancellationToken cancellationToken = default) =>

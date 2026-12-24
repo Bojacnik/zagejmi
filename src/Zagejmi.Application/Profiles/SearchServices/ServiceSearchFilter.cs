@@ -1,6 +1,9 @@
+using System;
 using System.Collections.Generic;
+using System.Linq;
 
 using Zagejmi.Domain.Games;
+using Zagejmi.Domain.Profiles.Players;
 
 namespace Zagejmi.Application.Profiles.SearchServices;
 
@@ -17,4 +20,24 @@ public sealed record ServiceSearchFilter(
     string? GameKey,
     IReadOnlyCollection<string>? RankKeys,
     PlayStyles PlayStyles,
-    GenderGroup? Gender = null);
+    GenderGroup? Gender = null)
+{
+    /// <summary>
+    ///     Gets a value indicating whether the game, rank or play style narrows the services.
+    /// </summary>
+    public bool NarrowsServices => this.GameKey is not null || this.RankKeys is not null || this.PlayStyles != PlayStyles.None;
+
+    /// <summary>
+    ///     Gets whether an available service has the wanted game, rank and play style (the text is not considered).
+    /// </summary>
+    /// <param name="service">The service.</param>
+    /// <returns><see langword="true" /> when it matches.</returns>
+    public bool Matches(PlayerService service)
+    {
+        ArgumentNullException.ThrowIfNull(service);
+        return service.IsAvailable
+               && (this.GameKey is null || service.GameKey == this.GameKey)
+               && (this.RankKeys is null || (service.RankKey is not null && this.RankKeys.Contains(service.RankKey)))
+               && (this.PlayStyles == PlayStyles.None || (service.PlayStyles & this.PlayStyles) != PlayStyles.None);
+    }
+}

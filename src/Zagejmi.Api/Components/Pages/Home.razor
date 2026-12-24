@@ -25,14 +25,15 @@
 </HeadContent>
 
 @* The home page is the player catalog (docs/superpowers/specs/2026-12-24-player-catalog-home-design.md); what Zagejmi
-   is and how it works is on /about. Game and gender live in the address, so they can be shared and Back works.
+   is and how it works is on /about. All filters live in the address (PlayersLink), so
+   they can be shared and Back works; the game, rank and play style must match one service, whose price the card shows.
    A card opens the player popup at /players/{id} in the same component instance, so the loaded list stays. *@
 <div class="py-2 sm:py-4">
     <div class="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
         <h1 class="text-2xl font-extrabold tracking-tight sm:text-3xl">Najdi parťáka na další hru</h1>
         <div class="w-full md:w-72">
-            <label for="player-search" class="sr-only">Hledat podle přezdívky</label>
-            <input id="player-search" type="search" placeholder="Hledat podle přezdívky…" autocomplete="off" maxlength="100"
+            <label for="player-search" class="sr-only">Hledat hráče nebo službu</label>
+            <input id="player-search" type="search" placeholder="Hledat hráče nebo službu…" autocomplete="off" maxlength="100"
                    @bind="searchText" @bind:event="oninput" @bind:after="OnSearchChanged"
                    class="w-full rounded-lg border border-primary-700 bg-primary-950/70 px-4 py-2.5 text-text-default placeholder:text-text-muted focus:border-accent-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"/>
         </div>
@@ -40,20 +41,44 @@
 
     @* One swipeable row on phones, so the cards stay on the first screen. *@
     <nav aria-label="Hra" class="mt-4 flex gap-2 overflow-x-auto [scrollbar-width:none] sm:flex-wrap sm:overflow-visible">
-        <a href="@PlayersLink.For(null, Gender)" aria-current="@(Game is null ? "true" : null)" class="@ChipClass(Game is null)">Všechny hry</a>
+        <a href="@PlayersLink.For(filter with { GameKey = null, RankKey = null })" aria-current="@(Game is null ? "true" : null)" class="@ChipClass(Game is null)">Všechny hry</a>
         @foreach (Game game in GameCatalog.All)
         {
-            <a href="@PlayersLink.For(game.Key, Gender)" aria-current="@(Game == game ? "true" : null)" class="@ChipClass(Game == game)">@game.Name</a>
+            <a href="@PlayersLink.For(filter with { GameKey = game.Key, RankKey = null })" aria-current="@(Game == game ? "true" : null)" class="@ChipClass(Game == game)">@game.Name</a>
         }
     </nav>
 
-    <nav aria-label="Skupina" class="mt-4 flex gap-5 border-b border-primary-800 text-sm font-semibold">
-        <a href="@PlayersLink.For(Game?.Key, null)" aria-current="@(Gender is null ? "true" : null)" class="@TabClass(Gender is null)">Všichni</a>
+    <div class="mt-4 flex flex-col gap-3 md:flex-row-reverse md:items-end md:justify-between md:border-b md:border-primary-800">
+    <div class="flex gap-2 md:pb-2">
+        @if (Game is { HasRanks: true } ranked)
+        {
+            <select value="@(filter.RankKey ?? string.Empty)" @onchange="e => Apply(filter with { RankKey = Value(e) })" aria-label="Minimální rank" class="@SelectClass">
+                <option value="">Každý rank</option>
+                @foreach (GameRank rank in ranked.Ranks)
+                {
+                    <option value="@rank.Key">@rank.Name a výš</option>
+                }
+            </select>
+        }
+        <select value="@filter.Style" @onchange="e => Apply(filter with { Style = Enum.Parse<PlayStyles>(Value(e)!) })" aria-label="Styl hraní" class="@SelectClass">
+            <option value="@PlayStyles.None">Každý styl</option>
+            <option value="@PlayStyles.Competitive">Kompetitivně</option>
+            <option value="@PlayStyles.Casual">Pro zábavu</option>
+        </select>
+        <select value="@filter.Sort" @onchange="e => Apply(filter with { Sort = Enum.Parse<PlayerSort>(Value(e)!) })" aria-label="Řazení" class="@SelectClass">
+            <option value="@PlayerSort.Recommended">Doporučené</option>
+            <option value="@PlayerSort.Cheapest">Nejlevnější</option>
+            <option value="@PlayerSort.MostExpensive">Nejdražší</option>
+        </select>
+    </div>
+    <nav aria-label="Skupina" class="flex gap-5 border-b border-primary-800 text-sm font-semibold md:border-b-0">
+        <a href="@PlayersLink.For(filter with { Gender = null })" aria-current="@(filter.Gender is null ? "true" : null)" class="@TabClass(filter.Gender is null)">Všichni</a>
         @foreach (GenderGroup group in Groups)
         {
-            <a href="@PlayersLink.For(Game?.Key, group)" aria-current="@(Gender == group ? "true" : null)" class="@TabClass(Gender == group)">@CzechLabels.GenderGroupHeading(group)</a>
+            <a href="@PlayersLink.For(filter with { Gender = group })" aria-current="@(filter.Gender == group ? "true" : null)" class="@TabClass(filter.Gender == group)">@CzechLabels.GenderGroupHeading(group)</a>
         }
     </nav>
+    </div>
 
     <div class="mt-6">
         @if (errorMessage is not null)
@@ -72,8 +97,8 @@
         else if (section.Items.Count == 0)
         {
             <div class="rounded-xl border border-dashed border-accent-700/60 px-6 py-12 text-center">
-                <h2 class="text-xl font-bold">@EmptyTitle</h2>
-                @if (HasSearch || Game is not null || Gender is not null)
+                <h2 class="text-xl font-bold break-words">@EmptyTitle</h2>
+                @if (HasSearch || filter != NoFilter)
                 {
                     <p class="mt-2"><button type="button" @onclick="ClearFiltersAsync" class="text-accent-300 hover:underline">Zobrazit všechny hráče</button></p>
                 }
@@ -89,7 +114,7 @@
             <ul class="@GridClass @(isLoading ? "opacity-60" : null)">
                 @foreach (PlayerListItem player in section.Items)
                 {
-                    <li @key="player.ProfileId"><PlayerCard Player="player" Href="@PlayersLink.For(Game?.Key, Gender, player.ProfileId)"/></li>
+                    <li @key="player.ProfileId"><PlayerCard Player="player" Href="@PlayersLink.For(filter, player.ProfileId)"/></li>
                 }
                 @if (!HasSearch && !IsPlayer && section.TotalCount < FewPlayers)
                 {
@@ -124,14 +149,19 @@
 
     private const string SiteDescription = "Vyber si, s kým si zahraješ, kdo tě potrénuje na rank nebo s kým jen pokecáš u hry.";
 
+    private const string SelectClass = "min-w-0 flex-1 rounded-lg border border-primary-700 bg-primary-950 px-1.5 py-2 text-[13px] text-text-default focus:border-accent-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 md:flex-none md:px-3 md:text-sm";
+
     private const string GridClass = "grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5";
 
     private static readonly GenderGroup[] Groups = [GenderGroup.Women, GenderGroup.Men, GenderGroup.Others];
 
+    private static readonly PlayersFilter NoFilter = new();
+
     private readonly CancellationTokenSource disposed = new();
-    private GenderSections<PlayerListItem>.Section? section;
+    private PagedList<PlayerListItem>? section;
     private CancellationTokenSource? debounce;
-    private (string? Game, GenderGroup? Gender)? loadedFilters;
+    private PlayersFilter filter = NoFilter;
+    private PlayersFilter? loadedFilter;
     private int loadNumber;
     private bool isLoading;
     private string? errorMessage;
@@ -155,32 +185,56 @@
     [SupplyParameterFromQuery(Name = "gender")]
     public string? GenderQuery { get; set; }
 
-    private Game? Game => GameCatalog.Find(GameQuery);
+    /// <summary>
+    ///     Gets or sets the lowest rank from the address; ignored unless the game has it.
+    /// </summary>
+    [SupplyParameterFromQuery(Name = "rank")]
+    public string? RankQuery { get; set; }
 
-    private GenderGroup? Gender => PlayersLink.Group(GenderQuery);
+    /// <summary>
+    ///     Gets or sets the play style from the address.
+    /// </summary>
+    [SupplyParameterFromQuery(Name = "style")]
+    public string? StyleQuery { get; set; }
+
+    /// <summary>
+    ///     Gets or sets the order from the address.
+    /// </summary>
+    [SupplyParameterFromQuery(Name = "sort")]
+    public string? SortQuery { get; set; }
+
+    /// <summary>
+    ///     Gets or sets the search text from the address; read once when the page opens.
+    /// </summary>
+    [SupplyParameterFromQuery(Name = "q")]
+    public string? SearchQuery { get; set; }
+
+    private Game? Game => GameCatalog.Find(filter.GameKey);
 
     private bool HasSearch => !string.IsNullOrWhiteSpace(searchText);
 
     private bool IsPlayer => ActiveProfiles.View?.Player is not null;
 
-    private string EmptyTitle => HasSearch ? $"Nikoho s přezdívkou „{searchText.Trim()}“ jsme nenašli"
-        : Game is { } filtered && Gender is not null ? $"{filtered.Name} v této skupině zatím nikdo nenabízí"
-        : Game is { } game ? $"{game.Name} tu zatím nikdo nenabízí"
-        : Gender is not null ? "V této skupině zatím nikdo není"
-        : "Zatím tu nikdo nenabízí hraní. Buď první!";
+    private string EmptyTitle => HasSearch ? $"Pro „{searchText.Trim()}“ jsme nikoho nenašli"
+        : filter with { Sort = PlayerSort.Recommended } == NoFilter ? "Zatím tu nikdo nenabízí hraní. Buď první!"
+        : filter == new PlayersFilter(filter.GameKey, Sort: filter.Sort) ? $"{Game!.Name} tu zatím nikdo nenabízí"
+        : filter == new PlayersFilter(Gender: filter.Gender, Sort: filter.Sort) ? "V této skupině zatím nikdo není"
+        : "Těmto filtrům zatím nikdo neodpovídá";
 
     protected override void OnInitialized()
     {
         // The invitation depends on whether the visitor is a player already; NavMenu loads the profiles.
         ActiveProfiles.Changed += OnProfilesChanged;
+        searchText = SearchQuery?.Trim() ?? string.Empty;
     }
 
     protected override async Task OnParametersSetAsync()
     {
         // Opening or closing the popup changes only ProfileId; reload when a filter changes.
-        if (loadedFilters != (Game?.Key, Gender))
+        filter = PlayersLink.Parse(GameQuery, RankQuery, StyleQuery, GenderQuery, SortQuery);
+        if (loadedFilter != filter)
         {
-            loadedFilters = (Game?.Key, Gender);
+            loadedFilter = filter;
             await LoadAsync();
         }
     }
@@ -207,7 +261,7 @@
     private async Task ClearFiltersAsync()
     {
         searchText = string.Empty;
-        if (Game is null && Gender is null)
+        if (filter == NoFilter)
         {
             await LoadAsync();
         }
@@ -222,7 +276,7 @@
         // Filters can change faster than the database answers; only the latest load may show its result.
         int number = ++loadNumber;
         isLoading = true;
-        GenderSections<PlayerListItem>.Section loaded = new(Gender, GenderSections<PlayerListItem>.PageSize, preview: false);
+        PagedList<PlayerListItem> loaded = new();
         string? error = await TryLoadNextAsync(loaded);
         if (number == loadNumber)
         {
@@ -244,15 +298,24 @@
         }
     }
 
-    private async Task<string?> TryLoadNextAsync(GenderSections<PlayerListItem>.Section target)
+    private async Task<string?> TryLoadNextAsync(PagedList<PlayerListItem> target)
     {
-        string? gameKey = Game?.Key;
+        PlayersFilter wanted = filter;
         string search = searchText;
         try
         {
             // Called in-process (no HTTP round trip through the public URL).
-            return await target.LoadNextAsync((group, page, pageSize) => SearchPlayersHandler.Handle(
-                new SearchPlayersQuery { Search = search, Gender = group, GameKey = gameKey, Page = page, PageSize = pageSize },
+            return await target.LoadNextAsync(page => SearchPlayersHandler.Handle(
+                new SearchPlayersQuery
+                {
+                    Search = search,
+                    Gender = wanted.Gender,
+                    GameKey = wanted.GameKey,
+                    MinRankKey = wanted.RankKey,
+                    PlayStyles = wanted.Style,
+                    Sort = wanted.Sort,
+                    Page = page,
+                },
                 disposed.Token));
         }
         catch (OperationCanceledException)
@@ -266,9 +329,13 @@
         }
     }
 
+    private void Apply(PlayersFilter changed) => Navigation.NavigateTo(PlayersLink.For(changed));
+
+    private static string? Value(ChangeEventArgs e) => e.Value as string;
+
     private void ClosePlayer()
     {
-        Navigation.NavigateTo(PlayersLink.For(Game?.Key, Gender));
+        Navigation.NavigateTo(PlayersLink.For(filter));
     }
 
     private void OnProfilesChanged()
