@@ -64,7 +64,8 @@ public interface IProfileRepository
     Task AddPlayerAsync(PlayerProfile profile, CancellationToken cancellationToken = default);
 
     /// <summary>
-    ///     Lists player profiles, most complete first (see <see cref="ProfileCompleteness" />), then newest,
+    ///     Lists player profiles: those with an available service first, then most complete (see
+    ///     <see cref="ProfileCompleteness" />), then newest,
     ///     optionally filtered by display name (case-insensitive substring).
     /// </summary>
     /// <param name="search">Text to look for in the display name, or <see langword="null" /> for all players.</param>

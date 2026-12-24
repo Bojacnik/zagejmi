@@ -167,6 +167,19 @@ public sealed class ServiceSearchTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Players_without_an_available_service_come_last()
+    {
+        ProfileRepository repository = this.CreateRepository();
+        PlayerProfile bare = await AddPlayerAsync(repository, "Bare");
+        PlayerProfile hidden = await AddPlayerAsync(repository, "Hidden", picture: true);
+        await AddPlayerAsync(repository, "Nothing", picture: true, banner: true);
+        await AddServiceAsync(repository, bare, "Duo", null, null, PlayStyles.None, 1);
+        await AddServiceAsync(repository, hidden, "Skrytá", null, null, PlayStyles.None, 2, isAvailable: false);
+
+        Assert.Equal(["Bare", "Nothing", "Hidden"], await PlayerNamesAsync(repository, null));
+    }
+
+    [Fact]
     public async Task Prefers_profile_picture_then_banner_then_service_images_then_newest()
     {
         ProfileRepository repository = this.CreateRepository();

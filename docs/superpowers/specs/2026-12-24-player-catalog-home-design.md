@@ -4,7 +4,7 @@
 si může zahrát, a za kolik. Nahrazuje rozvržení z 2026-12-18-homepage-design.md.
 
 **Cíle:** kartičky hráčů hned na úvodu; hra, rank a cena na kartičce; vysvětlování na stránce O nás.
-**Ne-cíle:** změna stránky Služby, nové filtry (rank, styl), změna řazení. **Anti-cíle:** vymyšlené profily, falešný online status.
+**Ne-cíle:** změna stránky Služby, nové filtry (rank, styl). **Anti-cíle:** vymyšlené profily, falešný online status.
 
 **Přístupy:** (a) úvod převezme stránku Hráči – zvoleno, jinak by dvě stránky ukazovaly totéž; (b) víc kartiček na
 dnešním úvodu – duplicita zůstane; (c) `/` přesměruje na `/people` – horší adresa, nic navíc.
@@ -20,3 +20,4 @@ dnešním úvodu – duplicita zůstane; (c) `/` přesměruje na `/people` – h
 5. Do 8 hráčů přibude kartička „Tady můžeš být ty“ (ne pro toho, kdo už profil hráče má). Prázdný stav vede k registraci.
 6. Navigace: Hráči · Služby · (Objednávky · Peněženka) · O nás. „Domů“ mizí, logo vede na úvod.
 7. `/about`: co je Zagejmi, jak to funguje, ochrana objednávky, výzva pro hráče.
+8. Řazení (doplněno 2026-12-24): hráči s dostupnou službou první, bez ní na konci; uvnitř platí RANK-001.

@@ -109,12 +109,15 @@ public sealed class ProfileRepository : IProfileRepository
             query = query.Where(x => inGame.Any(s => s.PlayerProfileId == x.Id));
         }
 
-        // Complete profiles first (RANK-001, weights in ProfileCompleteness): profile picture, then banner, then an
-        // available service with an image; ties go to the newest.
-        IQueryable<PlayerServiceRecord> servicesWithImage = context.PlayerServices.Where(s => s.IsAvailable && s.ImageId != null);
+        // Players who offer something come first: the others cannot be ordered. Then complete profiles (RANK-001, weights
+        // in ProfileCompleteness): profile picture, then banner, then an available service with an image; ties go to
+        // the newest.
+        IQueryable<PlayerServiceRecord> availableServices = context.PlayerServices.Where(s => s.IsAvailable);
+        IQueryable<PlayerServiceRecord> servicesWithImage = availableServices.Where(s => s.ImageId != null);
         int total = await query.CountAsync(cancellationToken);
         List<PlayerProfileRecord> records = await query
-            .OrderByDescending(x =>
+            .OrderByDescending(x => availableServices.Any(s => s.PlayerProfileId == x.Id))
+            .ThenByDescending(x =>
                 (x.CardProfilePictureId != null ? ProfileCompleteness.ProfilePicture : 0)
                 + (x.BannerPictureId != null ? ProfileCompleteness.Banner : 0)
                 + (servicesWithImage.Any(s => s.PlayerProfileId == x.Id) ? ProfileCompleteness.ServiceImage : 0))

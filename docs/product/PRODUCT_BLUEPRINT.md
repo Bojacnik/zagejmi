@@ -315,6 +315,7 @@ Požadavky používají stavy definované v [README](./README.md).
 - Kandidátní faktory jako shoda služby/hry/ranku, hodnocení, počet recenzí, dostupnost nebo cena jsou zatím pouze `PROPOSED` a musí být ověřeny.
 - **Potvrzený faktor (2026-11-13):** úplnost profilu. Hráči s profilovkou, bannerem a službami s obrázky mají být v pořadí preferováni.
 - **Potvrzené pořadí důležitosti (2026-11-13):** profilovka (vysoko) > banner (vysoko) > obrázky služeb (až třetí).
+- **Rozhodnuto (2026-12-24):** hráči bez dostupné služby jsou až na konci seznamu Hráčů, protože si u nich nejde nic objednat.
 - **Implementováno:** v každé sekci (i ve společném seznamu) se řadí podle skóre úplnosti, při shodě od nejnovějších.
   - Váhy: profilovka 4, banner 2, obrázek služby 1. Jsou to mocniny dvojky, takže důležitější prvek vždy převáží všechny méně důležité dohromady.
   - Hráči: obrázek služby = aspoň jedna dostupná služba s obrázkem.
