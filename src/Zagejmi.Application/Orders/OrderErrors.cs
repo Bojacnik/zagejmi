@@ -66,7 +66,7 @@ internal static class OrderErrors
     /// <returns>The error.</returns>
     public static ErrorDetail PriceChanged(long price) => new(
         "Order.PriceChanged",
-        $"Cena služby se mezitím změnila na {Goins(price)}. Načtěte prosím stránku znovu.",
+        $"Cena služby se mezitím změnila na {Goins(price)}. Načti prosím stránku znovu.",
         ErrorType.Conflict);
 
     private static string Goins(long amount)

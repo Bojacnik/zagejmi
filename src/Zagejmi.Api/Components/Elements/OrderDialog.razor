@@ -29,7 +29,7 @@
             <h2 id="order-dialog-title" class="text-xl font-bold text-text-default">Objednáno!</h2>
             <p class="mt-3 text-text-default/90">
                 @CzechLabels.Goins(Total) je bezpečně uložených, dokud služba neproběhne. Hráč má
-                @AcceptHours hodin na přijetí, jinak vám vše vrátíme.
+                @AcceptHours hodin na přijetí, jinak ti vše vrátíme.
             </p>
             <div class="mt-6 flex justify-end gap-3">
                 <button type="button" @onclick="Close" class="px-4 py-2 rounded-lg text-text-muted hover:text-text-default">Zavřít</button>
@@ -67,7 +67,7 @@
                 @if (wallet is not null)
                 {
                     <div class="flex justify-between pt-2">
-                        <dt class="text-text-muted">V peněžence máte</dt>
+                        <dt class="text-text-muted">V peněžence máš</dt>
                         <dd class="@(wallet.Balance < Total ? "text-red-300" : "text-text-default")">
                             @CzechLabels.Goins(wallet.Balance)
                             @if (wallet.BonusBalance > 0)
@@ -81,14 +81,14 @@
 
             <p class="mt-4 text-xs text-text-muted">
                 Goiny se uloží stranou. @(PaysOnlyWithBonus ? "Objednávka se uzavře" : "Hráč dostane zaplaceno"), až službu
-                potvrdíte (nebo @ConfirmHours hodin po jejím skončení). Dokud hráč objednávku nepřijme, můžete ji zrušit
-                a dostanete vše zpět.
+                potvrdíš (nebo @ConfirmHours hodin po jejím skončení). Dokud hráč objednávku nepřijme, můžeš ji zrušit
+                a dostaneš vše zpět.
             </p>
 
             @if (PaysOnlyWithBonus)
             {
                 <p class="mt-3 text-sm text-amber-300">
-                    Platíte jen bonusovými Goiny. Hráč za objednávku nedostane výplatu (uvidí to, než ji přijme)
+                    Platíš jen bonusovými Goiny. Hráč za objednávku nedostane výplatu (uvidí to, než ji přijme)
                     a nepůjde k ní napsat recenze.
                 </p>
             }
@@ -171,7 +171,7 @@
         string? claim = user.FindFirstValue(ClaimTypes.NameIdentifier) ?? user.FindFirstValue("sub");
         if (!Guid.TryParse(claim, out Guid id))
         {
-            errorMessage = "Pro objednání se nejdříve přihlaste.";
+            errorMessage = "Pro objednání se nejdříve přihlas.";
             return;
         }
 

@@ -55,7 +55,7 @@
     {
         <p class="mt-2 text-sm text-amber-300">
             @(Role == OrderRole.Player
-                ? "Zákazník platí jen bonusovými Goiny: za tuto objednávku nedostanete výplatu."
+                ? "Zákazník platí jen bonusovými Goiny: za tuto objednávku nedostaneš výplatu."
                 : "Zaplaceno jen bonusovými Goiny: hráč nedostane výplatu a k objednávce nejde napsat recenze.")
         </p>
     }
@@ -196,14 +196,14 @@
         return o.Status switch
         {
             OrderStatus.Pending => player
-                ? $"Přijměte nebo odmítněte do {When(o.AcceptDeadline)}, jinak se objednávka zruší."
-                : $"Hráč má čas přijmout do {When(o.AcceptDeadline)}. Do té doby můžete objednávku zrušit.",
+                ? $"Přijmi nebo odmítni do {When(o.AcceptDeadline)}, jinak se objednávka zruší."
+                : $"Hráč má čas přijmout do {When(o.AcceptDeadline)}. Do té doby můžeš objednávku zrušit.",
             OrderStatus.Active => player
-                ? "Po skončení označte, jak služba dopadla."
+                ? "Po skončení označ, jak služba dopadla."
                 : $"Probíhá od {When(o.AcceptedAt!.Value)}.",
             OrderStatus.Finished => player
                 ? $"{CzechLabels.OrderOutcome(o.Outcome!.Value)}. {(o.IsBonusOnly ? "Objednávka se uzavře" : $"Výplata {CzechLabels.Goins(o.PlayerShare)} přijde")} po potvrzení, nejpozději {When(o.ConfirmDeadline!.Value)}."
-                : $"{CzechLabels.OrderOutcome(o.Outcome!.Value)}. Potvrďte to, nebo nahlaste problém do {When(o.ConfirmDeadline!.Value)}; pak se objednávka dokončí sama.",
+                : $"{CzechLabels.OrderOutcome(o.Outcome!.Value)}. Potvrď to, nebo nahlas problém do {When(o.ConfirmDeadline!.Value)}; pak se objednávka dokončí sama.",
             OrderStatus.Disputed => "Goiny jsou pozastavené, dokud administrátor nerozhodne.",
             OrderStatus.Completed => player && !o.IsBonusOnly
                 ? $"Vyplaceno {CzechLabels.Goins(o.PlayerShare)} (poplatek platformy {CzechLabels.Goins(o.Fee)}) · {When(o.ClosedAt!.Value)}"
@@ -217,7 +217,7 @@
 
     private static string ConfirmText(OrderAction action) => action switch
     {
-        OrderAction.Cancel => "Opravdu zrušit? Goiny se vám vrátí.",
+        OrderAction.Cancel => "Opravdu zrušit? Goiny se ti vrátí.",
         OrderAction.Decline => "Opravdu odmítnout? Zákazník dostane Goiny zpět.",
         _ => "Opravdu?",
     };

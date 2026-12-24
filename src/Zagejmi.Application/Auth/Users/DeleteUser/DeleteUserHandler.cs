@@ -29,7 +29,7 @@ public sealed class DeleteUserHandler : IHandlerRequest<DeleteUserCommand, Resul
 
     private static readonly ErrorDetail OrdersChanged = new(
         "User.OrdersChanged",
-        "Některá z vašich objednávek se právě změnila. Zkuste účet smazat znovu.",
+        "Některá z tvých objednávek se právě změnila. Zkus účet smazat znovu.",
         ErrorType.Conflict);
 
     private readonly IUserRepository userRepository;
