@@ -10,6 +10,7 @@ using Zagejmi.Application.Abstractions;
 using Zagejmi.Application.Profiles.Abstractions;
 using Zagejmi.Application.Profiles.Reviews;
 using Zagejmi.Application.Profiles.Reviews.Abstractions;
+using Zagejmi.Domain.Games;
 using Zagejmi.Domain.Profiles.Players;
 using Zagejmi.Shared;
 
@@ -56,6 +57,12 @@ public sealed class SearchPlayersHandler : IHandlerRequest<SearchPlayersQuery, R
                 ErrorDetail.Validation("Players.Gender", "Neznámá skupina pohlaví."));
         }
 
+        string? gameKey = string.IsNullOrWhiteSpace(request.GameKey) ? null : request.GameKey.Trim();
+        if (gameKey is not null && GameCatalog.Find(gameKey) is null)
+        {
+            return Result<PagedResult<PlayerListItem>>.Failure(ErrorDetail.Validation("Players.Game", "Neznámá hra."));
+        }
+
         int page = Math.Max(1, request.Page);
         int pageSize = Math.Clamp(request.PageSize, 1, SearchPlayersQuery.MaxPageSize);
         string? search = string.IsNullOrWhiteSpace(request.Search) ? null : request.Search.Trim();
@@ -63,6 +70,7 @@ public sealed class SearchPlayersHandler : IHandlerRequest<SearchPlayersQuery, R
         PagedResult<PlayerProfile> players = await this.profileRepository.SearchPlayersAsync(
             search,
             request.Gender,
+            gameKey,
             (page - 1) * pageSize,
             pageSize,
             cancellationToken);
@@ -70,6 +78,11 @@ public sealed class SearchPlayersHandler : IHandlerRequest<SearchPlayersQuery, R
         IReadOnlyDictionary<Guid, RatingSummary> ratings = players.Items.Count == 0
             ? new Dictionary<Guid, RatingSummary>()
             : await this.reviewRepository.GetSummariesAsync(players.Items.Select(p => p.Id).ToList(), cancellationToken);
+
+        ILookup<Guid, PlayerService> services = (players.Items.Count == 0
+                ? []
+                : await this.profileRepository.GetAvailableServicesAsync(players.Items.Select(p => p.Id).ToList(), cancellationToken))
+            .ToLookup(s => s.PlayerProfileId);
 
         return new PagedResult<PlayerListItem>(
             players.Items
@@ -79,7 +92,8 @@ public sealed class SearchPlayersHandler : IHandlerRequest<SearchPlayersQuery, R
                     p.Description,
                     p.CreatedAt,
                     p.CardProfilePicture,
-                    this.reviewOptions.Visible(ratings.GetValueOrDefault(p.Id))))
+                    this.reviewOptions.Visible(ratings.GetValueOrDefault(p.Id)),
+                    PlayerOffer.From(services[p.Id], gameKey)))
                 .ToList(),
             players.TotalCount);
     }

@@ -258,8 +258,14 @@ internal sealed class FakeProfileRepository : IProfileRepository
     public Task<PagedResult<PlayerProfile>> SearchPlayersAsync(
         string? search,
         GenderGroup? gender,
+        string? gameKey,
         int skip,
         int take,
+        CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
+
+    public Task<IReadOnlyList<PlayerService>> GetAvailableServicesAsync(
+        IReadOnlyCollection<Guid> playerProfileIds,
         CancellationToken cancellationToken = default) =>
         throw new NotSupportedException();
 

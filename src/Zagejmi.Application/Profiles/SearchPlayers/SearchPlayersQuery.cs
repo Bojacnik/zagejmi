@@ -21,6 +21,12 @@ public sealed class SearchPlayersQuery
     public GenderGroup? Gender { get; init; }
 
     /// <summary>
+    ///     Gets the <see cref="Zagejmi.Domain.Games.GameCatalog" /> key of a game the player must offer, or
+    ///     <see langword="null" /> for any.
+    /// </summary>
+    public string? GameKey { get; init; }
+
+    /// <summary>
     ///     Gets the 1-based page number.
     /// </summary>
     public int Page { get; init; } = 1;

@@ -69,6 +69,7 @@ public interface IProfileRepository
     /// </summary>
     /// <param name="search">Text to look for in the display name, or <see langword="null" /> for all players.</param>
     /// <param name="gender">Only players in this gender group, or <see langword="null" /> for everyone.</param>
+    /// <param name="gameKey">Only players with an available service in this game, or <see langword="null" /> for any.</param>
     /// <param name="skip">How many players to skip.</param>
     /// <param name="take">How many players to return.</param>
     /// <param name="cancellationToken">A token to cancel the operation.</param>
@@ -76,8 +77,19 @@ public interface IProfileRepository
     Task<PagedResult<PlayerProfile>> SearchPlayersAsync(
         string? search,
         GenderGroup? gender,
+        string? gameKey,
         int skip,
         int take,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    ///     Gets the available services of several players at once (for their cards).
+    /// </summary>
+    /// <param name="playerProfileIds">The player profile IDs.</param>
+    /// <param name="cancellationToken">A token to cancel the operation.</param>
+    /// <returns>The available services of those players, in no particular order.</returns>
+    Task<IReadOnlyList<PlayerService>> GetAvailableServicesAsync(
+        IReadOnlyCollection<Guid> playerProfileIds,
         CancellationToken cancellationToken = default);
 
     /// <summary>
