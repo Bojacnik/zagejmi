@@ -182,7 +182,7 @@
 
     private SidebarHeader Identity => NavbarMenu.Identity(ActiveProfiles.View, ActiveProfiles.Active, username);
 
-    // The sidebar toggles only make sense where the page has a sidebar (not on Domů, sign-in or 404).
+    // The sidebar toggles only make sense where the page has a sidebar (not on Hráči, sign-in or 404).
     private bool HasSidebar => SidebarMenu.For(new SidebarContext(
         SidebarStateService.CurrentUri,
         isAuthenticated,

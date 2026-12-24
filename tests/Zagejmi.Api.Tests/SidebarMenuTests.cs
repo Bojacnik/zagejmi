@@ -20,7 +20,7 @@ public sealed class SidebarMenuTests
 
     private static readonly string[] TopicUris =
     [
-        "/people", "/people?gender=Women", PlayerPage + "?gender=Men", "/services", "/services?gender=All",
+        "/services", "/services?gender=All",
         "/services/players/0195c3a4-0000-7000-8000-000000000000", "/orders", "/orders/incoming", "/admin/orders",
         "/wallet", "/profile", "/profile?type=Player", "/profile/settings",
     ];
@@ -55,6 +55,9 @@ public sealed class SidebarMenuTests
 
     [Theory]
     [InlineData("/")]
+    [InlineData("/?gender=Women")]
+    [InlineData(PlayerPage)]
+    [InlineData("/about")]
     [InlineData("/login")]
     [InlineData("/register")]
     [InlineData("/not-found")]
@@ -95,7 +98,6 @@ public sealed class SidebarMenuTests
 
         string[] roots = uri switch
         {
-            _ when uri.StartsWith("/people", StringComparison.Ordinal) || uri.StartsWith("/players", StringComparison.Ordinal) => ["/people"],
             _ when uri.StartsWith("/services", StringComparison.Ordinal) => ["/services"],
             _ when uri.StartsWith("/orders", StringComparison.Ordinal) || uri.StartsWith("/admin/orders", StringComparison.Ordinal) => ["/orders", "/admin/orders"],
             _ when uri.StartsWith("/wallet", StringComparison.Ordinal) => ["/wallet"],
@@ -109,13 +111,13 @@ public sealed class SidebarMenuTests
     }
 
     [Fact]
-    public void People_tabs()
+    public void Services_tabs()
     {
-        SidebarGroup group = SidebarMenu.For(Ctx("/people", auth: false))!;
+        SidebarGroup group = SidebarMenu.For(Ctx("/services", auth: false))!;
 
-        Assert.Equal("Hráči", group.Title);
+        Assert.Equal("Služby", group.Title);
         Assert.Equal(
-            ["/people", "/people?gender=Women", "/people?gender=Men", "/people?gender=Others", "/people?gender=All"],
+            ["/services", "/services?gender=Women", "/services?gender=Men", "/services?gender=Others", "/services?gender=All"],
             group.Links.Select(l => l.Href));
         Assert.Equal(["Přehled", "Hráčky", "Hráči", "Ostatní", "Všichni"], group.Links.Select(l => l.Label));
         Assert.Equal(["Přehled"], Active(group));
@@ -124,8 +126,8 @@ public sealed class SidebarMenuTests
     [Fact]
     public void Query_decides_the_active_tab()
     {
-        Assert.Equal(["Hráčky"], Active(SidebarMenu.For(Ctx("/people?gender=Women"))!));
-        Assert.Equal(["Hráči"], Active(SidebarMenu.For(Ctx(PlayerPage + "?gender=Men"))!));
+        Assert.Equal(["Hráčky"], Active(SidebarMenu.For(Ctx("/services?gender=Women"))!));
+        Assert.Equal(["Hráči"], Active(SidebarMenu.For(Ctx("/services" + PlayerPage + "?gender=Men"))!));
 
         SidebarGroup services = SidebarMenu.For(Ctx("/services?gender=All"))!;
         Assert.Equal("Služby", services.Title);
@@ -230,15 +232,15 @@ public sealed class SidebarMenuTests
         SidebarStateService state = new();
 
         state.SetSelectedPageFromUri("http://localhost/login");
-        state.SetSelectedPageFromUri("http://localhost/people");
+        state.SetSelectedPageFromUri("http://localhost/services");
 
         Assert.True(state.IsSidebarOpen);
     }
 
     [Theory]
-    [InlineData("/", "Home")]
+    [InlineData("/", "People")]
+    [InlineData("/about", "About")]
     [InlineData("/not-found", "Home")]
-    [InlineData("/people", "People")]
     [InlineData(PlayerPage, "People")]
     [InlineData("/services", "Services")]
     [InlineData("/services/players/0195c3a4-0000-7000-8000-000000000000", "Services")]

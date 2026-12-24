@@ -23,13 +23,13 @@
 **Produces:** `PlayerOffer(string? GameKey, string? RankKey, long Price, string? PriceUnit, bool IsFrom)`,
 `PlayerOffer.From(IEnumerable<PlayerService>, string? gameKey)`, `SearchPlayersQuery.GameKey`,
 `SearchPlayersAsync(search, gender, gameKey, skip, take, ct)`, `GetAvailableServicesAsync(playerProfileIds, ct)`.
-- [ ] Failing tests, implementation, green, commit
+- [x] Failing tests, implementation, green, commit
 
 ### Task 2: Catalog page, navigation, /about, redirect
 **Files:** `Services/PlayersLink.cs`, `Home.razor`, `About.razor`, `Elements/PlayerCard.razor`, `NavbarMenu`, `SidebarMenu`,
 `SidebarStateService`, `Program.cs`; delete `People.razor`, `ServicesLink.For`; update navigation tests.
 **Produces:** `PlayersLink.For(string? gameKey, GenderGroup? gender, Guid? playerId = null)`, `PlayersLink.Group(string?)`.
-- [ ] Failing tests, implementation, green, commit
+- [x] Failing tests, implementation, green, commit
 
 ### Task 3: Check in the browser and update docs
-- [ ] Seed local data; desktop and 360 px; empty state; popup keeps filters; Blueprint MARKET-001/002; commit
+- [x] Seed local data; desktop and 360 px; empty state; popup keeps filters; Blueprint MARKET-001/002; commit

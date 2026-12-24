@@ -259,7 +259,7 @@ Požadavky používají stavy definované v [README](./README.md).
   - **Služby:** zákazník hledá konkrétní službu bez nutnosti začít výběrem konkrétního hráče.
 - Obě cesty mají pracovat se stejnými hráči a jejich nabídkami; nejde o dva nezávislé marketplace katalogy.
 - **Implementováno:** stránka Služby (`/services`) se všemi dostupnými službami všech hráčů; kliknutí otevře detail hráče. Řazení: nejdřív úplné profily a nabídky s obrázky, potom od nejnovějších (viz RANK-001).
-- Úvodní stránka má sekci „Doporučujeme“: první čtyři hráče ve stejném pořadí jako na stránce Hráči.
+- **Změna (2026-12-24):** úvodní stránka je přímo katalog hráčů (`/`), samostatná stránka `/people` na ni přesměruje. Kartička ukazuje hru, rank a cenu. Vysvětlení a výzva pro hráče jsou na stránce O nás (`/about`).
 
 ### MARKET-002 – Výchozí rozdělení výsledků podle pohlaví
 - **Stav:** `CONFIRMED` (výchozí UX), `OPEN` (okrajové případy a profilová data)
@@ -267,6 +267,7 @@ Požadavky používají stavy definované v [README](./README.md).
 - Uživatel může toto rozdělení vypnout a zobrazit společný seznam.
 - Další filtry musí být použitelné jak při rozděleném, tak při společném zobrazení.
 - Je nutné rozhodnout, jak zobrazit profily s jinou nebo neuvedenou hodnotou pohlaví; hodnota se nesmí odvozovat z fotografie ani odhadem.
+- **Změna (2026-12-24):** Hráči na úvodní stránce mají jako výchozí společný seznam Všichni a přepínač Hráčky · Hráči · Ostatní; bez Přehledu a bez počtů. Popis níž platí dál pro Služby.
 - **Implementováno:** na stránkách Hráči i Služby jsou záložky **Přehled · Hráčky · Hráči · Ostatní · Všichni**, každá s počtem výsledků. Výchozí je Přehled se sekcemi Hráčky → Hráči → Ostatní; Všichni = jeden společný seznam. Použije se pouze pohlaví zvolené při registraci. Všechny filtry platí ve všech záložkách i v jejich počtech.
 - **Rozvržení (rozhodnuto 2026-11-13):**
   - V přehledu má každá sekce nejvýše dvě řady karet (2–5 sloupců podle šířky obrazovky). Na mobilu jsou karty sekce ve vodorovném pásu, kterým se dá swipovat.
@@ -288,7 +289,7 @@ Požadavky používají stavy definované v [README](./README.md).
   - Hry a jejich ranky se vybírají z **předem připraveného seznamu** se známými ranky, nikoliv volným textem.
   - Kompetitivní / nekompetitivní hraní si **nastavuje Player u každé služby**: může nabízet jen jedno, nebo obojí.
 - **Implementováno:** katalog her a ranků (`GameCatalog`), služba má hru, rank a styl hraní (kompetitivně / pro zábavu / obojí). Stránka Služby filtruje podle textu (název služby nebo hráče), hry, minimálního ranku („Gold a výš“) a stylu hraní.
-- **Zatím chybí:** filtr podle kategorie (kategorie nejsou rozhodnuté) a filtry hra/rank/styl na stránce Hráči (ta má jen hledání podle přezdívky). Rozdělení podle pohlaví funguje na obou stránkách (MARKET-002).
+- **Zatím chybí:** filtr podle kategorie (kategorie nejsou rozhodnuté) a filtry rank/styl u Hráčů (ti mají hledání podle přezdívky a filtr hry). Rozdělení podle pohlaví funguje na obou stránkách (MARKET-002).
 - **Návrh (`PROPOSED`, k potvrzení):**
   - Rank u služby znamená rank hráče v dané hře. Rozsah ranků pro služby typu boosting zatím není řešen.
   - Ranky jsou pouze úrovně (tiers) bez divizí (např. „Gold“, ne „Gold 2“).

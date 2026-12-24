@@ -1,0 +1,75 @@
+@page "/about"
+@rendermode InteractiveServer
+@implements IDisposable
+@inject ActiveProfileService ActiveProfiles
+
+<PageTitle>O nás – Zagejmi</PageTitle>
+
+@* Everything that explains Zagejmi, so the home page can be just the players. The order rules are the ones
+   OrderStatus and ProcessOrderTimeouts implement. *@
+<div class="mx-auto max-w-4xl space-y-14 py-6 md:py-10">
+    <section>
+        <h1 class="text-3xl font-extrabold tracking-tight sm:text-5xl">O Zagejmi</h1>
+        <p class="mt-4 max-w-2xl text-lg text-text-muted">
+            Na Zagejmi si vybereš, s kým si zahraješ, kdo tě potrénuje na rank nebo s kým jen pokecáš u hry.
+        </p>
+        <p class="mt-5"><a href="/" class="font-semibold text-accent-300 hover:underline">Prohlédnout hráče</a></p>
+    </section>
+
+    <section aria-labelledby="about-how">
+        <h2 id="about-how" class="text-2xl font-bold tracking-tight">Jak to funguje</h2>
+        <ol class="mt-6 grid gap-8 md:grid-cols-3">
+            <li class="border-t border-primary-700 pt-4">
+                <h3 class="text-lg font-semibold">1. Vyber si hráče nebo službu</h3>
+                <p class="mt-1 text-text-muted">Podle hry, ranku a toho, jestli chceš hrát naplno, nebo pro zábavu.</p>
+            </li>
+            <li class="border-t border-primary-700 pt-4">
+                <h3 class="text-lg font-semibold">2. Objednej za Goiny</h3>
+                <p class="mt-1 text-text-muted">Goiny počkají stranou, hráč je zatím nedostane.</p>
+            </li>
+            <li class="border-t border-primary-700 pt-4">
+                <h3 class="text-lg font-semibold">3. Zahrajte si</h3>
+                <p class="mt-1 text-text-muted">Hráč dostane Goiny, až potvrdíš, že je hotovo.</p>
+            </li>
+        </ol>
+    </section>
+
+    <section aria-labelledby="about-protection">
+        <h2 id="about-protection" class="text-2xl font-bold tracking-tight">Když něco nevyjde</h2>
+        <ul class="mt-4 list-disc space-y-2 pl-5 text-text-muted">
+            <li>Když hráč objednávku včas nepřijme, Goiny se ti vrátí.</li>
+            <li>Když něco nesedí, nahlas problém a rozhodne admin.</li>
+            <li>Když po odehrání včas nic nepotvrdíš ani nenahlásíš, objednávka se uzavře a Goiny dostane hráč.</li>
+        </ul>
+    </section>
+
+    <section class="rounded-xl border border-accent-800/60 bg-accent-950/40 p-6 md:p-8" aria-labelledby="about-offer">
+        <h2 id="about-offer" class="text-2xl font-bold tracking-tight">Hraješ rád s lidmi?</h2>
+        <p class="mt-2 text-text-muted">Nabízej hraní, coaching nebo pokec u hry a dostávej za to Goiny.</p>
+        @if (ActiveProfiles.View?.Player is not null)
+        {
+            <p class="mt-4"><a href="/profile?type=Player#services" class="font-semibold text-accent-300 hover:underline">Upravit moje služby</a></p>
+        }
+        else
+        {
+            <BecomePlayerLink/>
+        }
+    </section>
+</div>
+
+@code {
+    protected override void OnInitialized()
+    {
+        ActiveProfiles.Changed += OnProfilesChanged;
+    }
+
+    private void OnProfilesChanged()
+    {
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose()
+    {
+        ActiveProfiles.Changed -= OnProfilesChanged;
+    }
+}
