@@ -107,6 +107,12 @@ public sealed class PlaceOrderHandler : IHandlerRequest<PlaceOrderCommand, Resul
                 "Tuto službu teď nejde objednat."));
         }
 
+        // Never charge a price the customer has not seen.
+        if (service.Price != request.ExpectedUnitPrice)
+        {
+            return Result<Guid>.Failure(OrderErrors.PriceChanged(service.Price));
+        }
+
         DateTimeOffset now = this.clock.GetUtcNow();
         Order order = Order.Place(
             customer.Id,

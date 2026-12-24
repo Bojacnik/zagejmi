@@ -188,7 +188,7 @@
         errorMessage = null;
         try
         {
-            Result<Guid> result = await PlaceOrderHandler.Handle(new PlaceOrderCommand(id, ServiceId, quantity), disposed.Token);
+            Result<Guid> result = await PlaceOrderHandler.Handle(new PlaceOrderCommand(id, ServiceId, quantity, UnitPrice), disposed.Token);
             if (result.IsFailure)
             {
                 errorMessage = result.Error!.Message;

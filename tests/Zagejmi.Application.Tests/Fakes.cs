@@ -484,13 +484,18 @@ internal sealed class FakeLinkFactory : IEmailVerificationLinkFactory
 
 internal sealed class FakePasswordHasher : IPasswordHasher
 {
+    /// <summary>Gets how many times the expensive hash was computed.</summary>
+    public int Computations { get; private set; }
+
     public string Hash(string password)
     {
+        this.Computations++;
         return $"hash:{password}";
     }
 
     public bool Verify(string passwordHash, string password)
     {
+        this.Computations++;
         return passwordHash == $"hash:{password}" || passwordHash == $"legacy:{password}";
     }
 
