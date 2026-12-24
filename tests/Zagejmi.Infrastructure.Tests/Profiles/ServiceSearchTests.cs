@@ -77,8 +77,8 @@ public sealed class ServiceSearchTests : IAsyncLifetime
     public async Task Filters_by_text_game_minimum_rank_and_play_style()
     {
         ProfileRepository repository = this.CreateRepository();
-        PlayerProfile anna = await AddPlayerAsync(repository, "Anna");
-        PlayerProfile bob = await AddPlayerAsync(repository, "Bob_100%");
+        PlayerProfile anna = await this.AddPlayerAsync(repository, "Anna");
+        PlayerProfile bob = await this.AddPlayerAsync(repository, "Bob_100%");
 
         await AddServiceAsync(repository, anna, "Valorant duo", "valorant", "gold", PlayStyles.Competitive, 1);
         await AddServiceAsync(repository, anna, "Valorant pohoda", "valorant", null, PlayStyles.Casual, 2);
@@ -150,9 +150,9 @@ public sealed class ServiceSearchTests : IAsyncLifetime
     public async Task Players_by_game_and_their_services_count_only_available_ones()
     {
         ProfileRepository repository = this.CreateRepository();
-        PlayerProfile anna = await AddPlayerAsync(repository, "Anna");
-        PlayerProfile bob = await AddPlayerAsync(repository, "Bob");
-        PlayerProfile kim = await AddPlayerAsync(repository, "Kim");
+        PlayerProfile anna = await this.AddPlayerAsync(repository, "Anna");
+        PlayerProfile bob = await this.AddPlayerAsync(repository, "Bob");
+        PlayerProfile kim = await this.AddPlayerAsync(repository, "Kim");
         await AddServiceAsync(repository, anna, "Duo", "valorant", "gold", PlayStyles.Both, 1);
         await AddServiceAsync(repository, anna, "Trio", "valorant", "gold", PlayStyles.Both, 2);
         await AddServiceAsync(repository, bob, "Skrytá", "valorant", "gold", PlayStyles.Both, 3, isAvailable: false);
@@ -167,12 +167,37 @@ public sealed class ServiceSearchTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Player_with_a_deleted_account_is_hidden_everywhere()
+    {
+        ProfileRepository repository = this.CreateRepository();
+        PlayerProfile stays = await this.AddPlayerAsync(repository, "Zůstává");
+        PlayerProfile left = await this.AddPlayerAsync(repository, "Odešel", picture: true);
+        await AddServiceAsync(repository, stays, "Duo", null, null, PlayStyles.None, 1);
+        await AddServiceAsync(repository, left, "Koučink", null, null, PlayStyles.None, 2);
+        Assert.NotNull(await repository.GetPlayerByIdAsync(left.Id, Ct));
+
+        await using (ZagejmiUsersContext users = new(this.usersOptions!))
+        {
+            await users.Users.Where(u => u.Id == left.UserId).ExecuteDeleteAsync(Ct);
+        }
+
+        PagedResult<PlayerProfile> players = await repository.SearchPlayersAsync(null, null, null, 0, 10, Ct);
+        Assert.Equal(["Zůstává"], players.Items.Select(p => p.DisplayName));
+        Assert.Equal(1, players.TotalCount);
+        Assert.Equal(["Duo"], await NamesAsync(repository, new ServiceSearchFilter(null, null, null, PlayStyles.None)));
+
+        // The popup, new orders and new recommendations all look the player up by profile ID.
+        Assert.Null(await repository.GetPlayerByIdAsync(left.Id, Ct));
+        Assert.NotNull(await repository.GetPlayerByIdAsync(stays.Id, Ct));
+    }
+
+    [Fact]
     public async Task Players_without_an_available_service_come_last()
     {
         ProfileRepository repository = this.CreateRepository();
-        PlayerProfile bare = await AddPlayerAsync(repository, "Bare");
-        PlayerProfile hidden = await AddPlayerAsync(repository, "Hidden", picture: true);
-        await AddPlayerAsync(repository, "Nothing", picture: true, banner: true);
+        PlayerProfile bare = await this.AddPlayerAsync(repository, "Bare");
+        PlayerProfile hidden = await this.AddPlayerAsync(repository, "Hidden", picture: true);
+        await this.AddPlayerAsync(repository, "Nothing", picture: true, banner: true);
         await AddServiceAsync(repository, bare, "Duo", null, null, PlayStyles.None, 1);
         await AddServiceAsync(repository, hidden, "Skrytá", null, null, PlayStyles.None, 2, isAvailable: false);
 
@@ -185,13 +210,13 @@ public sealed class ServiceSearchTests : IAsyncLifetime
         ProfileRepository repository = this.CreateRepository();
 
         // Created oldest to newest, so without the weights the order would be reversed.
-        PlayerProfile pictureOnly = await AddPlayerAsync(repository, "PictureOnly", picture: true);
-        PlayerProfile bannerAndImage = await AddPlayerAsync(repository, "BannerAndImage", banner: true);
-        PlayerProfile bannerOnly = await AddPlayerAsync(repository, "BannerOnly", banner: true);
-        PlayerProfile imageOnly = await AddPlayerAsync(repository, "ImageOnly");
-        PlayerProfile hiddenImage = await AddPlayerAsync(repository, "HiddenImage");
-        PlayerProfile bare = await AddPlayerAsync(repository, "Bare");
-        PlayerProfile full = await AddPlayerAsync(repository, "Full", picture: true, banner: true);
+        PlayerProfile pictureOnly = await this.AddPlayerAsync(repository, "PictureOnly", picture: true);
+        PlayerProfile bannerAndImage = await this.AddPlayerAsync(repository, "BannerAndImage", banner: true);
+        PlayerProfile bannerOnly = await this.AddPlayerAsync(repository, "BannerOnly", banner: true);
+        PlayerProfile imageOnly = await this.AddPlayerAsync(repository, "ImageOnly");
+        PlayerProfile hiddenImage = await this.AddPlayerAsync(repository, "HiddenImage");
+        PlayerProfile bare = await this.AddPlayerAsync(repository, "Bare");
+        PlayerProfile full = await this.AddPlayerAsync(repository, "Full", picture: true, banner: true);
 
         await AddServiceAsync(repository, pictureOnly, "S PictureOnly", null, null, PlayStyles.None, 1);
         await AddServiceAsync(repository, bannerAndImage, "S BannerAndImage", null, null, PlayStyles.None, 2, image: true);
@@ -222,24 +247,6 @@ public sealed class ServiceSearchTests : IAsyncLifetime
         return (await repository.SearchServicesAsync(filter, 0, 50, Ct)).Items.Select(s => s.Name).ToList();
     }
 
-    private static async Task<PlayerProfile> AddPlayerAsync(
-        ProfileRepository repository,
-        string name,
-        bool picture = false,
-        bool banner = false)
-    {
-        PlayerProfile player = new(Guid.CreateVersion7(), Guid.CreateVersion7(), name)
-        {
-            CardProfilePicture = picture ? Guid.CreateVersion7() : null,
-            BannerPicture = banner ? Guid.CreateVersion7() : null,
-        };
-        await repository.AddPlayerAsync(player, Ct);
-
-        // Keeps CreatedAt strictly increasing for the "newest first" tie-break.
-        await Task.Delay(5, Ct);
-        return player;
-    }
-
     private static Task AddServiceAsync(
         ProfileRepository repository,
         PlayerProfile player,
@@ -267,28 +274,50 @@ public sealed class ServiceSearchTests : IAsyncLifetime
             Ct);
     }
 
+    private async Task<PlayerProfile> AddPlayerAsync(
+        ProfileRepository repository,
+        string name,
+        bool picture = false,
+        bool banner = false)
+    {
+        PlayerProfile player = new(Guid.CreateVersion7(), Guid.CreateVersion7(), name)
+        {
+            CardProfilePicture = picture ? Guid.CreateVersion7() : null,
+            BannerPicture = banner ? Guid.CreateVersion7() : null,
+        };
+        await this.AddUserAsync(player.UserId, name, Gender.Other);
+        await repository.AddPlayerAsync(player, Ct);
+
+        // Keeps CreatedAt strictly increasing for the "newest first" tie-break.
+        await Task.Delay(5, Ct);
+        return player;
+    }
+
     private async Task<PlayerProfile> AddPlayerWithGenderAsync(ProfileRepository repository, string name, Gender gender)
     {
         Guid userId = Guid.CreateVersion7();
-        await using (ZagejmiUsersContext users = new(this.usersOptions!))
-        {
-            users.Users.Add(new UserRecord
-            {
-                Id = userId,
-                UserName = name,
-                Email = $"{name}@example.test",
-                PendingEmailVerificationTokenHash = null,
-                PasswordHash = "x",
-                Gender = gender,
-            });
-            await users.SaveChangesAsync(Ct);
-        }
+        await this.AddUserAsync(userId, name, gender);
 
         // Created in order, so "newest first" lists the later players first.
         PlayerProfile player = new(Guid.CreateVersion7(), userId, name);
         await repository.AddPlayerAsync(player, Ct);
         await Task.Delay(5, Ct);
         return player;
+    }
+
+    private async Task AddUserAsync(Guid userId, string name, Gender gender)
+    {
+        await using ZagejmiUsersContext users = new(this.usersOptions!);
+        users.Users.Add(new UserRecord
+        {
+            Id = userId,
+            UserName = name,
+            Email = $"{name}@example.test",
+            PendingEmailVerificationTokenHash = null,
+            PasswordHash = "x",
+            Gender = gender,
+        });
+        await users.SaveChangesAsync(Ct);
     }
 
     private ProfileRepository CreateRepository()

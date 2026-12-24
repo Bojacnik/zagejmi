@@ -36,7 +36,7 @@ public interface IProfileRepository
     /// </summary>
     /// <param name="profileId">The player profile ID.</param>
     /// <param name="cancellationToken">A token to cancel the operation.</param>
-    /// <returns>The player profile, or <see langword="null" /> when it does not exist.</returns>
+    /// <returns>The player profile, or <see langword="null" /> when it does not exist or its owner deleted the account.</returns>
     Task<PlayerProfile?> GetPlayerByIdAsync(Guid profileId, CancellationToken cancellationToken = default);
 
     /// <summary>
