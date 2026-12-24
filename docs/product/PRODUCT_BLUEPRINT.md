@@ -347,7 +347,8 @@ Požadavky používají stavy definované v [README](./README.md).
   - Zákazník má oddělené Paid a Bonus části peněženky, hráč vlastní peněženku výdělků. Převody mezi uživateli nejsou.
   - Při platbě se nejdřív spotřebují Bonus Goins (od nejdřív expirujícího bonusu), potom Paid Goins.
   - Bonus Goins expirují 90 dní po připsání; nevyčerpaný zbytek se vrací do `PromoBudget`.
-  - Hráč dostává výplatu vždy v Paid Goins; část objednávky zaplacenou bonusem pokryje `PromoBudget`.
+  - Hráč dostává výplatu vždy v Paid Goins; část objednávky zaplacenou bonusem pokryje `PromoBudget`
+    (kromě objednávek zaplacených jen bonusem, viz ORDER-001).
   - Refund vrací každou část tam, odkud přišla (bonus do stejného bonusu); bonus, který mezitím vypršel, dostane 7 dní navíc.
 - Cashout a převod výdělků hráče do vlastní zákaznické peněženky zůstávají otevřené (PAY-002).
 
@@ -392,6 +393,11 @@ Požadavky používají stavy definované v [README](./README.md).
 - Zákazník může objednávku zrušit, dokud ji hráč nepřijme (plný refund).
 - Při dokončení dostane hráč cenu minus poplatek platformy: 10 % zaokrouhleno dolů, min. 1 Goin (nastavitelné).
 - Když se zákazník nedostaví, hráč je zaplacen (rezervoval čas); zákazník to může do 72 h nahlásit.
+- **Rozhodnuto (2026-12-24):** objednávka zaplacená jen bonusovými Goiny hráči nic nevyplatí a neodemkne recenzi ani
+  doporučení; bonus se po dokončení vrátí do `PromoBudget`. Hráč to vidí, než objednávku přijme, zákazník než zaplatí.
+  Objednávky vytvořené dřív doběhnou podle původních podmínek. Aspoň částečně zaplacené objednávky se nemění.
+- **Rozhodnuto (2026-12-24):** při smazání účtu (vyžaduje heslo) se čekající a probíhající objednávky na obou stranách
+  zruší a vrátí zákazníkovi. Ukončené doběhnou (potvrzení nebo lhůta), nahlášené rozhodne administrátor.
 - Souběžné akce (např. přijetí vs. zrušení) nemohou vyhrát obě; změna stavu a pohyb Goinů se ukládají naráz.
 
 ### ORDER-002 – Přehled objednávek

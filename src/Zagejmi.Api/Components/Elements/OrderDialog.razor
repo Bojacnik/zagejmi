@@ -80,9 +80,18 @@
             </dl>
 
             <p class="mt-4 text-xs text-text-muted">
-                Goiny se uloží stranou. Hráč dostane zaplaceno, až službu potvrdíte (nebo @ConfirmHours hodin po jejím
-                skončení). Dokud hráč objednávku nepřijme, můžete ji zrušit a dostanete vše zpět.
+                Goiny se uloží stranou. @(PaysOnlyWithBonus ? "Objednávka se uzavře" : "Hráč dostane zaplaceno"), až službu
+                potvrdíte (nebo @ConfirmHours hodin po jejím skončení). Dokud hráč objednávku nepřijme, můžete ji zrušit
+                a dostanete vše zpět.
             </p>
+
+            @if (PaysOnlyWithBonus)
+            {
+                <p class="mt-3 text-sm text-amber-300">
+                    Platíte jen bonusovými Goiny. Hráč za objednávku nedostane výplatu (uvidí to, než ji přijme)
+                    a nepůjde k ní napsat recenze.
+                </p>
+            }
 
             @if (errorMessage is not null)
             {
@@ -138,6 +147,8 @@
     public EventCallback OnClose { get; set; }
 
     private long Total => UnitPrice * quantity;
+
+    private bool PaysOnlyWithBonus => Total > 0 && wallet is not null && wallet.BonusBalance >= Total;
 
     private int AcceptHours => (int)OrderSettings.Value.AcceptWindow.TotalHours;
 

@@ -644,11 +644,21 @@ internal sealed class FakeOrderRepository : IOrderRepository
         Task.FromResult<IReadOnlyList<Order>>(
             [.. this.Stored.Values.Where(s => s.Status == OrderStatus.Disputed).OrderBy(s => s.DisputedAt).Select(Order.Restore)]);
 
+    public Task<IReadOnlyList<Order>> GetOpenAsync(IReadOnlyCollection<Guid> profileIds, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<Order>>(
+        [
+            .. this.Stored.Values
+                .Where(s => s.Status is OrderStatus.Pending or OrderStatus.Active
+                            && (profileIds.Contains(s.CustomerProfileId) || profileIds.Contains(s.PlayerProfileId)))
+                .Select(Order.Restore),
+        ]);
+
     public Task<bool> HasReviewableOrderAsync(Guid customerProfileId, Guid playerProfileId, CancellationToken cancellationToken = default) =>
         Task.FromResult(this.Stored.Values.Any(s => s.CustomerProfileId == customerProfileId
                                                    && s.PlayerProfileId == playerProfileId
                                                    && s.Status == OrderStatus.Completed
-                                                   && s.Outcome == OrderOutcome.Delivered));
+                                                   && s.Outcome == OrderOutcome.Delivered
+                                                   && !s.IsBonusOnly));
 
     private Task<PagedResult<Order>> List(Func<OrderSnapshot, bool> filter, int skip, int take)
     {

@@ -226,6 +226,52 @@ public sealed class OrderRepositoryTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Bonus_only_order_unlocks_no_recommendation()
+    {
+        (_, OrderRepository orders) = this.CreateRepositories();
+        Guid customerId = Guid.CreateVersion7();
+        Guid playerId = Guid.CreateVersion7();
+        Order order = Order.Place(
+            customerId, playerId, Guid.CreateVersion7(), "Duo", null, 0, 1, 10, Now, AcceptWindow, isBonusOnly: true);
+        await orders.PlaceAsync(order, null, Ct);
+        order.Accept(Now);
+        await orders.SaveTransitionAsync(order, OrderStatus.Pending, null, null, Ct);
+        order.Finish(OrderOutcome.Delivered, Now, ConfirmWindow);
+        await orders.SaveTransitionAsync(order, OrderStatus.Active, null, null, Ct);
+        order.Confirm(Now);
+        await orders.SaveTransitionAsync(order, OrderStatus.Finished, null, null, Ct);
+
+        Assert.True((await orders.GetAsync(order.Id, Ct))!.IsBonusOnly);
+        Assert.False(await orders.HasReviewableOrderAsync(customerId, playerId, Ct));
+    }
+
+    [Fact]
+    public async Task Finds_open_orders_of_a_profile_on_either_side()
+    {
+        (_, OrderRepository orders) = this.CreateRepositories();
+        Guid me = Guid.CreateVersion7();
+        Order pending = NewOrder(me, 0);
+        Order active = NewOrder(Guid.CreateVersion7(), 0, playerProfileId: me);
+        Order finished = NewOrder(me, 0);
+        Order foreign = NewOrder(Guid.CreateVersion7(), 0);
+        foreach (Order o in new[] { pending, active, finished, foreign })
+        {
+            await orders.PlaceAsync(o, null, Ct);
+        }
+
+        active.Accept(Now);
+        await orders.SaveTransitionAsync(active, OrderStatus.Pending, null, null, Ct);
+        finished.Accept(Now);
+        await orders.SaveTransitionAsync(finished, OrderStatus.Pending, null, null, Ct);
+        finished.Finish(OrderOutcome.Delivered, Now, ConfirmWindow);
+        await orders.SaveTransitionAsync(finished, OrderStatus.Active, null, null, Ct);
+
+        Assert.Equal(
+            new[] { pending.Id, active.Id }.Order(),
+            (await orders.GetOpenAsync([me], Ct)).Select(o => o.Id).Order());
+    }
+
+    [Fact]
     public async Task Concurrent_orders_never_spend_the_same_goins_twice()
     {
         (WalletRepository wallets, OrderRepository orders) = this.CreateRepositories();

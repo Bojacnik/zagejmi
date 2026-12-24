@@ -12,6 +12,7 @@ using Microsoft.AspNetCore.RateLimiting;
 
 using Zagejmi.Api.Extensions;
 using Zagejmi.Api.Filters;
+using Zagejmi.Api.Models;
 using Zagejmi.Application.Auth.Users.CreateUser;
 using Zagejmi.Application.Auth.Users.DeleteUser;
 using Zagejmi.Application.Auth.Users.LoginUser;
@@ -133,14 +134,18 @@ public class UserController : ControllerBase
     }
 
     /// <summary>
-    ///     Deletes the signed-in user's account.
+    ///     Deletes the signed-in user's account. Orders that have not been provided yet are cancelled and refunded.
     /// </summary>
     /// <param name="id">The user ID.</param>
+    /// <param name="request">The password, entered again.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>204 on success.</returns>
     [HttpDelete("{id:guid}")]
     [Authorize]
-    public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
+    public async Task<IActionResult> Delete(
+        Guid id,
+        [FromBody] DeleteUserRequest request,
+        CancellationToken cancellationToken)
     {
         // TODO: Add exception for admins
         if (this.CheckIsCurrentUser(id) is { } denied)
@@ -148,9 +153,11 @@ public class UserController : ControllerBase
             return denied;
         }
 
-        await this.deleteUserHandler.Handle(new DeleteUserCommand { Id = id }, cancellationToken);
+        Result result = await this.deleteUserHandler.Handle(
+            new DeleteUserCommand { Id = id, Password = request.Password },
+            cancellationToken);
 
-        return this.NoContent();
+        return result.IsSuccess ? this.NoContent() : this.Error(result.Error!);
     }
 
     /// <summary>

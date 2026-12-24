@@ -51,6 +51,15 @@
 
     <p class="mt-3 text-sm text-text-default/90">@NextStep(o)</p>
 
+    @if (o.IsBonusOnly && o.Status != OrderStatus.Cancelled)
+    {
+        <p class="mt-2 text-sm text-amber-300">
+            @(Role == OrderRole.Player
+                ? "Zákazník platí jen bonusovými Goiny: za tuto objednávku nedostanete výplatu."
+                : "Zaplaceno jen bonusovými Goiny: hráč nedostane výplatu a k objednávce nejde napsat recenze.")
+        </p>
+    }
+
     @if (o.DisputeReason is not null)
     {
         <blockquote class="mt-3 border-l-2 border-amber-500/60 pl-3 text-sm text-text-default/90 whitespace-pre-line break-words">
@@ -193,10 +202,10 @@
                 ? "Po skončení označte, jak služba dopadla."
                 : $"Probíhá od {When(o.AcceptedAt!.Value)}.",
             OrderStatus.Finished => player
-                ? $"{CzechLabels.OrderOutcome(o.Outcome!.Value)}. Výplata {CzechLabels.Goins(o.PlayerShare)} přijde po potvrzení, nejpozději {When(o.ConfirmDeadline!.Value)}."
+                ? $"{CzechLabels.OrderOutcome(o.Outcome!.Value)}. {(o.IsBonusOnly ? "Objednávka se uzavře" : $"Výplata {CzechLabels.Goins(o.PlayerShare)} přijde")} po potvrzení, nejpozději {When(o.ConfirmDeadline!.Value)}."
                 : $"{CzechLabels.OrderOutcome(o.Outcome!.Value)}. Potvrďte to, nebo nahlaste problém do {When(o.ConfirmDeadline!.Value)}; pak se objednávka dokončí sama.",
             OrderStatus.Disputed => "Goiny jsou pozastavené, dokud administrátor nerozhodne.",
-            OrderStatus.Completed => player
+            OrderStatus.Completed => player && !o.IsBonusOnly
                 ? $"Vyplaceno {CzechLabels.Goins(o.PlayerShare)} (poplatek platformy {CzechLabels.Goins(o.Fee)}) · {When(o.ClosedAt!.Value)}"
                 : $"Dokončeno {When(o.ClosedAt!.Value)}.",
             OrderStatus.Cancelled => player
