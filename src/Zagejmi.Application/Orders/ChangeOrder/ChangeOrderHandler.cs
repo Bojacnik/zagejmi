@@ -132,7 +132,7 @@ public sealed class ChangeOrderHandler : IHandlerRequest<ChangeOrderCommand, Res
                 {
                     return Result<Order.MoneyMove>.Failure(ErrorDetail.Validation(
                         "Order.Outcome",
-                        "Vyberte, jak objednávka skončila."));
+                        "Vyber, jak objednávka skončila."));
                 }
 
                 return order.Finish(outcome, now, this.options.ConfirmWindow);
@@ -142,7 +142,7 @@ public sealed class ChangeOrderHandler : IHandlerRequest<ChangeOrderCommand, Res
                 {
                     return Result<Order.MoneyMove>.Failure(ErrorDetail.Validation(
                         "Order.DisputeReason",
-                        $"Popište problém (nejvýše {Order.DisputeReasonMaxLength} znaků)."));
+                        $"Popiš problém (nejvýše {Order.DisputeReasonMaxLength} znaků)."));
                 }
 
                 return order.Report(reason, now);

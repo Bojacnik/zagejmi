@@ -1,5 +1,6 @@
 @using System.Security.Claims
 @using System.Threading
+@using Microsoft.Extensions.Configuration
 @using Zagejmi.Api.Localization
 @using Zagejmi.Application.Profiles.GetPlayerDetail
 @using Zagejmi.Domain.Auth
@@ -7,6 +8,8 @@
 @implements IDisposable
 @inject GetPlayerDetailHandler GetPlayerDetailHandler
 @inject ActiveProfileService ActiveProfiles
+@inject NavigationManager Navigation
+@inject IConfiguration Configuration
 
 @* Player popup: banner, logo, description, services and reviews. Closes on ✕, backdrop click or Esc. *@
 
@@ -39,6 +42,21 @@
         else if (player is not null)
         {
             bool feminine = player.GrammaticalGender == GrammaticalGender.Feminine;
+            string shareTitle = PlayerSharing.Title(player);
+            string shareDescription = PlayerSharing.Description(player);
+
+            <PageTitle>@shareTitle – Zagejmi</PageTitle>
+            <HeadContent>
+                <meta name="description" content="@shareDescription"/>
+                <meta property="og:site_name" content="Zagejmi"/>
+                <meta property="og:type" content="profile"/>
+                <meta property="og:title" content="@shareTitle"/>
+                <meta property="og:description" content="@shareDescription"/>
+                @if (PlayerSharing.ImageUrl(Configuration["EmailVerification:PublicBaseUrl"], player.ProfileImageId ?? player.BannerImageId) is { } shareImage)
+                {
+                    <meta property="og:image" content="@shareImage"/>
+                }
+            </HeadContent>
 
             @* Banner *@
             <div class="relative aspect-[4/1] overflow-hidden">
@@ -99,14 +117,13 @@
                     <div class="mt-4 grid sm:grid-cols-2 gap-4">
                         @foreach (PlayerServiceItem service in player.Services)
                         {
-                            <article class="rounded-xl overflow-hidden border border-accent-800/40 bg-primary-900/60 @(service.IsAvailable ? "" : "opacity-60")">
-                                <div class="aspect-video bg-linear-to-br from-accent-700/40 to-accent-900/20">
-                                    @if (service.ImageId is not null)
-                                    {
-                                        <img src="@ImageUrls.For(service.ImageId)" alt="" class="w-full h-full object-cover"/>
-                                    }
-                                </div>
-                                <div class="p-4">
+                            <article class="flex flex-col rounded-xl overflow-hidden border border-accent-800/40 bg-primary-900/60 @(service.IsAvailable ? "" : "opacity-60")">
+                                @* No empty block without an image: on phones it pushed the price and the button off the screen. *@
+                                @if (service.ImageId is not null)
+                                {
+                                    <img src="@ImageUrls.For(service.ImageId)" alt="" class="aspect-video w-full object-cover"/>
+                                }
+                                <div class="flex flex-1 flex-col p-4">
                                     @if (!string.IsNullOrWhiteSpace(service.Category))
                                     {
                                         <span class="text-xs font-medium text-accent-300">@service.Category</span>
@@ -117,7 +134,7 @@
                                     }
                                     <h4 class="font-bold text-text-default">@service.Name</h4>
                                     <p class="text-sm text-text-muted line-clamp-3 mt-1">@service.Description</p>
-                                    <div class="mt-3 flex items-center justify-between gap-2">
+                                    <div class="mt-auto pt-3 flex flex-wrap items-center justify-between gap-2">
                                         <span class="font-bold text-accent-300">@CzechLabels.Goins(service.Price) @service.PriceUnit</span>
                                         @if (service.Rating is { } serviceRating)
                                         {
@@ -131,16 +148,16 @@
                                         }
                                         else if (isOwnProfile)
                                         {
-                                            <span class="text-xs text-text-muted">Vaše služba</span>
+                                            <span class="text-xs text-text-muted">Tvoje služba</span>
                                         }
                                         else if (!isSignedIn)
                                         {
-                                            <a href="/login" class="text-sm font-semibold text-accent-300 hover:underline">Přihlásit a objednat</a>
+                                            <a href="@SignInToOrder(service)" class="@OrderButtonClass">Objednat</a>
                                         }
                                         else
                                         {
                                             <button type="button" @onclick="() => orderService = service"
-                                                    class="px-3 py-1.5 rounded-lg bg-accent-600 text-sm font-semibold text-white hover:bg-accent-500">
+                                                    class="@OrderButtonClass">
                                                 Objednat
                                             </button>
                                         }
@@ -152,8 +169,8 @@
                 }
             </section>
 
-            <ServiceReviewsList ProfileId="player.ProfileId"/>
-            <PlayerReviews ProfileId="player.ProfileId"/>
+            <ServiceReviewsList ProfileId="player.ProfileId" OnLoaded="count => serviceReviewCount = count"/>
+            <PlayerReviews ProfileId="player.ProfileId" ServiceReviewCount="serviceReviewCount"/>
         }
     </div>
 </div>
@@ -161,10 +178,15 @@
 @if (orderService is { } ordering)
 {
     <OrderDialog ServiceId="ordering.ServiceId" ServiceName="@ordering.Name" UnitPrice="ordering.Price"
-                 PriceUnit="@ordering.PriceUnit" OnClose="() => orderService = null"/>
+                 PriceUnit="@ordering.PriceUnit" OnClose="CloseOrder"/>
 }
 
 @code {
+    /// <summary>The query parameter that opens the order dialog of a service, used to come back after signing in.</summary>
+    private const string OrderParameter = "order";
+
+    private const string OrderButtonClass = "px-3 py-1.5 rounded-lg bg-accent-600 text-sm font-semibold text-white hover:bg-accent-500";
+
     private readonly CancellationTokenSource disposed = new();
 
     private ElementReference dialog;
@@ -175,6 +197,7 @@
     private bool isSignedIn;
     private bool isOwnProfile;
     private PlayerServiceItem? orderService;
+    private int? serviceReviewCount;
 
     [CascadingParameter]
     private Task<AuthenticationState>? AuthenticationState { get; set; }
@@ -185,6 +208,12 @@
     [Parameter]
     [EditorRequired]
     public Guid ProfileId { get; set; }
+
+    /// <summary>
+    ///     Gets or sets the service to order right away (?order=); the visitor still confirms the order in the dialog.
+    /// </summary>
+    [SupplyParameterFromQuery(Name = OrderParameter)]
+    private Guid? OrderQuery { get; set; }
 
     /// <summary>
     ///     Gets or sets the callback invoked when the user closes the popup.
@@ -203,6 +232,7 @@
         isLoading = true;
         errorMessage = null;
         player = null;
+        serviceReviewCount = null;
 
         try
         {
@@ -217,6 +247,10 @@
 
             player = result.Value;
             await LoadViewerAsync();
+            if (isSignedIn && !isOwnProfile && OrderQuery is { } wanted)
+            {
+                orderService = player.Services.FirstOrDefault(s => s.ServiceId == wanted && s.IsAvailable);
+            }
         }
         catch (OperationCanceledException)
         {
@@ -251,6 +285,22 @@
         {
             // Focus the dialog so Esc closes it right away.
             await dialog.FocusAsync();
+        }
+    }
+
+    private string SignInToOrder(PlayerServiceItem service)
+    {
+        string back = Navigation.GetUriWithQueryParameter(OrderParameter, service.ServiceId);
+        return ReturnLink.To("/login", "/" + Navigation.ToBaseRelativePath(back));
+    }
+
+    private void CloseOrder()
+    {
+        orderService = null;
+        if (OrderQuery is not null)
+        {
+            // Otherwise a reload would open the dialog of an order that is already placed.
+            Navigation.NavigateTo(Navigation.GetUriWithQueryParameter(OrderParameter, (Guid?)null), replace: true);
         }
     }
 

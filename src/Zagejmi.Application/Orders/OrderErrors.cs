@@ -15,7 +15,7 @@ internal static class OrderErrors
     /// </summary>
     public static readonly ErrorDetail GhostMode = new(
         "User.GhostMode",
-        "V režimu ducha můžete web pouze prohlížet. Pro objednávky režim ducha vypněte.",
+        "V režimu ducha si můžeš web jen prohlížet. Pro objednávky režim ducha vypni.",
         ErrorType.Forbidden);
 
     /// <summary>
@@ -23,7 +23,7 @@ internal static class OrderErrors
     /// </summary>
     public static readonly ErrorDetail Changed = new(
         "Order.Changed",
-        "Objednávka se mezitím změnila. Načtěte ji prosím znovu.",
+        "Objednávka se mezitím změnila. Načti ji prosím znovu.",
         ErrorType.Conflict);
 
     /// <summary>
@@ -31,7 +31,7 @@ internal static class OrderErrors
     /// </summary>
     public static readonly ErrorDetail NotYours = new(
         "Order.NotYours",
-        "K této objednávce nemáte přístup.",
+        "K této objednávce nemáš přístup.",
         ErrorType.Forbidden);
 
     /// <summary>
@@ -49,7 +49,7 @@ internal static class OrderErrors
     /// <returns>The error.</returns>
     public static ErrorDetail InsufficientFunds(long total, long available) => ErrorDetail.Validation(
         "Order.InsufficientFunds",
-        $"Na objednávku potřebujete {Goins(total)}, ale v peněžence máte {Goins(available)}.");
+        $"Na objednávku potřebuješ {Goins(total)}, ale v peněžence máš {Goins(available)}.");
 
     private static string Goins(long amount)
     {

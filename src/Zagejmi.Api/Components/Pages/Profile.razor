@@ -41,7 +41,7 @@
         <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
             <div>
                 <h1 class="text-4xl font-extrabold tracking-tight text-text-default">Moje profily</h1>
-                <p class="text-text-muted mt-2">Přepínejte mezi svými profily a spravujte je na jednom místě.</p>
+                <p class="text-text-muted mt-2">Přepínej mezi svými profily a spravuj je na jednom místě.</p>
             </div>
         </div>
 
@@ -65,7 +65,7 @@
                 {
                     <section class="rounded-2xl border border-accent-700/50 bg-primary-900/50 p-6">
                         <h2 class="text-2xl font-bold text-text-default">Vytvořit profil @PlayerGenitive</h2>
-                        <p class="text-text-muted mt-1">Ke svému zákaznickému profilu si můžete přidat jeden profil @PlayerGenitive.</p>
+                        <p class="text-text-muted mt-1">Ke svému zákaznickému profilu si můžeš přidat jeden profil @PlayerGenitive.</p>
 
                         <div class="grid sm:grid-cols-2 gap-4 mt-5">
                             <div>
@@ -85,7 +85,7 @@
                                     <label class="block text-sm text-text-muted mb-2">Přezdívka</label>
                                     <input @bind="newDisplayName" maxlength="40"
                                            class="w-full rounded-lg bg-primary-950 border border-accent-800/70 px-3 py-2 text-text-default"
-                                           placeholder="Zadejte přezdívku"/>
+                                           placeholder="Zadej přezdívku"/>
                                 </div>
                             }
                         </div>
@@ -131,8 +131,8 @@
                     <div class="min-h-[45vh] grid place-items-center">
                         <section
                             class="w-full max-w-3xl rounded-2xl border border-dashed border-accent-700/50 bg-primary-950/40 p-10 text-center">
-                            <h2 class="text-3xl font-bold text-text-default">Zatím nemáte žádný profil</h2>
-                            <p class="text-text-muted mt-2 max-w-2xl mx-auto">Zákaznický profil se vytváří při registraci. Pokud ho nevidíte, kontaktujte prosím podporu.</p>
+                            <h2 class="text-3xl font-bold text-text-default">Zatím nemáš žádný profil</h2>
+                            <p class="text-text-muted mt-2 max-w-2xl mx-auto">Zákaznický profil se vytváří při registraci. Pokud ho nevidíš, kontaktuj prosím podporu.</p>
                         </section>
                     </div>
                 }
@@ -232,7 +232,7 @@
                                     <div class="flex flex-wrap items-center justify-between gap-3">
                                         <div>
                                             <h4 class="text-lg font-bold">Služby (@serviceCount)</h4>
-                                            <div class="text-sm text-text-muted">Můžete přidat až @AddPlayerServiceHandler.MaxServicesPerPlayer služeb.</div>
+                                            <div class="text-sm text-text-muted">Můžeš přidat až @AddPlayerServiceHandler.MaxServicesPerPlayer služeb.</div>
                                         </div>
                                         <button type="button" @onclick="OpenAddService"
                                                 disabled="@(isSavingService || serviceCount >= AddPlayerServiceHandler.MaxServicesPerPlayer)"
@@ -311,7 +311,7 @@
                                         }
                                         else
                                         {
-                                            <p class="text-sm text-text-muted">Zatím nenabízíte žádné služby. Přidejte první tlačítkem nahoře.</p>
+                                            <p class="text-sm text-text-muted">Zatím nenabízíš žádné služby. Přidej první tlačítkem nahoře.</p>
                                         }
 
                                         @if (!isServiceFormOpen)
@@ -616,7 +616,7 @@ else if (cropTarget is { } target)
 
             if (!Guid.TryParse(userId, out currentUserId))
             {
-                errorMessage = "Nepodařilo se zjistit vaše ID uživatele.";
+                errorMessage = "Nepodařilo se zjistit tvoje ID uživatele.";
                 return;
             }
 
@@ -841,7 +841,7 @@ else if (cropTarget is { } target)
 
         if (string.IsNullOrWhiteSpace(newDisplayName))
         {
-            createErrorMessage = "Vyplňte přezdívku.";
+            createErrorMessage = "Vyplň přezdívku.";
             return;
         }
 
@@ -1121,7 +1121,12 @@ else if (cropTarget is { } target)
     ///     Hint and messages under the profile picture.
     /// </summary>
     private RenderFragment PictureControls => @<div class="mt-3 flex flex-col items-center text-center">
-        <p class="text-xs text-text-muted">Kliknutím na fotku ji změníte. JPG, PNG nebo WebP do 10 MB.</p>
+        @if (selectedProfile is { Type: ProfileType.Player } && string.IsNullOrWhiteSpace(selectedProfile.ProfileImageUrl))
+        {
+            @* True because of RANK-001: complete profiles come first in the catalog. *@
+            <p class="mb-2 text-sm font-semibold text-accent-300">Přidej fotku. Hráči s fotkou jsou v katalogu výš.</p>
+        }
+        <p class="text-xs text-text-muted">Kliknutím na fotku ji změníš. JPG, PNG nebo WebP do 10 MB.</p>
         @if (!string.IsNullOrWhiteSpace(updateImageErrorMessage))
         {
             <p class="text-sm text-red-300 mt-2">@updateImageErrorMessage</p>
@@ -1228,7 +1233,7 @@ else if (cropTarget is { } target)
     {
         if (cropTarget is not { } target || cropFileBytes is null || selectedProfile is null)
         {
-            return "Obrázek se nepodařilo uložit. Zkuste to prosím znovu.";
+            return "Obrázek se nepodařilo uložit. Zkus to prosím znovu.";
         }
 
         byte[] bytes;
@@ -1238,7 +1243,7 @@ else if (cropTarget is { } target)
         }
         catch (Exception)
         {
-            return "Soubor se nepodařilo načíst. Zkuste ho prosím vybrat znovu.";
+            return "Soubor se nepodařilo načíst. Zkus ho prosím vybrat znovu.";
         }
 
         if (target == CropTarget.Service)
@@ -1371,13 +1376,13 @@ else if (cropTarget is { } target)
 
         if (selectedProfile is null || selectedProfile.Type != ProfileType.Player)
         {
-            serviceErrorMessage = $"Nejdřív vyberte profil {PlayerGenitive}.";
+            serviceErrorMessage = $"Nejdřív vyber profil {PlayerGenitive}.";
             return;
         }
 
         if (string.IsNullOrWhiteSpace(newService.Name))
         {
-            serviceErrorMessage = "Vyplňte název služby.";
+            serviceErrorMessage = "Vyplň název služby.";
             return;
         }
 

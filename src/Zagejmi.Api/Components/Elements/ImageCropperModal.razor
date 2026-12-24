@@ -19,7 +19,7 @@
             <div>
                 <h2 id="cropper-title" class="text-xl font-bold text-text-default">@Title</h2>
                 <p class="text-sm text-text-muted mt-1">
-                    Posuňte obrázek tažením a přibližte ho kolečkem myši, posuvníkem nebo dvěma prsty.
+                    Posuň obrázek tažením a přibliž ho kolečkem myši, posuvníkem nebo dvěma prsty.
                 </p>
             </div>
             <button type="button" @onclick="Cancel" aria-label="Zavřít" disabled="@isSaving"
@@ -81,7 +81,7 @@
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                           d="M12 9v4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"></path>
                 </svg>
-                Výřez je hodně malý, obrázek bude rozmazaný. Oddalte ho, nebo vyberte větší obrázek.
+                Výřez je hodně malý, obrázek bude rozmazaný. Oddal ho, nebo vyber větší obrázek.
             </p>
 
             </div>
@@ -241,7 +241,7 @@
         }
         catch (JSException)
         {
-            loadError = "Editor obrázku se nepodařilo spustit. Obnovte prosím stránku a zkuste to znovu.";
+            loadError = "Editor obrázku se nepodařilo spustit. Obnov prosím stránku a zkus to znovu.";
             StateHasChanged();
         }
     }
@@ -283,7 +283,7 @@
     [JSInvokable]
     public void OnImageError()
     {
-        loadError = "Tento soubor neumíme zobrazit. Nahrajte prosím obrázek JPG, PNG nebo WebP.";
+        loadError = "Tento soubor neumíme zobrazit. Nahraj prosím obrázek JPG, PNG nebo WebP.";
         StateHasChanged();
     }
 
@@ -311,7 +311,7 @@
         }
         catch (JSException)
         {
-            saveError = "Výřez se nepodařilo načíst. Zkuste to prosím znovu.";
+            saveError = "Výřez se nepodařilo načíst. Zkus to prosím znovu.";
             return;
         }
 

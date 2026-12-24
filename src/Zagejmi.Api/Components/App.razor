@@ -7,7 +7,9 @@
     <base href="/"/>
     <link rel="stylesheet" href="@Assets["styles.css"]"/>
     <ImportMap/>
-    <link rel="icon" type="image/png" href="favicon.png"/>
+    @* The initial of the site name until there is a logo (issue #37). Browsers without SVG icons take the PNG. *@
+    <link rel="icon" type="image/png" sizes="32x32" href="favicon.png"/>
+    <link rel="icon" type="image/svg+xml" href="favicon.svg"/>
     @* Same render mode as Routes: <PageTitle>/<HeadContent> inside interactive pages are sections, and sections
        cannot reach an outlet across a render mode boundary (the page title would never show). *@
     <HeadOutlet @rendermode="InteractiveServer"/>

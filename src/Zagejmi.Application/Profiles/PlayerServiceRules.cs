@@ -94,17 +94,17 @@ internal static class PlayerServiceRules
         Game? game = GameCatalog.Find(gameKey);
         if (game is null)
         {
-            return GameFail("Service.Game", "Vyberte hru ze seznamu.");
+            return GameFail("Service.Game", "Vyber hru ze seznamu.");
         }
 
         if (rankKey is not null && game.FindRank(rankKey) is null)
         {
-            return GameFail("Service.Rank", $"Vyberte rank ze seznamu pro {game.Name}.");
+            return GameFail("Service.Rank", $"Vyber rank ze seznamu pro {game.Name}.");
         }
 
         if ((playStyles & ~PlayStyles.Both) != 0 || playStyles == PlayStyles.None)
         {
-            return GameFail("Service.PlayStyles", "Vyberte, jestli hrajete kompetitivně, nekompetitivně, nebo obojí.");
+            return GameFail("Service.PlayStyles", "Vyber, jestli hraješ kompetitivně, nekompetitivně, nebo obojí.");
         }
 
         return new GameFields(game.Key, rankKey, playStyles);

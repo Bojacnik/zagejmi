@@ -47,7 +47,7 @@ public sealed class SetDefaultProfileHandler : IHandlerRequest<SetDefaultProfile
         {
             return Result.Failure(new ErrorDetail(
                 "User.GhostMode",
-                "V režimu ducha můžete web pouze prohlížet. Pro tuto akci režim ducha vypněte.",
+                "V režimu ducha si můžeš web jen prohlížet. Pro tuto akci režim ducha vypni.",
                 ErrorType.Forbidden));
         }
 
@@ -55,8 +55,8 @@ public sealed class SetDefaultProfileHandler : IHandlerRequest<SetDefaultProfile
             && await this.profileRepository.GetPlayerByUserIdAsync(user.Id, cancellationToken) is null)
         {
             string message = user.GrammaticalGender == GrammaticalGender.Feminine
-                ? "Nejdříve si vytvořte profil hráčky."
-                : "Nejdříve si vytvořte profil hráče.";
+                ? "Nejdříve si vytvoř profil hráčky."
+                : "Nejdříve si vytvoř profil hráče.";
             return Result.Failure(ErrorDetail.Validation("User.DefaultProfileMissing", message));
         }
 

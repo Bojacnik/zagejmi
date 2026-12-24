@@ -47,7 +47,7 @@ public sealed class AuthRateLimitingTests
         Assert.Equal(ErrorType.TooManyRequests, blocked.Error!.Type);
         Assert.Equal(AuthRateLimiter.TooManyLoginAttemptsCode, blocked.Error.Code);
         Assert.Equal(TimeSpan.FromMinutes(1), blocked.Error.RetryAfter);
-        Assert.Contains("Zkuste to znovu za 1 min", blocked.Error.Message, StringComparison.Ordinal);
+        Assert.Contains("Zkus to znovu za 1 min", blocked.Error.Message, StringComparison.Ordinal);
     }
 
     [Fact]

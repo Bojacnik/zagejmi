@@ -41,7 +41,7 @@ public sealed class RateLimitingApiTests
         Assert.Equal(StatusCodes.Status429TooManyRequests, blocked.Response.StatusCode);
         Assert.True(int.Parse(blocked.Response.Headers.RetryAfter.ToString(), System.Globalization.CultureInfo.InvariantCulture) > 0);
         using JsonDocument body = await ReadJson(blocked);
-        Assert.Contains("Zkuste to znovu", body.RootElement.GetProperty("errors")[0].GetString(), StringComparison.Ordinal);
+        Assert.Contains("Zkus to znovu", body.RootElement.GetProperty("errors")[0].GetString(), StringComparison.Ordinal);
 
         // Another client behind the same proxy has its own limit.
         Assert.Equal(400, (await Login(factory, Caddy, "203.0.113.6", string.Empty)).Response.StatusCode);

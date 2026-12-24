@@ -46,7 +46,7 @@ public sealed class ResendVerificationEmailHandler : IHandlerRequest<ResendVerif
         {
             return Result.Failure(ErrorDetail.Validation(
                 "User.IdentifierRequired",
-                "Zadejte uživatelské jméno nebo e-mail."));
+                "Zadej uživatelské jméno nebo e-mail."));
         }
 
         if (this.rateLimiter.TryResendVerificationEmail() is { } tooMany)

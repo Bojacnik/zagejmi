@@ -23,7 +23,7 @@ public static class GrammaticalGenderRules
             _ when chosen is { } value => value,
             _ => Result<GrammaticalGender>.Failure(ErrorDetail.Validation(
                 "User.GrammaticalGenderRequired",
-                "Vyberte, zda vás máme oslovovat v mužském, nebo v ženském rodě.")),
+                "Vyber, jestli tě máme oslovovat v mužském, nebo v ženském rodě.")),
         };
     }
 }

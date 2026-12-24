@@ -72,7 +72,7 @@
                             <div>
                                 <h2 class="text-lg font-bold text-text-default">Výchozí profil</h2>
                                 <p class="text-text-muted text-sm mt-1">
-                                    Tento profil se zapne po přihlášení. Kdykoli ho můžete přepnout vpravo nahoře.
+                                    Tento profil se zapne po přihlášení. Kdykoli ho můžeš přepnout vpravo nahoře.
                                 </p>
                             </div>
                             <div role="radiogroup" aria-label="Výchozí profil"
@@ -105,8 +105,8 @@
                         <div>
                             <h2 class="text-lg font-bold text-text-default">Režim ducha</h2>
                             <p class="text-text-muted text-sm mt-1">
-                                Jako duch procházíte web jako běžn@(grammaticalGender == GrammaticalGender.Feminine ? "á zákaznice" : "ý zákazník"),
-                                nikdo vás neuvidí online a nezanecháte žádné stopy. Nemůžete ale psát, nakupovat ani hodnotit.
+                                Jako duch procházíš web jako běžn@(grammaticalGender == GrammaticalGender.Feminine ? "á zákaznice" : "ý zákazník"),
+                                nikdo tě neuvidí online a nezanecháš žádné stopy. Nemůžeš ale psát, nakupovat ani hodnotit.
                             </p>
                         </div>
                         <button type="button" @onclick="ToggleGhostModeAsync" disabled="@isTogglingGhost"
@@ -174,7 +174,7 @@
 
             if (!Guid.TryParse(userId, out currentUserId))
             {
-                errorMessage = "Nepodařilo se zjistit vaše ID uživatele.";
+                errorMessage = "Nepodařilo se zjistit tvoje ID uživatele.";
                 return;
             }
 

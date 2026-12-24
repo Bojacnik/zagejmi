@@ -68,7 +68,7 @@ public sealed class PlaceOrderHandler : IHandlerRequest<PlaceOrderCommand, Resul
         {
             return Result<Guid>.Failure(ErrorDetail.Validation(
                 "Order.Quantity",
-                $"Objednat můžete 1 až {Order.MaxQuantity} kusů."));
+                $"Objednat můžeš 1 až {Order.MaxQuantity} kusů."));
         }
 
         User? user = await this.userRepository.GetByIdAsync(request.UserId, cancellationToken);
@@ -96,7 +96,7 @@ public sealed class PlaceOrderHandler : IHandlerRequest<PlaceOrderCommand, Resul
         {
             return Result<Guid>.Failure(new ErrorDetail(
                 "Order.OwnService",
-                "Vlastní službu si objednat nemůžete.",
+                "Vlastní službu si objednat nemůžeš.",
                 ErrorType.Forbidden));
         }
 

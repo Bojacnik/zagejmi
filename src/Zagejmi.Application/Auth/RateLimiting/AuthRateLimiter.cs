@@ -93,7 +93,7 @@ public sealed class AuthRateLimiter
             this.clientAddress.ClientAddress,
             this.options.RegistrationPerClientAddress,
             TooManyRegistrationsCode,
-            "Z vaší adresy vzniklo příliš mnoho registrací.");
+            "Z tvé adresy vzniklo příliš mnoho registrací.");
     }
 
     /// <summary>
@@ -142,7 +142,7 @@ public sealed class AuthRateLimiter
             ? null
             : ErrorDetail.TooManyRequests(
                 code,
-                $"{message} Zkuste to znovu za {FormatRetryAfter(decision.RetryAfter)}.",
+                $"{message} Zkus to znovu za {FormatRetryAfter(decision.RetryAfter)}.",
                 decision.RetryAfter);
     }
 }
