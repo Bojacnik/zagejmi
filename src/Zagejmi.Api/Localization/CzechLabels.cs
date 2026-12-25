@@ -133,6 +133,7 @@ public static class CzechLabels
         Domain.Orders.OrderCancellation.PlayerDeclined => "Odmítnuto",
         Domain.Orders.OrderCancellation.AcceptTimeout => "Nepřijato včas",
         Domain.Orders.OrderCancellation.AdminRefunded => "Vráceno po kontrole problému",
+        Domain.Orders.OrderCancellation.AccountDeleted => "Zrušeno, protože druhá strana smazala účet",
         _ => cancellation.ToString(),
     };
 

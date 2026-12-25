@@ -23,7 +23,7 @@ internal static class ServiceReviewAccess
     /// </summary>
     public static readonly ErrorDetail NotReviewable = ErrorDetail.Validation(
         "Review.OrderNotCompleted",
-        "Recenzi můžete napsat, až bude objednávka dokončená a služba proběhne.");
+        "Recenzi můžeš napsat, až bude objednávka dokončená a služba proběhne. Objednávky zaplacené jen bonusem recenzi neodemykají.");
 
     /// <summary>
     ///     Loads the author's customer profile and the order, and checks the user may review it.

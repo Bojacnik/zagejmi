@@ -20,6 +20,9 @@ internal sealed class SkiaImageProcessor : IImageProcessor
     // Refuse "decompression bombs": tiny files that decode to gigantic bitmaps.
     private const long MaxSourcePixels = 50_000_000;
 
+    // One image near the pixel limit takes over 200 MB while it is processed; the rest wait their turn.
+    private const int MaxConcurrent = 2;
+
     private const int WebpQuality = 85;
 
     private static readonly ErrorDetail NotAnImage = ErrorDetail.Validation(
@@ -30,6 +33,25 @@ internal sealed class SkiaImageProcessor : IImageProcessor
         "Image.TooManyPixels",
         "Obrázek má příliš velké rozměry. Zmenši ho prosím pod 50 megapixelů.");
 
+    private readonly SemaphoreSlim slots;
+
+    /// <summary>
+    ///     Initializes a new instance of the <see cref="SkiaImageProcessor" /> class.
+    /// </summary>
+    public SkiaImageProcessor()
+        : this(new SemaphoreSlim(MaxConcurrent))
+    {
+    }
+
+    /// <summary>
+    ///     Initializes a new instance of the <see cref="SkiaImageProcessor" /> class.
+    /// </summary>
+    /// <param name="slots">Limits how many images are decoded at once.</param>
+    internal SkiaImageProcessor(SemaphoreSlim slots)
+    {
+        this.slots = slots;
+    }
+
     /// <inheritdoc />
     public async Task<Result<ProcessedImage>> ProcessAsync(
         Stream input,
@@ -37,14 +59,19 @@ internal sealed class SkiaImageProcessor : IImageProcessor
         CropRegion? crop,
         CancellationToken cancellationToken = default)
     {
-        byte[] bytes;
-        using (MemoryStream buffer = new())
-        {
-            await input.CopyToAsync(buffer, cancellationToken);
-            bytes = buffer.ToArray();
-        }
+        // Read the upload before taking a slot, so a slow client does not block the others.
+        using MemoryStream buffer = new();
+        await input.CopyToAsync(buffer, cancellationToken);
 
-        return Process(bytes, limits, crop, cancellationToken);
+        await this.slots.WaitAsync(cancellationToken);
+        try
+        {
+            return Process(buffer, limits, crop, cancellationToken);
+        }
+        finally
+        {
+            this.slots.Release();
+        }
     }
 
     /// <summary>
@@ -126,12 +153,12 @@ internal sealed class SkiaImageProcessor : IImageProcessor
     }
 
     private static Result<ProcessedImage> Process(
-        byte[] bytes,
+        MemoryStream input,
         ImageLimits limits,
         CropRegion? crop,
         CancellationToken cancellationToken)
     {
-        using SKData data = SKData.CreateCopy(bytes);
+        using SKData data = SKData.CreateCopy(input.GetBuffer().AsSpan(0, (int)input.Length));
         using SKCodec? codec = SKCodec.Create(data);
 
         bool allowed = codec?.EncodedFormat is SKEncodedImageFormat.Jpeg or SKEncodedImageFormat.Png

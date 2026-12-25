@@ -40,6 +40,9 @@ public sealed class OrderRecord
     /// <summary>Gets or sets <see cref="Order.Fee" />.</summary>
     public long Fee { get; set; }
 
+    /// <summary>Gets or sets a value indicating whether <see cref="Order.IsBonusOnly" />.</summary>
+    public bool IsBonusOnly { get; set; }
+
     /// <summary>Gets or sets <see cref="Order.Status" />.</summary>
     public OrderStatus Status { get; set; }
 

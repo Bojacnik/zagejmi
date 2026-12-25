@@ -10,6 +10,7 @@ using Xunit;
 
 using Zagejmi.Application.Abstractions;
 using Zagejmi.Application.Admin;
+using Zagejmi.Application.Auth.Users.DeleteUser;
 using Zagejmi.Application.Orders;
 using Zagejmi.Application.Orders.ChangeOrder;
 using Zagejmi.Application.Orders.GetDisputedOrders;
@@ -267,6 +268,156 @@ public sealed class OrderHandlerTests
         Assert.Empty(playerAsCustomer.Items);
     }
 
+    [Fact]
+    public async Task Order_paid_only_with_bonus_pays_the_player_nothing_and_unlocks_no_review()
+    {
+        Setup s = new();
+        await s.GiveBonusAsync(50);
+        s.GivePaid(200);
+        Guid orderId = (await s.Place(s.Service.Id)).Value;
+        await s.Act(s.PlayerUser, orderId, OrderAction.Accept);
+        await s.Act(s.PlayerUser, orderId, OrderAction.Finish, OrderOutcome.Delivered);
+        Assert.True((await s.Act(s.CustomerUser, orderId, OrderAction.Confirm)).IsSuccess);
+
+        Order order = (await s.Orders.GetAsync(orderId, Ct))!;
+        Assert.Equal(OrderStatus.Completed, order.Status);
+        Assert.True(order.IsBonusOnly);
+        Assert.False(order.UnlocksReview);
+        Assert.False(await s.Orders.HasReviewableOrderAsync(s.Customer.Id, s.Player.Id, Ct));
+        Assert.Equal(0, s.PlayerBalance);
+        Assert.Equal(200, s.CustomerPaidBalance);
+
+        // The bonus is back in the promo budget it was granted from; nobody earned anything.
+        Assert.Equal(0, s.World.Wallets.Balance(SystemAccounts.PromoBudgetId));
+        Assert.Equal(0, s.World.Wallets.Balance(SystemAccounts.PlatformRevenueId));
+        Assert.Equal(0, s.World.Wallets.Balance(SystemAccounts.EscrowId));
+    }
+
+    [Fact]
+    public async Task Bonus_order_accepted_before_the_rule_is_still_paid_out()
+    {
+        Setup s = new();
+        await s.GiveBonusAsync(50);
+        Guid orderId = (await s.Place(s.Service.Id)).Value;
+        s.Orders.Stored[orderId] = s.Orders.Stored[orderId] with { IsBonusOnly = false };
+        await s.Act(s.PlayerUser, orderId, OrderAction.Accept);
+        await s.Act(s.PlayerUser, orderId, OrderAction.Finish, OrderOutcome.Delivered);
+        await s.Act(s.CustomerUser, orderId, OrderAction.Confirm);
+
+        Assert.Equal(45, s.PlayerBalance);
+        Assert.True((await s.Orders.GetAsync(orderId, Ct))!.UnlocksReview);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Deleting_an_account_refunds_orders_not_provided_yet_and_leaves_finished_ones(bool customerLeaves)
+    {
+        Setup s = new();
+        s.GivePaid(200);
+        Guid pending = (await s.Place(s.Service.Id)).Value;
+        Guid active = (await s.Place(s.Service.Id)).Value;
+        Guid finished = (await s.Place(s.Service.Id)).Value;
+        await s.Act(s.PlayerUser, active, OrderAction.Accept);
+        await s.Act(s.PlayerUser, finished, OrderAction.Accept);
+        await s.Act(s.PlayerUser, finished, OrderAction.Finish, OrderOutcome.Delivered);
+        User leaving = customerLeaves ? s.CustomerUser : s.PlayerUser;
+
+        Assert.True((await s.Delete(leaving, "heslo123")).IsSuccess);
+
+        Assert.DoesNotContain(leaving, s.World.Users.Items);
+        foreach (Guid id in new[] { pending, active })
+        {
+            Order order = (await s.Orders.GetAsync(id, Ct))!;
+            Assert.Equal(OrderStatus.Cancelled, order.Status);
+            Assert.Equal(OrderCancellation.AccountDeleted, order.Cancellation);
+        }
+
+        Assert.Equal(150, s.CustomerPaidBalance);
+
+        // The service happened, so the player is still paid once the confirm deadline passes.
+        Assert.Equal(OrderStatus.Finished, (await s.Orders.GetAsync(finished, Ct))!.Status);
+        s.World.Clock.Advance(TimeSpan.FromHours(73));
+        Assert.Equal(1, await s.Timeouts.Handle(Ct));
+        Assert.Equal(45, s.PlayerBalance);
+    }
+
+    [Fact]
+    public async Task Deleting_an_account_needs_the_right_password()
+    {
+        Setup s = new();
+        s.GivePaid(200);
+        Guid orderId = (await s.Place(s.Service.Id)).Value;
+
+        Assert.Equal("User.InvalidPassword", (await s.Delete(s.CustomerUser, "spatne")).Error?.Code);
+        Assert.Equal("User.InvalidPassword", (await s.Delete(s.CustomerUser, string.Empty)).Error?.Code);
+
+        Assert.Contains(s.CustomerUser, s.World.Users.Items);
+        Assert.Equal(OrderStatus.Pending, (await s.Orders.GetAsync(orderId, Ct))!.Status);
+    }
+
+    [Fact]
+    public async Task Guessing_the_password_by_deleting_is_limited_like_sign_in()
+    {
+        Setup s = new();
+        for (int i = 0; i < s.World.RateLimitOptions.LoginPerIdentifier.PermitLimit; i++)
+        {
+            Assert.Equal("User.InvalidPassword", (await s.Delete(s.CustomerUser, "spatne")).Error?.Code);
+        }
+
+        Assert.Equal("User.TooManyLoginAttempts", (await s.Delete(s.CustomerUser, "heslo123")).Error?.Code);
+        Assert.Contains(s.CustomerUser, s.World.Users.Items);
+    }
+
+    [Fact]
+    public async Task Price_changed_since_the_customer_saw_it_stops_the_order()
+    {
+        Setup s = new();
+        s.GivePaid(500);
+        s.Service.Price = 400;
+
+        Result<Guid> result = await s.PlaceHandler.Handle(
+            new PlaceOrderCommand(s.CustomerUser.Id, s.Service.Id, 1, ExpectedUnitPrice: 50),
+            Ct);
+
+        Assert.Equal("Order.PriceChanged", result.Error?.Code);
+        Assert.Equal(ErrorType.Conflict, result.Error?.Type);
+        Assert.Equal(500, s.CustomerPaidBalance);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Admin_cannot_decide_a_dispute_they_are_part_of(bool adminIsPlayer)
+    {
+        Setup s = new();
+        PlayerService service = s.Service;
+        User customer = s.Admin;
+        User player = s.PlayerUser;
+        if (adminIsPlayer)
+        {
+            PlayerProfile profile = new(Guid.CreateVersion7(), s.Admin.Id, "Hráč admin");
+            s.World.Profiles.Players.Add(profile);
+            service = new PlayerService { Id = Guid.CreateVersion7(), PlayerProfileId = profile.Id, Name = "Duo", Price = 0 };
+            s.World.Profiles.Services.Add(service);
+            (customer, player) = (s.CustomerUser, s.Admin);
+        }
+        else
+        {
+            service.Price = 0;
+        }
+
+        Guid orderId = (await s.PlaceAs(customer, service.Id)).Value;
+        await s.Act(player, orderId, OrderAction.Accept);
+        await s.Act(player, orderId, OrderAction.Finish, OrderOutcome.CustomerNoShow);
+        Assert.True((await s.Act(customer, orderId, OrderAction.Report, reason: "Nesouhlasím.")).IsSuccess);
+
+        Result result = await s.Resolve(s.Admin, orderId, forCustomer: !adminIsPlayer);
+
+        Assert.Equal("Order.OwnDispute", result.Error?.Code);
+        Assert.Equal(OrderStatus.Disputed, (await s.Orders.GetAsync(orderId, Ct))!.Status);
+    }
+
     /// <summary>
     ///     A customer "jana", a player "Hráčka Eva" with a 50-Goin service, an admin, and all order handlers.
     /// </summary>
@@ -303,7 +454,7 @@ public sealed class OrderHandlerTests
                 this.World.Users, this.World.Profiles, this.World.Wallets, this.Orders, this.Money, this.World.Clock, options);
             this.Change = new ChangeOrderHandler(
                 this.World.Users, this.World.Profiles, this.Orders, this.Money, this.World.Clock, options);
-            this.ResolveHandler = new ResolveDisputeHandler(this.World.Users, this.Orders, this.Money, this.World.Clock, admins);
+            this.ResolveHandler = new ResolveDisputeHandler(this.World.Users, this.World.Profiles, this.Orders, this.Money, this.World.Clock, admins);
             this.DisputedHandler = new GetDisputedOrdersHandler(this.World.Users, this.World.Profiles, this.Orders, admins);
             this.Timeouts = new ProcessOrderTimeoutsHandler(
                 this.Orders, this.Money, this.World.Clock, NullLogger<ProcessOrderTimeoutsHandler>.Instance);
@@ -369,10 +520,27 @@ public sealed class OrderHandlerTests
         public Task<Result<Guid>> Place(Guid serviceId, int quantity = 1) => this.PlaceAs(this.CustomerUser, serviceId, quantity);
 
         public Task<Result<Guid>> PlaceAs(User user, Guid serviceId, int quantity = 1) =>
-            this.PlaceHandler.Handle(new PlaceOrderCommand(user.Id, serviceId, quantity), Ct);
+            this.PlaceHandler.Handle(
+                new PlaceOrderCommand(
+                    user.Id,
+                    serviceId,
+                    quantity,
+                    this.World.Profiles.Services.SingleOrDefault(s => s.Id == serviceId)?.Price ?? 0),
+                Ct);
 
         public Task<Result> Act(User user, Guid orderId, OrderAction action, OrderOutcome? outcome = null, string? reason = null) =>
             this.Change.Handle(new ChangeOrderCommand(user.Id, orderId, action, outcome, reason), Ct);
+
+        public Task<Result> Delete(User user, string password) =>
+            new DeleteUserHandler(
+                    this.World.Users,
+                    this.World.Profiles,
+                    this.Orders,
+                    this.Money,
+                    new FakePasswordHasher(),
+                    this.World.RateLimiter,
+                    this.World.Clock)
+                .Handle(new DeleteUserCommand { Id = user.Id, Password = password }, Ct);
 
         public Task<Result> Resolve(User user, Guid orderId, bool forCustomer) =>
             this.ResolveHandler.Handle(new ResolveDisputeCommand(user.Id, orderId, forCustomer), Ct);

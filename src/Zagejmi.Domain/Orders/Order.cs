@@ -75,6 +75,13 @@ public sealed class Order
     /// <summary>Gets the platform fee, fixed at order time; the player receives <see cref="Total" /> − fee.</summary>
     public long Fee { get; private init; }
 
+    /// <summary>
+    ///     Gets a value indicating whether the whole price was paid with bonus Goins. Such an order pays the player nothing
+    ///     and unlocks no review, so sign-up bonuses of fake accounts cannot buy earnings or ratings. Fixed at order time;
+    ///     orders placed before this rule keep the terms they were accepted under (<see langword="false" />).
+    /// </summary>
+    public bool IsBonusOnly { get; private init; }
+
     /// <summary>Gets the current state.</summary>
     public OrderStatus Status { get; private set; }
 
@@ -112,15 +119,16 @@ public sealed class Order
     public Guid? ResolvedByUserId { get; private set; }
 
     /// <summary>
-    ///     Gets a value indicating whether the order lets the customer review the service: it was completed and the
-    ///     service was actually provided.
+    ///     Gets a value indicating whether the order lets the customer review the service: it was completed, the service
+    ///     was actually provided and it was not paid with bonus Goins only.
     /// </summary>
-    public bool UnlocksReview => this.Status == OrderStatus.Completed && this.Outcome == OrderOutcome.Delivered;
+    public bool UnlocksReview =>
+        this.Status == OrderStatus.Completed && this.Outcome == OrderOutcome.Delivered && !this.IsBonusOnly;
 
     /// <summary>
-    ///     Gets the amount the player receives on payout.
+    ///     Gets the amount the player receives on payout; nothing for an order paid with bonus Goins only.
     /// </summary>
-    public long PlayerShare => this.Total - this.Fee;
+    public long PlayerShare => this.IsBonusOnly ? 0 : this.Total - this.Fee;
 
     /// <summary>
     ///     Computes the platform fee: <paramref name="percent" /> % of the total rounded down, at least 1 Goin, never more
@@ -155,6 +163,7 @@ public sealed class Order
     /// <param name="feePercent">The platform fee in percent.</param>
     /// <param name="now">The current time.</param>
     /// <param name="acceptWindow">How long the player has to accept.</param>
+    /// <param name="isBonusOnly">Whether the whole price is paid with bonus Goins.</param>
     /// <returns>The pending order.</returns>
     public static Order Place(
         Guid customerProfileId,
@@ -166,7 +175,8 @@ public sealed class Order
         int quantity,
         int feePercent,
         DateTimeOffset now,
-        TimeSpan acceptWindow)
+        TimeSpan acceptWindow,
+        bool isBonusOnly = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(serviceName);
         ArgumentOutOfRangeException.ThrowIfNegative(unitPrice);
@@ -191,6 +201,7 @@ public sealed class Order
             Quantity = quantity,
             Total = total,
             Fee = ComputeFee(total, feePercent),
+            IsBonusOnly = isBonusOnly,
             Status = OrderStatus.Pending,
             CreatedAt = now,
             AcceptDeadline = now + acceptWindow,
@@ -217,6 +228,7 @@ public sealed class Order
             Quantity = snapshot.Quantity,
             Total = snapshot.Total,
             Fee = snapshot.Fee,
+            IsBonusOnly = snapshot.IsBonusOnly,
             Status = snapshot.Status,
             Outcome = snapshot.Outcome,
             Cancellation = snapshot.Cancellation,
@@ -247,6 +259,7 @@ public sealed class Order
         this.Quantity,
         this.Total,
         this.Fee,
+        this.IsBonusOnly,
         this.Status,
         this.Outcome,
         this.Cancellation,
@@ -281,6 +294,20 @@ public sealed class Order
         }
 
         return this.CancelPending(OrderCancellation.AcceptTimeout, now);
+    }
+
+    /// <summary>One side deletes their account before the service was provided; the customer is refunded.</summary>
+    /// <param name="now">The current time.</param>
+    /// <returns>The money to move.</returns>
+    public MoneyMove CancelForDeletedAccount(DateTimeOffset now)
+    {
+        if (this.Status is not (OrderStatus.Pending or OrderStatus.Active))
+        {
+            throw new InvalidOperationException($"Order {this.Id} cannot be cancelled in state {this.Status}.");
+        }
+
+        this.Cancellation = OrderCancellation.AccountDeleted;
+        return this.Close(OrderStatus.Cancelled, now);
     }
 
     /// <summary>The player accepts a new order.</summary>
@@ -422,6 +449,7 @@ public sealed record OrderSnapshot(
     int Quantity,
     long Total,
     long Fee,
+    bool IsBonusOnly,
     OrderStatus Status,
     OrderOutcome? Outcome,
     OrderCancellation? Cancellation,

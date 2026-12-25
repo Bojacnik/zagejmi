@@ -199,6 +199,21 @@ public sealed class OrderRepository : IOrderRepository
     }
 
     /// <inheritdoc />
+    public async Task<IReadOnlyList<Order>> GetOpenAsync(
+        IReadOnlyCollection<Guid> profileIds,
+        CancellationToken cancellationToken = default)
+    {
+        await using WalletsContext context = await this.contextFactory.CreateDbContextAsync(cancellationToken);
+        List<OrderRecord> records = await context.Orders
+            .AsNoTracking()
+            .Where(o => (o.Status == OrderStatus.Pending || o.Status == OrderStatus.Active)
+                        && (profileIds.Contains(o.CustomerProfileId) || profileIds.Contains(o.PlayerProfileId)))
+            .OrderBy(o => o.CreatedAt)
+            .ToListAsync(cancellationToken);
+        return [.. records.Select(ToDomain)];
+    }
+
+    /// <inheritdoc />
     public async Task<bool> HasReviewableOrderAsync(
         Guid customerProfileId,
         Guid playerProfileId,
@@ -209,7 +224,8 @@ public sealed class OrderRepository : IOrderRepository
             o => o.CustomerProfileId == customerProfileId
                  && o.PlayerProfileId == playerProfileId
                  && o.Status == OrderStatus.Completed
-                 && o.Outcome == OrderOutcome.Delivered,
+                 && o.Outcome == OrderOutcome.Delivered
+                 && !o.IsBonusOnly,
             cancellationToken);
     }
 
@@ -228,6 +244,7 @@ public sealed class OrderRepository : IOrderRepository
             Quantity = s.Quantity,
             Total = s.Total,
             Fee = s.Fee,
+            IsBonusOnly = s.IsBonusOnly,
             Status = s.Status,
             Outcome = s.Outcome,
             Cancellation = s.Cancellation,
@@ -254,6 +271,7 @@ public sealed class OrderRepository : IOrderRepository
         r.Quantity,
         r.Total,
         r.Fee,
+        r.IsBonusOnly,
         r.Status,
         r.Outcome,
         r.Cancellation,

@@ -68,7 +68,11 @@ public sealed class OrderMoney
                     order.PlayerProfileId,
                     AccountKind.PlayerEarnings,
                     cancellationToken);
-                money = LedgerTransaction.OrderPayout(order.Id, order.ServiceName, funding, order.Fee, earnings, now);
+
+                // Whatever is not the player's stays with the platform: the fee, or everything of a bonus-only order,
+                // whose bonus Goins then return to the promo budget.
+                long kept = order.Total - order.PlayerShare;
+                money = LedgerTransaction.OrderPayout(order.Id, order.ServiceName, funding, kept, earnings, now);
             }
             else
             {

@@ -81,4 +81,9 @@ public enum OrderCancellation
     ///     An admin decided a reported order in the customer's favor.
     /// </summary>
     AdminRefunded,
+
+    /// <summary>
+    ///     The customer or the player deleted their account before the service was provided.
+    /// </summary>
+    AccountDeleted,
 }

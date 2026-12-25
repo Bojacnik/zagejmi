@@ -2,6 +2,7 @@ using System;
 using System.Buffers.Binary;
 using System.IO;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 
 using SkiaSharp;
@@ -38,6 +39,27 @@ public sealed class SkiaImageProcessorTests
         { 7, true, "WGBR" },  // transversed
         { 8, true, "GWRB" },  // rotated 90° counter-clockwise
     };
+
+    [Fact]
+    public async Task Waits_for_a_free_slot_before_decoding_and_returns_it()
+    {
+        using SemaphoreSlim slots = new(0);
+        SkiaImageProcessor limited = new(slots);
+        byte[] png = Encode(Quadrants(80, 40), SKEncodedImageFormat.Png);
+
+        Task<Result<ProcessedImage>> waiting = limited.ProcessAsync(
+            new MemoryStream(png), NoLimits, null, TestContext.Current.CancellationToken);
+        Assert.False(waiting.IsCompleted);
+
+        slots.Release();
+        Assert.True((await waiting).IsSuccess);
+        Assert.Equal(1, slots.CurrentCount);
+
+        Result<ProcessedImage> invalid = await limited.ProcessAsync(
+            new MemoryStream([1, 2, 3]), NoLimits, null, TestContext.Current.CancellationToken);
+        Assert.True(invalid.IsFailure);
+        Assert.Equal(1, slots.CurrentCount);
+    }
 
     [Theory]
     [MemberData(nameof(Orientations))]

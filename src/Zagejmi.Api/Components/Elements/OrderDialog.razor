@@ -88,9 +88,18 @@
             </dl>
 
             <p class="mt-4 text-xs text-text-muted">
-                Goiny se uloží stranou. Hráč dostane zaplaceno, až službu potvrdíš (nebo @ConfirmHours hodin po jejím
-                skončení). Dokud hráč objednávku nepřijme, můžeš ji zrušit a dostaneš vše zpět.
+                Goiny se uloží stranou. @(PaysOnlyWithBonus ? "Objednávka se uzavře" : "Hráč dostane zaplaceno"), až službu
+                potvrdíš (nebo @ConfirmHours hodin po jejím skončení). Dokud hráč objednávku nepřijme, můžeš ji zrušit
+                a dostaneš vše zpět.
             </p>
+
+            @if (PaysOnlyWithBonus)
+            {
+                <p class="mt-3 text-sm text-amber-300">
+                    Platíš jen bonusovými Goiny. Hráč za objednávku nedostane výplatu (uvidí to, než ji přijme)
+                    a nepůjde k ní napsat recenze.
+                </p>
+            }
 
             @if (errorMessage is not null)
             {
@@ -152,6 +161,8 @@
 
     private long Total => UnitPrice * quantity;
 
+    private bool PaysOnlyWithBonus => Total > 0 && wallet is not null && wallet.BonusBalance >= Total;
+
     private int AcceptHours => (int)OrderSettings.Value.AcceptWindow.TotalHours;
 
     private int ConfirmHours => (int)OrderSettings.Value.ConfirmWindow.TotalHours;
@@ -201,7 +212,7 @@
         errorMessage = null;
         try
         {
-            Result<Guid> result = await PlaceOrderHandler.Handle(new PlaceOrderCommand(id, ServiceId, quantity), disposed.Token);
+            Result<Guid> result = await PlaceOrderHandler.Handle(new PlaceOrderCommand(id, ServiceId, quantity, UnitPrice), disposed.Token);
             if (result.IsFailure)
             {
                 errorMessage = result.Error!.Message;

@@ -131,6 +131,7 @@ public static class Program
             .SetApplicationName("Zagejmi");
 
         // This is a custom extension method that configures authentication services for the application.
+        JwtSigningKey.EnsureSafe(builder.Configuration, builder.Environment.IsProduction());
         builder.Services.AddZagejmiAuthentication(builder.Configuration);
         builder.Services.AddAuthorization();
 

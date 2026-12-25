@@ -69,7 +69,9 @@ public sealed class RateLimitingApiTests
         HttpContext blocked = await Login(factory, Caddy, "203.0.113.3", "JANA");
 
         Assert.Equal(StatusCodes.Status429TooManyRequests, blocked.Response.StatusCode);
-        Assert.Equal("60", blocked.Response.Headers.RetryAfter.ToString());
+
+        // The window is a minute, less the time the requests above took.
+        Assert.True(blocked.Response.Headers.RetryAfter.ToString() is "59" or "60");
         using JsonDocument body = await ReadJson(blocked);
         Assert.Equal("User.TooManyLoginAttempts", body.RootElement.GetProperty("code").GetString());
     }
