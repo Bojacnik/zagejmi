@@ -20,14 +20,14 @@ public sealed class NavbarMenuTests
     [Fact]
     public void Signed_in_users_get_the_main_pages_without_profil()
     {
-        Assert.Equal(["/", "/services", "/orders", "/wallet", "/about"], NavbarMenu.Items(isAuthenticated: true).Select(i => i.Href));
-        Assert.Equal(["Hráči", "Služby", "Objednávky", "Peněženka", "O nás"], NavbarMenu.Items(isAuthenticated: true).Select(i => i.Label));
+        Assert.Equal(["/", "/orders", "/wallet", "/about"], NavbarMenu.Items(isAuthenticated: true).Select(i => i.Href));
+        Assert.Equal(["Hráči", "Objednávky", "Peněženka", "O nás"], NavbarMenu.Items(isAuthenticated: true).Select(i => i.Label));
     }
 
     [Fact]
     public void Visitors_get_the_public_pages()
     {
-        Assert.Equal(["/", "/services", "/about"], NavbarMenu.Items(isAuthenticated: false).Select(i => i.Href));
+        Assert.Equal(["/", "/about"], NavbarMenu.Items(isAuthenticated: false).Select(i => i.Href));
     }
 
     [Fact]

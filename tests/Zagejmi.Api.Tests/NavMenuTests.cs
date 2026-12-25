@@ -35,7 +35,7 @@ public sealed class NavMenuTests
         string html = await response.Content.ReadAsStringAsync(Ct);
 
         Assert.Contains("href=\"/about\"", html, StringComparison.Ordinal);
-        Assert.Contains("href=\"/services\"", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("href=\"/services\"", html, StringComparison.Ordinal);
         Assert.DoesNotContain("href=\"#\"", html, StringComparison.Ordinal);
     }
 
@@ -44,7 +44,10 @@ public sealed class NavMenuTests
     [InlineData("/people?gender=Women", "/?gender=Women")]
     [InlineData("/people?gender=All", "/")]
     [InlineData("/people?gender=//evil.example", "/")]
-    public async Task Old_player_list_links_lead_to_the_home_page(string old, string current)
+    [InlineData("/services", "/")]
+    [InlineData("/services?gender=All&game=valorant&q=duo", "/?game=valorant&q=duo")]
+    [InlineData("/services/players/0195c3a4-0000-7000-8000-000000000000?gender=Men", "/players/0195c3a4-0000-7000-8000-000000000000?gender=Men")]
+    public async Task Old_catalog_links_lead_to_the_home_page(string old, string current)
     {
         await using PagesFactory factory = new();
         using HttpClient client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });

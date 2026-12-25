@@ -4,6 +4,7 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using Zagejmi.Application.Abstractions;
+using Zagejmi.Application.Profiles.SearchPlayers;
 using Zagejmi.Application.Profiles.SearchServices;
 using Zagejmi.Domain.Profiles.Customers;
 using Zagejmi.Domain.Profiles.Players;
@@ -65,20 +66,20 @@ public interface IProfileRepository
 
     /// <summary>
     ///     Lists player profiles: those with an available service first, then most complete (see
-    ///     <see cref="ProfileCompleteness" />), then newest,
-    ///     optionally filtered by display name (case-insensitive substring).
+    ///     <see cref="ProfileCompleteness" />), then newest, unless sorted by price.
     /// </summary>
-    /// <param name="search">Text to look for in the display name, or <see langword="null" /> for all players.</param>
-    /// <param name="gender">Only players in this gender group, or <see langword="null" /> for everyone.</param>
-    /// <param name="gameKey">Only players with an available service in this game, or <see langword="null" /> for any.</param>
+    /// <param name="filter">
+    ///     The validated filters. One available service must match the game, rank and play style together; the text is
+    ///     looked for in the display name and in the names of those services.
+    /// </param>
+    /// <param name="sort">The order; prices are those of the matching services.</param>
     /// <param name="skip">How many players to skip.</param>
     /// <param name="take">How many players to return.</param>
     /// <param name="cancellationToken">A token to cancel the operation.</param>
     /// <returns>The page of matching players and how many match in total.</returns>
     Task<PagedResult<PlayerProfile>> SearchPlayersAsync(
-        string? search,
-        GenderGroup? gender,
-        string? gameKey,
+        ServiceSearchFilter filter,
+        PlayerSort sort,
         int skip,
         int take,
         CancellationToken cancellationToken = default);

@@ -12,6 +12,7 @@ using Xunit;
 
 using Zagejmi.Application.Abstractions;
 using Zagejmi.Application.Profiles;
+using Zagejmi.Application.Profiles.SearchPlayers;
 using Zagejmi.Application.Profiles.SearchServices;
 using Zagejmi.Domain.Auth;
 using Zagejmi.Domain.Games;
@@ -30,6 +31,8 @@ namespace Zagejmi.Infrastructure.Tests.Profiles;
 public sealed class ServiceSearchTests : IAsyncLifetime
 {
     private const string ConnectionVariable = "ZAGEJMI_TEST_POSTGRES";
+
+    private static readonly ServiceSearchFilter Everyone = new(null, null, null, PlayStyles.None);
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -134,7 +137,7 @@ public sealed class ServiceSearchTests : IAsyncLifetime
         Assert.Equal(["Lee", "Kim", "Bob", "Anna"], await PlayerNamesAsync(repository, null));
 
         // The total counts every match, not just the requested page.
-        PagedResult<PlayerProfile> firstOfAll = await repository.SearchPlayersAsync(null, null, null, 0, 1, Ct);
+        PagedResult<PlayerProfile> firstOfAll = await repository.SearchPlayersAsync(Everyone, PlayerSort.Recommended, 0, 1, Ct);
         Assert.Single(firstOfAll.Items);
         Assert.Equal(4, firstOfAll.TotalCount);
         Assert.Equal(2, (await repository.SearchServicesAsync(new(null, null, null, PlayStyles.None, GenderGroup.Others), 0, 1, Ct)).TotalCount);
@@ -158,12 +161,46 @@ public sealed class ServiceSearchTests : IAsyncLifetime
         await AddServiceAsync(repository, bob, "Skrytá", "valorant", "gold", PlayStyles.Both, 3, isAvailable: false);
         await AddServiceAsync(repository, kim, "Dota", "dota-2", null, PlayStyles.Both, 4);
 
-        PagedResult<PlayerProfile> valorant = await repository.SearchPlayersAsync(null, null, "valorant", 0, 10, Ct);
+        PagedResult<PlayerProfile> valorant = await repository.SearchPlayersAsync(Everyone with { GameKey = "valorant" }, PlayerSort.Recommended, 0, 10, Ct);
         Assert.Equal(["Anna"], valorant.Items.Select(p => p.DisplayName));
         Assert.Equal(1, valorant.TotalCount);
 
         IReadOnlyList<PlayerService> services = await repository.GetAvailableServicesAsync([anna.Id, bob.Id], Ct);
         Assert.Equal(["Duo", "Trio"], services.Select(s => s.Name).Order());
+    }
+
+    [Fact]
+    public async Task Players_match_by_one_service_and_sort_by_its_price()
+    {
+        ProfileRepository repository = this.CreateRepository();
+        PlayerProfile anna = await this.AddPlayerAsync(repository, "Anna");
+        PlayerProfile bob = await this.AddPlayerAsync(repository, "Bob");
+        PlayerProfile kim = await this.AddPlayerAsync(repository, "Kim");
+        await this.AddPlayerAsync(repository, "Nic");
+        await AddServiceAsync(repository, anna, "Duo", "valorant", "gold", PlayStyles.Casual, 1, price: 100);
+        await AddServiceAsync(repository, anna, "Koučink", "valorant", "radiant", PlayStyles.Competitive, 2, price: 300);
+        await AddServiceAsync(repository, bob, "Duo", "valorant", "radiant", PlayStyles.Both, 3, price: 200);
+        await AddServiceAsync(repository, bob, "Skrytá", "valorant", "radiant", PlayStyles.Both, 4, isAvailable: false, price: 1);
+        await AddServiceAsync(repository, kim, "Pokec", null, null, PlayStyles.None, 5, price: 50);
+
+        async Task<IReadOnlyList<string>> Names(ServiceSearchFilter filter, PlayerSort sort) =>
+            (await repository.SearchPlayersAsync(filter, sort, 0, 50, Ct)).Items.Select(p => p.DisplayName).ToList();
+
+        // Nobody without a service comes before someone who can be ordered, whatever the order.
+        Assert.Equal(["Kim", "Anna", "Bob", "Nic"], await Names(Everyone, PlayerSort.Cheapest));
+        Assert.Equal(["Bob", "Anna", "Kim", "Nic"], await Names(Everyone, PlayerSort.MostExpensive));
+
+        // Anna's gold service is casual and her radiant one competitive, so no single service of hers matches both.
+        ServiceSearchFilter radiant = Everyone with { GameKey = "valorant", RankKeys = ["radiant"] };
+        Assert.Equal(["Bob", "Anna"], await Names(radiant, PlayerSort.Cheapest));
+        Assert.Equal(["Bob"], await Names(radiant with { PlayStyles = PlayStyles.Casual }, PlayerSort.Cheapest));
+
+        // The text finds players and their available services; wildcards are literal.
+        Assert.Equal(["Kim"], await Names(Everyone with { Search = "POKEC" }, PlayerSort.Recommended));
+        Assert.Equal(["Anna"], await Names(Everyone with { Search = "ann" }, PlayerSort.Recommended));
+        Assert.Empty(await Names(Everyone with { Search = "Skrytá" }, PlayerSort.Recommended));
+        Assert.Empty(await Names(Everyone with { Search = "D_o" }, PlayerSort.Recommended));
+        Assert.Empty(await Names(radiant with { Search = "Pokec" }, PlayerSort.Recommended));
     }
 
     [Fact]
@@ -181,7 +218,7 @@ public sealed class ServiceSearchTests : IAsyncLifetime
             await users.Users.Where(u => u.Id == left.UserId).ExecuteDeleteAsync(Ct);
         }
 
-        PagedResult<PlayerProfile> players = await repository.SearchPlayersAsync(null, null, null, 0, 10, Ct);
+        PagedResult<PlayerProfile> players = await repository.SearchPlayersAsync(Everyone, PlayerSort.Recommended, 0, 10, Ct);
         Assert.Equal(["Zůstává"], players.Items.Select(p => p.DisplayName));
         Assert.Equal(1, players.TotalCount);
         Assert.Equal(["Duo"], await NamesAsync(repository, new ServiceSearchFilter(null, null, null, PlayStyles.None)));
@@ -230,7 +267,7 @@ public sealed class ServiceSearchTests : IAsyncLifetime
         // An image on an unavailable service does not count; Bare and HiddenImage tie at 0, so the newer comes first.
         Assert.Equal(
             ["Full", "PictureOnly", "BannerAndImage", "BannerOnly", "ImageOnly", "Bare", "HiddenImage"],
-            (await repository.SearchPlayersAsync(null, null, null, 0, 10, Ct)).Items.Select(p => p.DisplayName).ToList());
+            (await repository.SearchPlayersAsync(Everyone, PlayerSort.Recommended, 0, 10, Ct)).Items.Select(p => p.DisplayName).ToList());
 
         Assert.Equal(
             ["S Full", "S PictureOnly", "S BannerAndImage", "S BannerOnly", "S ImageOnly", "S Bare"],
@@ -239,7 +276,7 @@ public sealed class ServiceSearchTests : IAsyncLifetime
 
     private static async Task<IReadOnlyList<string>> PlayerNamesAsync(ProfileRepository repository, GenderGroup? group)
     {
-        return (await repository.SearchPlayersAsync(null, group, null, 0, 50, Ct)).Items.Select(p => p.DisplayName).ToList();
+        return (await repository.SearchPlayersAsync(Everyone with { Gender = group }, PlayerSort.Recommended, 0, 50, Ct)).Items.Select(p => p.DisplayName).ToList();
     }
 
     private static async Task<IReadOnlyList<string>> NamesAsync(ProfileRepository repository, ServiceSearchFilter filter)
@@ -256,7 +293,8 @@ public sealed class ServiceSearchTests : IAsyncLifetime
         PlayStyles styles,
         int minutesAfter,
         bool isAvailable = true,
-        bool image = false)
+        bool image = false,
+        long price = 0)
     {
         return repository.AddPlayerServiceAsync(
             new PlayerService
@@ -268,6 +306,7 @@ public sealed class ServiceSearchTests : IAsyncLifetime
                 RankKey = rank,
                 PlayStyles = styles,
                 IsAvailable = isAvailable,
+                Price = price,
                 ImageId = image ? Guid.CreateVersion7() : null,
                 CreatedAt = new DateTimeOffset(2026, 11, 13, 12, minutesAfter, 0, TimeSpan.Zero),
             },

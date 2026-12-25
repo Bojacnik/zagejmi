@@ -284,7 +284,19 @@ public static class Program
         app.MapHealthChecks("/healthz").AllowAnonymous();
 
         // Hráči moved to the home page; old links and bookmarks keep their gender group.
-        app.MapGet("/people", (string? gender) => Results.Redirect(PlayersLink.For(null, PlayersLink.Group(gender)), permanent: true))
+        app.MapGet("/people", (string? gender) => Results.Redirect(PlayersLink.For(PlayersLink.Parse(null, gender: gender)), permanent: true))
+            .AllowAnonymous();
+
+        // Služby were merged into the same catalog.
+        app.MapGet(
+                "/services",
+                (string? game, string? gender, string? q) =>
+                    Results.Redirect(PlayersLink.For(PlayersLink.Parse(game, gender: gender), search: q), permanent: true))
+            .AllowAnonymous();
+        app.MapGet(
+                "/services/players/{id:guid}",
+                (Guid id, string? gender) =>
+                    Results.Redirect(PlayersLink.For(PlayersLink.Parse(null, gender: gender), id), permanent: true))
             .AllowAnonymous();
 
         // Map static assets and the Blazor UI

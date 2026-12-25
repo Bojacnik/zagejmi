@@ -51,6 +51,23 @@ public sealed class PlayerOfferTests
     }
 
     [Fact]
+    public void A_list_sorted_by_price_shows_the_cheapest_service()
+    {
+        PlayerService[] services =
+        [
+            Service("league-of-legends", "gold", 150, 1),
+            Service("league-of-legends", "gold", 200, 2),
+            Service("valorant", "silver", 90, 3),
+        ];
+
+        Assert.Equal(150, PlayerOffer.From(services, null)!.Price);
+        Assert.Equal(new PlayerOffer("valorant", "silver", 90, null, IsFrom: false), PlayerOffer.From(services, null, cheapestFirst: true));
+
+        // A chat without a game can be the cheapest too.
+        Assert.Equal(new PlayerOffer(null, null, 20, null, IsFrom: false), PlayerOffer.From([.. services, Service(null, null, 20, 4)], null, cheapestFirst: true));
+    }
+
+    [Fact]
     public void Unavailable_services_do_not_count()
     {
         Assert.Null(PlayerOffer.From([], null));

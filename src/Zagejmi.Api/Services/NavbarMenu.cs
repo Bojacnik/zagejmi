@@ -23,7 +23,6 @@ public static class NavbarMenu
     private static readonly NavbarItem[] PublicItems =
     [
         new("/", "Hráči", "People"),
-        new("/services", "Služby", "Services"),
         About,
     ];
 

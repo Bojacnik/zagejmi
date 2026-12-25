@@ -4,7 +4,6 @@ using System.Collections.Generic;
 using Microsoft.AspNetCore.WebUtilities;
 
 using Zagejmi.Api.Localization;
-using Zagejmi.Application.Profiles;
 using Zagejmi.Application.Profiles.GetUserProfiles;
 using Zagejmi.Domain.Auth;
 using Zagejmi.Domain.Profiles;
@@ -56,13 +55,6 @@ public sealed record SidebarContext(
 public static class SidebarMenu
 {
     /// <summary>
-    ///     The query value of the Všichni tab of Služby.
-    /// </summary>
-    public const string AllTab = "All";
-
-    private static readonly GenderGroup[] Groups = [GenderGroup.Women, GenderGroup.Men, GenderGroup.Others];
-
-    /// <summary>
     ///     Gets the sidebar of the current page.
     /// </summary>
     /// <param name="context">The page address, the visitor and their profiles.</param>
@@ -82,7 +74,6 @@ public static class SidebarMenu
 
         return SidebarStateService.SectionForPath(path) switch
         {
-            "Services" => Discovery("Služby", "/services", Query("gender")),
             "Orders" when context.IsAuthenticated => Orders(path, context.IsAdmin),
             "Wallets" when context.IsAuthenticated => new SidebarGroup("Peněženka", null, [
                 new SidebarLink("/wallet#balance", "Zůstatek"),
@@ -91,44 +82,6 @@ public static class SidebarMenu
             "Profile" when context.IsAuthenticated => Profile(context, Query("type")),
             _ => null,
         };
-    }
-
-    private static SidebarGroup Discovery(string title, string basePath, string? gender)
-    {
-        string? active = ActiveTab(gender);
-
-        List<SidebarLink> links = [new SidebarLink(basePath, "Přehled", active is null)];
-        foreach (GenderGroup group in Groups)
-        {
-            links.Add(new SidebarLink(
-                $"{basePath}?gender={group}",
-                CzechLabels.GenderGroupHeading(group),
-                active == group.ToString()));
-        }
-
-        links.Add(new SidebarLink($"{basePath}?gender={AllTab}", "Všichni", active == AllTab));
-        return new SidebarGroup(title, null, links);
-    }
-
-    /// <summary>
-    ///     The tab the page shows: a group name, <see cref="AllTab" />, or <see langword="null" /> for Přehled (also for
-    ///     unknown values, as the pages fall back to Přehled).
-    /// </summary>
-    private static string? ActiveTab(string? gender)
-    {
-        if (gender is null)
-        {
-            return null;
-        }
-
-        if (gender.Equals(AllTab, StringComparison.OrdinalIgnoreCase))
-        {
-            return AllTab;
-        }
-
-        return Enum.TryParse(gender, ignoreCase: true, out GenderGroup tab) && Array.IndexOf(Groups, tab) >= 0
-            ? tab.ToString()
-            : null;
     }
 
     private static SidebarGroup Orders(string path, bool isAdmin)
