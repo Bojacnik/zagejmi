@@ -11,4 +11,9 @@ public sealed class DeleteUserCommand
     ///     Gets the identifier of the user to delete.
     /// </summary>
     public Guid Id { get; init; }
+
+    /// <summary>
+    ///     Gets the user's password, entered again to confirm the deletion.
+    /// </summary>
+    public string Password { get; init; } = string.Empty;
 }

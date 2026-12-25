@@ -114,6 +114,15 @@ public sealed class PlaceOrderHandler : IHandlerRequest<PlaceOrderCommand, Resul
         }
 
         DateTimeOffset now = this.clock.GetUtcNow();
+        long total = checked(service.Price * request.Quantity);
+        EscrowFunding funding = EscrowFunding.Empty;
+        if (total > 0)
+        {
+            IReadOnlyList<BonusGrant> grants =
+                await this.walletRepository.GetActiveGrantsAsync(customer.Id, now, cancellationToken);
+            funding = EscrowFunding.Split(total, grants);
+        }
+
         Order order = Order.Place(
             customer.Id,
             player.Id,
@@ -124,16 +133,14 @@ public sealed class PlaceOrderHandler : IHandlerRequest<PlaceOrderCommand, Resul
             request.Quantity,
             this.options.FeePercent,
             now,
-            this.options.AcceptWindow);
+            this.options.AcceptWindow,
+            isBonusOnly: total > 0 && funding.Paid == 0);
 
         LedgerTransaction? payment = null;
         long available = 0;
-        if (order.Total > 0)
+        if (total > 0)
         {
             (Account paid, Account bonus) = await this.orderMoney.CustomerWalletAsync(customer.Id, cancellationToken);
-            IReadOnlyList<BonusGrant> grants =
-                await this.walletRepository.GetActiveGrantsAsync(customer.Id, now, cancellationToken);
-            EscrowFunding funding = EscrowFunding.Split(order.Total, grants);
             available = paid.Balance + funding.BonusTotal;
             if (funding.Paid > paid.Balance)
             {

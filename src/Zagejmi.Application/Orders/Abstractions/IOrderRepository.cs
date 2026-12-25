@@ -124,8 +124,18 @@ public interface IOrderRepository
     Task<IReadOnlyList<Order>> GetDisputedAsync(CancellationToken cancellationToken = default);
 
     /// <summary>
+    ///     Gets the orders whose service has not been provided yet (pending or active), on either side of the profiles.
+    /// </summary>
+    /// <param name="profileIds">Customer or player profiles.</param>
+    /// <param name="cancellationToken">A token to cancel the operation.</param>
+    /// <returns>The open orders.</returns>
+    Task<IReadOnlyList<Order>> GetOpenAsync(
+        IReadOnlyCollection<Guid> profileIds,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     ///     Gets a value indicating whether the customer has at least one completed order with the player in which the
-    ///     service was actually provided (what a recommendation requires).
+    ///     service was actually provided and that was not paid with bonus Goins only (what a recommendation requires).
     /// </summary>
     /// <param name="customerProfileId">The customer profile.</param>
     /// <param name="playerProfileId">The player profile.</param>
