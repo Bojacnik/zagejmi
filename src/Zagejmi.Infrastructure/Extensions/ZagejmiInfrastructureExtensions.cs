@@ -111,7 +111,7 @@ public static class InfrastructureServiceCollectionExtensions
 
     /// <summary>
     ///     Adds the Goin ledger, the wallet rules (configuration section <c>Wallets</c>), orders (<c>Orders</c>, admins in
-    ///     <c>Admin</c>) and the background jobs that expire bonus Goins and time out orders.
+    ///     <c>Admin</c>) and the background jobs that expire bonus Goins, time out orders and send order emails.
     /// </summary>
     /// <param name="services">The service collection.</param>
     /// <param name="configuration">The application configuration.</param>
@@ -128,6 +128,8 @@ public static class InfrastructureServiceCollectionExtensions
         services.Configure<ReviewOptions>(configuration.GetSection(ReviewOptions.SectionName));
         services.AddScoped<IOrderRepository, OrderRepository>();
         services.AddHostedService<OrderTimeoutService>();
+        services.AddScoped<IOrderNoticeRepository, OrderNoticeRepository>();
+        services.AddHostedService<OrderNoticeService>();
 
         return services;
     }

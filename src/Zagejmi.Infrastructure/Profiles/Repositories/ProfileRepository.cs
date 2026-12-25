@@ -457,6 +457,15 @@ public sealed class ProfileRepository : IProfileRepository
     }
 
     /// <inheritdoc />
+    public async Task<Guid?> GetOwnerUserIdAsync(Guid profileId, CancellationToken cancellationToken = default)
+    {
+        await using ProfilesContext context = await this.contextFactory.CreateDbContextAsync(cancellationToken);
+        return await context.Customers.Where(c => c.Id == profileId).Select(c => (Guid?)c.UserId)
+            .Concat(context.Players.Where(p => p.Id == profileId).Select(p => (Guid?)p.UserId))
+            .SingleOrDefaultAsync(cancellationToken);
+    }
+
+    /// <inheritdoc />
     public async Task<IReadOnlyDictionary<Guid, ProfileCard>> GetProfileCardsAsync(
         IReadOnlyCollection<Guid> profileIds,
         CancellationToken cancellationToken = default)

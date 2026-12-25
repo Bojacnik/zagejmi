@@ -52,6 +52,11 @@ public class WalletsContext : DbContext
     public DbSet<OrderRecord> Orders { get; set; }
 
     /// <summary>
+    ///     Gets or sets the emails that order changes asked for.
+    /// </summary>
+    public DbSet<OrderNoticeRecord> OrderNotices { get; set; }
+
+    /// <summary>
     ///     Configures the model.
     /// </summary>
     /// <param name="modelBuilder">The model builder.</param>
@@ -169,6 +174,24 @@ public class WalletsContext : DbContext
             entity.HasIndex(e => e.AcceptDeadline).HasFilter("\"Status\" = 'Pending'");
             entity.HasIndex(e => e.ConfirmDeadline).HasFilter("\"Status\" = 'Finished'");
             entity.HasIndex(e => e.DisputedAt).HasFilter("\"Status\" = 'Disputed'");
+        });
+
+        modelBuilder.Entity<OrderNoticeRecord>(entity =>
+        {
+            entity.ToTable("OrderNotices");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Id).ValueGeneratedNever();
+            entity.Property(e => e.Kind).HasConversion<string>().HasMaxLength(20);
+            entity.Property(e => e.Recipient).HasConversion<string>().HasMaxLength(20);
+            entity.Property(e => e.Result).HasConversion<string>().HasMaxLength(20);
+
+            entity.HasOne<OrderRecord>()
+                .WithMany()
+                .HasForeignKey(e => e.OrderId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            // The delivery job looks for unfinished emails whose time has come.
+            entity.HasIndex(e => e.SendAfter).HasFilter("\"CompletedAt\" IS NULL");
         });
 
         base.OnModelCreating(modelBuilder);

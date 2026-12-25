@@ -23,6 +23,7 @@ public static class EmailServiceCollectionExtensions
     {
         services.AddScoped<IEmailVerificationTokenService, EmailVerificationTokenService>();
         services.AddScoped<IEmailVerificationLinkFactory, EmailVerificationLinkFactory>();
+        services.AddScoped<ISiteLinks, SiteLinks>();
         services.AddScoped<IEmailSender, SmtpEmailSender>();
 
         services.Configure<SmtpOptions>(configuration.GetSection("Smtp"));
