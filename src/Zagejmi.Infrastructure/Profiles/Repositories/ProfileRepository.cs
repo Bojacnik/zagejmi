@@ -73,7 +73,7 @@ public sealed class ProfileRepository : IProfileRepository
 
         PlayerProfileRecord? record = await context.Players
             .AsNoTracking()
-            .FirstOrDefaultAsync(x => x.Id == profileId, cancellationToken);
+            .FirstOrDefaultAsync(x => x.Id == profileId && context.ProfileOwners.Any(o => o.Id == x.UserId), cancellationToken);
 
         return record is null ? null : ToDomain(record);
     }
@@ -89,7 +89,10 @@ public sealed class ProfileRepository : IProfileRepository
     {
         await using ProfilesContext context = await this.contextFactory.CreateDbContextAsync(cancellationToken);
 
-        IQueryable<PlayerProfileRecord> query = context.Players.AsNoTracking();
+        // The profile outlives a deleted account (order history needs it), but the catalog must not show it.
+        IQueryable<PlayerProfileRecord> query = context.Players
+            .AsNoTracking()
+            .Where(x => context.ProfileOwners.Any(o => o.Id == x.UserId));
 
         if (!string.IsNullOrWhiteSpace(search))
         {
@@ -157,7 +160,8 @@ public sealed class ProfileRepository : IProfileRepository
         var query = context.PlayerServices
             .AsNoTracking()
             .Where(s => s.IsAvailable)
-            .Join(context.Players, s => s.PlayerProfileId, p => p.Id, (s, p) => new { Service = s, Player = p });
+            .Join(context.Players, s => s.PlayerProfileId, p => p.Id, (s, p) => new { Service = s, Player = p })
+            .Where(x => context.ProfileOwners.Any(o => o.Id == x.Player.UserId));
 
         if (filter.Search is { } search)
         {
