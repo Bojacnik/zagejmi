@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -15,6 +16,7 @@ using Zagejmi.Application.Orders;
 using Zagejmi.Application.Orders.ChangeOrder;
 using Zagejmi.Application.Orders.GetDisputedOrders;
 using Zagejmi.Application.Orders.GetOrders;
+using Zagejmi.Application.Orders.Messages;
 using Zagejmi.Application.Orders.PlaceOrder;
 using Zagejmi.Application.Orders.ProcessOrderTimeouts;
 using Zagejmi.Application.Orders.ResolveDispute;
@@ -64,6 +66,63 @@ public sealed class OrderHandlerTests
         Assert.Contains("30 Goinů", placed.Error.Message);
         Assert.Empty(s.Orders.Stored);
         Assert.Equal(10, s.CustomerPaidBalance);
+    }
+
+    [Fact]
+    public async Task Both_sides_see_the_messages_and_the_admin_only_those_of_a_reported_order()
+    {
+        Setup s = new();
+        s.GivePaid(100);
+        Guid orderId = (await s.Place(s.Service.Id, message: "  Dnes po 19.\r\nDiscord\0 janca ")).Value;
+        Assert.True((await s.Write(s.PlayerUser, orderId, OrderRole.Player, "Platí")).IsSuccess);
+
+        string[] expected = ["Dnes po 19.\nDiscord janca", "Platí"];
+        Assert.Equal(expected, Texts((await s.List(s.PlayerUser, OrderRole.Player)).Value.Items));
+        Assert.Equal(expected, Texts((await s.List(s.CustomerUser, OrderRole.Customer)).Value.Items));
+        Assert.Empty((await s.Disputed(s.Admin)).Value);
+
+        await s.Act(s.PlayerUser, orderId, OrderAction.Accept);
+        await s.Act(s.CustomerUser, orderId, OrderAction.Report, reason: "Nepřišel");
+        Assert.Equal(expected, Texts((await s.Disputed(s.Admin)).Value));
+        Assert.True((await s.Write(s.PlayerUser, orderId, OrderRole.Player, "Byl jsem tam")).IsSuccess);
+
+        static string[] Texts(IEnumerable<OrderView> views) => [.. views.Single().Messages.Select(m => m.Text)];
+    }
+
+    [Fact]
+    public async Task Deleting_an_account_deletes_what_it_wrote()
+    {
+        Setup s = new();
+        s.GivePaid(100);
+        Guid orderId = (await s.Place(s.Service.Id, message: "Můj Discord")).Value;
+        await s.Write(s.PlayerUser, orderId, OrderRole.Player, "Díky");
+
+        Assert.True((await s.Delete(s.CustomerUser, "heslo123")).IsSuccess);
+        Assert.Equal("Díky", Assert.Single(s.Orders.Messages).Text);
+    }
+
+    [Fact]
+    public async Task Message_needs_text_the_right_side_an_open_order_and_no_ghost_mode()
+    {
+        Setup s = new();
+        s.GivePaid(100);
+        Assert.Equal("OrderMessage.TooLong", (await s.Place(s.Service.Id, message: new string('a', 1001))).Error?.Code);
+        Assert.Empty(s.Orders.Stored);
+
+        Guid orderId = (await s.Place(s.Service.Id, message: "   ")).Value;
+        Assert.Empty(s.Orders.Messages);
+        Assert.Equal("OrderMessage.Empty", (await s.Write(s.CustomerUser, orderId, OrderRole.Customer, " \n ")).Error?.Code);
+        Assert.Equal("OrderMessage.TooLong", (await s.Write(s.CustomerUser, orderId, OrderRole.Customer, new string('a', 1001))).Error?.Code);
+        Assert.Equal("Order.NotYours", (await s.Write(s.CustomerUser, orderId, OrderRole.Player, "Ahoj")).Error?.Code);
+        Assert.Equal("Order.NotYours", (await s.Write(s.Admin, orderId, OrderRole.Customer, "Ahoj")).Error?.Code);
+
+        s.CustomerUser.IsGhostMode = true;
+        Assert.Equal("User.GhostMode", (await s.Write(s.CustomerUser, orderId, OrderRole.Customer, "Ahoj")).Error?.Code);
+        s.CustomerUser.IsGhostMode = false;
+
+        await s.Act(s.CustomerUser, orderId, OrderAction.Cancel);
+        Assert.Equal("OrderMessage.Closed", (await s.Write(s.CustomerUser, orderId, OrderRole.Customer, "Ahoj")).Error?.Code);
+        Assert.Empty(s.Orders.Messages);
     }
 
     [Fact]
@@ -455,10 +514,10 @@ public sealed class OrderHandlerTests
             this.Change = new ChangeOrderHandler(
                 this.World.Users, this.World.Profiles, this.Orders, this.Money, this.World.Clock, options);
             this.ResolveHandler = new ResolveDisputeHandler(this.World.Users, this.World.Profiles, this.Orders, this.Money, this.World.Clock, admins);
-            this.DisputedHandler = new GetDisputedOrdersHandler(this.World.Users, this.World.Profiles, this.Orders, admins);
+            this.DisputedHandler = new GetDisputedOrdersHandler(this.World.Users, this.World.Profiles, this.Orders, this.Orders, admins);
             this.Timeouts = new ProcessOrderTimeoutsHandler(
                 this.Orders, this.Money, this.World.Clock, NullLogger<ProcessOrderTimeoutsHandler>.Instance);
-            this.ListHandler = new GetOrdersHandler(this.World.Profiles, this.Orders, this.World.ServiceReviews, this.World.Clock);
+            this.ListHandler = new GetOrdersHandler(this.World.Profiles, this.Orders, this.Orders, this.World.ServiceReviews, this.World.Clock);
         }
 
         public TestWorld World { get; }
@@ -517,24 +576,30 @@ public sealed class OrderHandlerTests
             paid.Apply(new LedgerEntry(paid.Id, AccountKind.CustomerPaid, amount, Funding.Paid, null));
         }
 
-        public Task<Result<Guid>> Place(Guid serviceId, int quantity = 1) => this.PlaceAs(this.CustomerUser, serviceId, quantity);
+        public Task<Result<Guid>> Place(Guid serviceId, int quantity = 1, string? message = null) => this.PlaceAs(this.CustomerUser, serviceId, quantity, message);
 
-        public Task<Result<Guid>> PlaceAs(User user, Guid serviceId, int quantity = 1) =>
+        public Task<Result<Guid>> PlaceAs(User user, Guid serviceId, int quantity = 1, string? message = null) =>
             this.PlaceHandler.Handle(
                 new PlaceOrderCommand(
                     user.Id,
                     serviceId,
                     quantity,
-                    this.World.Profiles.Services.SingleOrDefault(s => s.Id == serviceId)?.Price ?? 0),
+                    this.World.Profiles.Services.SingleOrDefault(s => s.Id == serviceId)?.Price ?? 0,
+                    message),
                 Ct);
 
         public Task<Result> Act(User user, Guid orderId, OrderAction action, OrderOutcome? outcome = null, string? reason = null) =>
             this.Change.Handle(new ChangeOrderCommand(user.Id, orderId, action, outcome, reason), Ct);
 
+        public Task<Result> Write(User user, Guid orderId, OrderRole from, string? text) =>
+            new SendOrderMessageHandler(this.World.Users, this.World.Profiles, this.Orders, this.Orders, this.World.Clock)
+                .Handle(new SendOrderMessageCommand(user.Id, orderId, from, text), Ct);
+
         public Task<Result> Delete(User user, string password) =>
             new DeleteUserHandler(
                     this.World.Users,
                     this.World.Profiles,
+                    this.Orders,
                     this.Orders,
                     this.Money,
                     new FakePasswordHasher(),
@@ -545,7 +610,7 @@ public sealed class OrderHandlerTests
         public Task<Result> Resolve(User user, Guid orderId, bool forCustomer) =>
             this.ResolveHandler.Handle(new ResolveDisputeCommand(user.Id, orderId, forCustomer), Ct);
 
-        public Task<Result<System.Collections.Generic.IReadOnlyList<OrderView>>> Disputed(User user) =>
+        public Task<Result<IReadOnlyList<OrderView>>> Disputed(User user) =>
             this.DisputedHandler.Handle(user.Id, Ct);
 
         public Task<Result<PagedResult<OrderView>>> List(User user, OrderRole role) =>

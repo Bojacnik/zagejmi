@@ -1,5 +1,6 @@
 using System;
 
+using Zagejmi.Application.Orders.Messages;
 using Zagejmi.Domain.Orders;
 using Zagejmi.Shared;
 
@@ -33,6 +34,33 @@ internal static class OrderErrors
         "Order.NotYours",
         "K této objednávce nemáš přístup.",
         ErrorType.Forbidden);
+
+    /// <summary>
+    ///     There is no text to send.
+    /// </summary>
+    public static readonly ErrorDetail MessageEmpty = ErrorDetail.Validation("OrderMessage.Empty", "Napiš nejdřív text vzkazu.");
+
+    /// <summary>
+    ///     The message is too long.
+    /// </summary>
+    public static readonly ErrorDetail MessageTooLong = ErrorDetail.Validation(
+        "OrderMessage.TooLong",
+        $"Vzkaz může mít nejvýš {OrderMessage.MaxLength} znaků.");
+
+    /// <summary>
+    ///     The order has too many messages.
+    /// </summary>
+    public static readonly ErrorDetail TooManyMessages = ErrorDetail.Validation(
+        "OrderMessage.TooMany",
+        $"U objednávky už je {OrderMessage.MaxPerOrder} vzkazů, víc se jich nevejde.");
+
+    /// <summary>
+    ///     The order has closed, its messages can only be read.
+    /// </summary>
+    public static readonly ErrorDetail MessagesClosed = new(
+        "OrderMessage.Closed",
+        "Objednávka už je uzavřená, vzkazy si můžeš jen přečíst.",
+        ErrorType.Conflict);
 
     /// <summary>
     ///     An admin is the customer or the player of the order they want to decide.

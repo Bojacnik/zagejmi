@@ -4,6 +4,7 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using Zagejmi.Application.Abstractions;
+using Zagejmi.Application.Orders.Messages;
 using Zagejmi.Domain.Orders;
 using Zagejmi.Domain.Wallets;
 
@@ -60,9 +61,14 @@ public interface IOrderRepository
     /// </summary>
     /// <param name="order">The new order.</param>
     /// <param name="payment">The payment, or <see langword="null" /> for a free order.</param>
+    /// <param name="message">The customer's first message, or <see langword="null" />.</param>
     /// <param name="cancellationToken">A token to cancel the operation.</param>
     /// <returns>Whether it was stored.</returns>
-    Task<OrderWriteOutcome> PlaceAsync(Order order, LedgerTransaction? payment, CancellationToken cancellationToken = default);
+    Task<OrderWriteOutcome> PlaceAsync(
+        Order order,
+        LedgerTransaction? payment,
+        OrderMessage? message,
+        CancellationToken cancellationToken = default);
 
     /// <summary>
     ///     Stores a state change of an order, only if it is still in <paramref name="previousStatus" />, together with the

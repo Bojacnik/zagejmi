@@ -103,7 +103,7 @@ public sealed class ServiceReviewTests
         Order notYet = s.World.AddOrder(s.Customer.Id, s.Player.Id);
         await s.Write(reviewed.Id, 5, null);
 
-        GetOrdersHandler handler = new(s.World.Profiles, s.World.Orders, s.World.ServiceReviews, s.World.Clock);
+        GetOrdersHandler handler = new(s.World.Profiles, s.World.Orders, s.World.Orders, s.World.ServiceReviews, s.World.Clock);
         PagedResult<OrderView> orders = (await handler.Handle(new GetOrdersQuery(s.User.Id, OrderRole.Customer), Ct)).Value;
 
         Assert.True(orders.Items.Single(v => v.Order.Id == reviewed.Id).HasReview);

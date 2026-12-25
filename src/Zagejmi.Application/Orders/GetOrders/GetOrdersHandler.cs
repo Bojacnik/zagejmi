@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 
 using Zagejmi.Application.Abstractions;
 using Zagejmi.Application.Orders.Abstractions;
+using Zagejmi.Application.Orders.Messages;
 using Zagejmi.Application.Profiles;
 using Zagejmi.Application.Profiles.Abstractions;
 using Zagejmi.Application.Profiles.Reviews.Abstractions;
@@ -38,6 +39,7 @@ public sealed class GetOrdersHandler : IHandlerRequest<GetOrdersQuery, Result<Pa
 {
     private readonly IProfileRepository profileRepository;
     private readonly IOrderRepository orderRepository;
+    private readonly IOrderMessageRepository messageRepository;
     private readonly IServiceReviewRepository reviewRepository;
     private readonly TimeProvider clock;
 
@@ -46,16 +48,19 @@ public sealed class GetOrdersHandler : IHandlerRequest<GetOrdersQuery, Result<Pa
     /// </summary>
     /// <param name="profileRepository">The profile repository.</param>
     /// <param name="orderRepository">The order repository.</param>
+    /// <param name="messageRepository">The message repository.</param>
     /// <param name="reviewRepository">The service review repository (which orders are reviewed).</param>
     /// <param name="clock">The clock.</param>
     public GetOrdersHandler(
         IProfileRepository profileRepository,
         IOrderRepository orderRepository,
+        IOrderMessageRepository messageRepository,
         IServiceReviewRepository reviewRepository,
         TimeProvider clock)
     {
         this.profileRepository = profileRepository;
         this.orderRepository = orderRepository;
+        this.messageRepository = messageRepository;
         this.reviewRepository = reviewRepository;
         this.clock = clock;
     }
@@ -85,6 +90,7 @@ public sealed class GetOrdersHandler : IHandlerRequest<GetOrdersQuery, Result<Pa
 
         IReadOnlyList<OrderView> views = await ToViewsAsync(
             this.profileRepository,
+            this.messageRepository,
             orders.Items,
             o => OrderActions.Available(o, request.Role, this.clock.GetUtcNow()),
             cancellationToken);
@@ -103,12 +109,14 @@ public sealed class GetOrdersHandler : IHandlerRequest<GetOrdersQuery, Result<Pa
     ///     Adds the parties' names and pictures to orders.
     /// </summary>
     /// <param name="profiles">The profile repository.</param>
+    /// <param name="messages">The message repository.</param>
     /// <param name="orders">The orders.</param>
     /// <param name="actions">The actions to offer per order.</param>
     /// <param name="cancellationToken">A token to cancel the operation.</param>
     /// <returns>The views, in the same order.</returns>
     internal static async Task<IReadOnlyList<OrderView>> ToViewsAsync(
         IProfileRepository profiles,
+        IOrderMessageRepository messages,
         IReadOnlyList<Order> orders,
         Func<Order, IReadOnlyList<OrderAction>> actions,
         CancellationToken cancellationToken)
@@ -123,6 +131,15 @@ public sealed class GetOrdersHandler : IHandlerRequest<GetOrdersQuery, Result<Pa
             cancellationToken);
         ProfileCard Card(Guid id) => cards.GetValueOrDefault(id) ?? ProfileCard.Deleted(id);
 
-        return [.. orders.Select(o => new OrderView(o, Card(o.CustomerProfileId), Card(o.PlayerProfileId), actions(o)))];
+        ILookup<Guid, OrderMessage> byOrder = (await messages.GetAsync([.. orders.Select(o => o.Id)], cancellationToken))
+            .ToLookup(m => m.OrderId);
+
+        return
+        [
+            .. orders.Select(o => new OrderView(o, Card(o.CustomerProfileId), Card(o.PlayerProfileId), actions(o))
+            {
+                Messages = [.. byOrder[o.Id]],
+            }),
+        ];
     }
 }

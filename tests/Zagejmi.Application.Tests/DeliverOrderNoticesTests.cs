@@ -11,7 +11,9 @@ using Xunit;
 
 using Zagejmi.Application.Admin;
 using Zagejmi.Application.Mail.Abstractions;
+using Zagejmi.Application.Orders;
 using Zagejmi.Application.Orders.Abstractions;
+using Zagejmi.Application.Orders.Messages;
 using Zagejmi.Application.Orders.Notices;
 using Zagejmi.Domain.Auth;
 using Zagejmi.Domain.Orders;
@@ -158,6 +160,29 @@ public sealed class DeliverOrderNoticesTests
         Assert.Contains("vrátilo 100 Goinů", text);
     }
 
+    [Fact]
+    public async Task New_message_is_emailed_without_its_text_unless_it_was_read_in_time()
+    {
+        Order order = await this.PlaceAsync();
+        await this.DeliverAsync();
+        this.world.Email.Sent.Clear();
+
+        await this.world.Orders.AddAsync(new OrderMessage(Guid.CreateVersion7(), order.Id, OrderRole.Player, "Tajný Discord", this.Now), Ct);
+        Assert.Equal(0, await this.DeliverAsync()); // waits a minute, the customer may be looking at it
+        this.world.Clock.Advance(OrderNotices.MessageDelay);
+        Assert.Equal(1, await this.DeliverAsync());
+        (string to, string subject, string body) = Assert.Single(this.world.Email.Sent);
+        Assert.Equal("jana@example.test", to);
+        Assert.StartsWith("Nový vzkaz", subject);
+        Assert.DoesNotContain("Tajný", WebUtility.HtmlDecode(body));
+
+        OrderMessage reply = new(Guid.CreateVersion7(), order.Id, OrderRole.Customer, "Jasně", this.Now);
+        await this.world.Orders.AddAsync(reply, Ct);
+        await this.world.Orders.MarkReadAsync([reply.Id], OrderRole.Player, this.player.Id, this.Now, Ct);
+        this.world.Clock.Advance(OrderNotices.MessageDelay);
+        Assert.Equal(0, await this.DeliverAsync());
+    }
+
     private DateTimeOffset Now => this.world.Clock.GetUtcNow();
 
     private async Task ReportAsync()
@@ -171,7 +196,7 @@ public sealed class DeliverOrderNoticesTests
     {
         Order order = Order.Place(
             this.customer.Id, this.player.Id, Guid.CreateVersion7(), serviceName, "/ hodina", 100, 1, 10, this.Now, TimeSpan.FromHours(48), bonusOnly);
-        await this.world.Orders.PlaceAsync(order, null, Ct);
+        await this.world.Orders.PlaceAsync(order, null, null, Ct);
         return order;
     }
 
@@ -183,6 +208,7 @@ public sealed class DeliverOrderNoticesTests
     }
 
     private Task<int> DeliverAsync() => new DeliverOrderNoticesHandler(
+        this.world.Orders,
         this.world.Orders,
         this.world.Orders,
         this.world.Profiles,

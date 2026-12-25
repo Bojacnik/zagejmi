@@ -10,6 +10,7 @@ using Microsoft.EntityFrameworkCore.Storage;
 using Zagejmi.Application.Abstractions;
 using Zagejmi.Application.Orders;
 using Zagejmi.Application.Orders.Abstractions;
+using Zagejmi.Application.Orders.Messages;
 using Zagejmi.Application.Orders.Notices;
 using Zagejmi.Domain.Orders;
 using Zagejmi.Domain.Wallets;
@@ -93,6 +94,7 @@ public sealed class OrderRepository : IOrderRepository
     public async Task<OrderWriteOutcome> PlaceAsync(
         Order order,
         LedgerTransaction? payment,
+        OrderMessage? message,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(order);
@@ -101,6 +103,12 @@ public sealed class OrderRepository : IOrderRepository
 
         context.Orders.Add(ToRecord(order));
         AddNotices(context, order);
+        if (message is not null)
+        {
+            // The email about the new order is enough, the player sees the message with it.
+            context.OrderMessages.Add(OrderMessageRepository.ToRecord(message));
+        }
+
         return await CommitWithMoneyAsync(context, transaction, payment, null, cancellationToken);
     }
 
@@ -235,14 +243,7 @@ public sealed class OrderRepository : IOrderRepository
 
     private static void AddNotices(WalletsContext context, Order order)
     {
-        context.OrderNotices.AddRange(OrderNotices.For(order).Select(n => new OrderNoticeRecord
-        {
-            Id = Guid.CreateVersion7(),
-            OrderId = order.Id,
-            Kind = n.Kind,
-            Recipient = n.Recipient,
-            SendAfter = n.SendAfter,
-        }));
+        context.OrderNotices.AddRange(OrderNotices.For(order).Select(n => OrderNoticeRepository.ToRecord(order.Id, n)));
     }
 
     private static OrderRecord ToRecord(Order order)

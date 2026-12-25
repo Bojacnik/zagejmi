@@ -127,6 +127,12 @@ public sealed record OrderNoticeEmail(string Subject, string Html)
                     },
                     recipient == OrderNoticeRecipient.Customer ? refund : string.Empty,
                 ]),
+            OrderNoticeKind.Message => (
+                "Nový vzkaz",
+                [
+                    $"u objednávky máš nový vzkaz od {(recipient == OrderNoticeRecipient.Customer ? player : customer)}.",
+                    "Přečteš si ho u objednávky.",
+                ]),
             _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unknown order notice."),
         };
     }

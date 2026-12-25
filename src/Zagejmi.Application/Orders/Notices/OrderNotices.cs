@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 
+using Zagejmi.Application.Orders.Messages;
 using Zagejmi.Domain.Orders;
 
 namespace Zagejmi.Application.Orders.Notices;
@@ -14,6 +15,11 @@ public static class OrderNotices
     ///     How long before the accept deadline the player is reminded.
     /// </summary>
     public static readonly TimeSpan ReminderLead = TimeSpan.FromHours(12);
+
+    /// <summary>
+    ///     How long the email about a new message waits. Somebody looking at the order reads it sooner and gets none.
+    /// </summary>
+    public static readonly TimeSpan MessageDelay = TimeSpan.FromMinutes(1);
 
     // Deleting an account cancels its orders first and removes the user last. By the time this passes the deleted
     // account no longer has an address, so only the other side gets the email.
@@ -86,6 +92,20 @@ public static class OrderNotices
             OrderNoticeKind.Reported => order.Status == OrderStatus.Disputed,
             _ => true,
         };
+    }
+
+    /// <summary>
+    ///     Gets the email that tells the other side about a message.
+    /// </summary>
+    /// <param name="message">The new message.</param>
+    /// <returns>The email.</returns>
+    public static OrderNotice For(OrderMessage message)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        return new OrderNotice(
+            OrderNoticeKind.Message,
+            message.From == OrderRole.Customer ? OrderNoticeRecipient.Player : OrderNoticeRecipient.Customer,
+            message.SentAt + MessageDelay);
     }
 
     private static OrderNotice[] ToBoth(OrderNoticeKind kind, DateTimeOffset sendAfter) =>

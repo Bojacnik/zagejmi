@@ -39,6 +39,7 @@ public sealed partial class DeliverOrderNoticesHandler
 
     private readonly IOrderNoticeRepository noticeRepository;
     private readonly IOrderRepository orderRepository;
+    private readonly IOrderMessageRepository messageRepository;
     private readonly IProfileRepository profileRepository;
     private readonly IUserRepository userRepository;
     private readonly IEmailSender emailSender;
@@ -52,6 +53,7 @@ public sealed partial class DeliverOrderNoticesHandler
     /// </summary>
     /// <param name="noticeRepository">The stored emails.</param>
     /// <param name="orderRepository">The order repository.</param>
+    /// <param name="messageRepository">The message repository.</param>
     /// <param name="profileRepository">The profile repository.</param>
     /// <param name="userRepository">The user repository.</param>
     /// <param name="emailSender">Sends the emails.</param>
@@ -62,6 +64,7 @@ public sealed partial class DeliverOrderNoticesHandler
     public DeliverOrderNoticesHandler(
         IOrderNoticeRepository noticeRepository,
         IOrderRepository orderRepository,
+        IOrderMessageRepository messageRepository,
         IProfileRepository profileRepository,
         IUserRepository userRepository,
         IEmailSender emailSender,
@@ -72,6 +75,7 @@ public sealed partial class DeliverOrderNoticesHandler
     {
         this.noticeRepository = noticeRepository;
         this.orderRepository = orderRepository;
+        this.messageRepository = messageRepository;
         this.profileRepository = profileRepository;
         this.userRepository = userRepository;
         this.emailSender = emailSender;
@@ -116,6 +120,15 @@ public sealed partial class DeliverOrderNoticesHandler
     {
         Order? order = await this.orderRepository.GetAsync(notice.OrderId, cancellationToken);
         if (order is null || !OrderNotices.IsCurrent(notice.Kind, order))
+        {
+            return OrderNoticeResult.Skipped;
+        }
+
+        if (notice.Kind == OrderNoticeKind.Message
+            && !await this.messageRepository.HasUnreadAsync(
+                order.Id,
+                notice.Recipient == OrderNoticeRecipient.Customer ? OrderRole.Customer : OrderRole.Player,
+                cancellationToken))
         {
             return OrderNoticeResult.Skipped;
         }

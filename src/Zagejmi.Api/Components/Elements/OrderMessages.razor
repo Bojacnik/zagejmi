@@ -1,0 +1,125 @@
+@using Zagejmi.Api.Localization
+@using Zagejmi.Application.Orders
+@using Zagejmi.Application.Orders.GetOrders
+@using Zagejmi.Application.Orders.Messages
+@using Zagejmi.Domain.Orders
+
+@*
+    Messages between the customer and the player at one order (ORDER-005). Shown while the order is open; a closed order
+    keeps them folded and read-only. An admin only reads them.
+*@
+
+@if (CanWrite || View.Messages.Count > 0)
+{
+    <section class="mt-4 border-t border-white/10 pt-3" aria-label="Vzkazy">
+        @if (View.Messages.Count > 0)
+        {
+            <button type="button" aria-expanded="@(isOpen ? "true" : "false")" @onclick="() => isOpen = !isOpen"
+                    class="min-h-11 text-sm font-semibold text-accent-300 hover:underline">
+                Vzkazy (@View.Messages.Count) @(isOpen ? "▴" : "▾")
+            </button>
+        }
+
+        @if (isOpen)
+        {
+            @if (View.Messages.Count > 0)
+            {
+                <ol class="mt-1 max-h-80 space-y-2 overflow-y-auto">
+                    @foreach (OrderMessage message in View.Messages)
+                    {
+                        bool mine = !IsAdmin && message.From == Role;
+                        <li @key="message.Id" class="w-fit max-w-[85%] rounded-xl px-3 py-2 @(mine ? "ml-auto bg-accent-800/60" : "bg-primary-800")">
+                            <p class="text-xs text-text-muted">
+                                @(mine ? "Ty" : NameOf(message.From)), @CzechLabels.InPragueTime(message.SentAt).ToString("d. M. H:mm")
+                                @if (!mine && !IsAdmin && unreadAtStart.Contains(message.Id))
+                                {
+                                    <span class="ml-1 rounded-full bg-accent-600 px-2 font-semibold text-white">Nový</span>
+                                }
+                            </p>
+                            <p class="mt-0.5 text-sm text-text-default whitespace-pre-line break-words">@message.Text</p>
+                        </li>
+                    }
+                </ol>
+            }
+
+            @if (CanWrite)
+            {
+                <label for="@($"message-{View.Order.Id}")" class="mt-3 block text-sm text-text-default">
+                    @(View.Order.Status is OrderStatus.Pending or OrderStatus.Active ? "Napiš, kdy a kde budete hrát" : "Napiš vzkaz")
+                </label>
+                <textarea id="@($"message-{View.Order.Id}")" @bind="text" @bind:event="oninput" rows="2" maxlength="@OrderMessage.MaxLength"
+                          aria-describedby="@($"message-hint-{View.Order.Id}")"
+                          class="mt-1 w-full rounded-lg bg-primary-950 border border-accent-800/70 px-3 py-2 text-text-default"></textarea>
+                <div class="mt-1 flex flex-wrap items-center justify-between gap-2">
+                    <p id="@($"message-hint-{View.Order.Id}")" class="text-xs text-text-muted">
+                        Vidíte to jen vy dva. Při nahlášeném problému i administrátor.
+                    </p>
+                    <Secondary Disabled="@(isSending || string.IsNullOrWhiteSpace(text))" OnClick="SendAsync">@(isSending ? "Odesíláme…" : "Poslat vzkaz")</Secondary>
+                </div>
+            }
+
+            @if (error is not null)
+            {
+                <p class="mt-2 text-sm text-red-300" role="alert">@error</p>
+            }
+        }
+    </section>
+}
+
+@code {
+    private readonly HashSet<Guid> unreadAtStart = [];
+    private bool isOpen;
+    private bool isSending;
+    private string? text;
+    private string? error;
+
+    /// <summary>Gets or sets the order with its messages.</summary>
+    [Parameter, EditorRequired]
+    public OrderView View { get; set; } = null!;
+
+    /// <summary>Gets or sets the viewer's side.</summary>
+    [Parameter]
+    public OrderRole Role { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether an admin is looking.</summary>
+    [Parameter]
+    public bool IsAdmin { get; set; }
+
+    /// <summary>Gets or sets what sends a message; returns the error to show, or <see langword="null" />.</summary>
+    [Parameter]
+    public Func<Guid, string, Task<string?>>? OnSend { get; set; }
+
+    private bool CanWrite => !IsAdmin && OnSend is not null && OrderMessage.CanWrite(View.Order.Status);
+
+    protected override void OnInitialized()
+    {
+        isOpen = IsAdmin || OrderMessage.CanWrite(View.Order.Status);
+    }
+
+    protected override void OnParametersSet()
+    {
+        // The page marks messages as read right after showing them; keep them highlighted until it is left.
+        int before = unreadAtStart.Count;
+        unreadAtStart.UnionWith(View.UnreadFor(Role));
+        isOpen |= unreadAtStart.Count > before;
+    }
+
+    private string NameOf(OrderRole side) => side == OrderRole.Customer ? View.Customer.DisplayName : View.Player.DisplayName;
+
+    private async Task SendAsync()
+    {
+        if (OnSend is null || string.IsNullOrWhiteSpace(text))
+        {
+            return;
+        }
+
+        isSending = true;
+        error = await OnSend(View.Order.Id, text);
+        if (error is null)
+        {
+            text = null;
+        }
+
+        isSending = false;
+    }
+}

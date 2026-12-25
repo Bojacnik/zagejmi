@@ -8,6 +8,7 @@ using Microsoft.Extensions.Options;
 using Zagejmi.Application.Abstractions;
 using Zagejmi.Application.Auth.Users.Abstractions;
 using Zagejmi.Application.Orders.Abstractions;
+using Zagejmi.Application.Orders.Messages;
 using Zagejmi.Application.Profiles.Abstractions;
 using Zagejmi.Application.Wallets.Abstractions;
 using Zagejmi.Domain.Auth;
@@ -69,6 +70,12 @@ public sealed class PlaceOrderHandler : IHandlerRequest<PlaceOrderCommand, Resul
             return Result<Guid>.Failure(ErrorDetail.Validation(
                 "Order.Quantity",
                 $"Objednat můžeš 1 až {Order.MaxQuantity} kusů."));
+        }
+
+        string text = OrderMessage.Clean(request.Message);
+        if (text.Length > OrderMessage.MaxLength)
+        {
+            return Result<Guid>.Failure(OrderErrors.MessageTooLong);
         }
 
         User? user = await this.userRepository.GetByIdAsync(request.UserId, cancellationToken);
@@ -150,7 +157,10 @@ public sealed class PlaceOrderHandler : IHandlerRequest<PlaceOrderCommand, Resul
             payment = LedgerTransaction.OrderPayment(order.Id, order.ServiceName, funding, paid, bonus, now);
         }
 
-        OrderWriteOutcome outcome = await this.orderRepository.PlaceAsync(order, payment, cancellationToken);
+        OrderMessage? message = text.Length == 0
+            ? null
+            : new OrderMessage(Guid.CreateVersion7(), order.Id, OrderRole.Customer, text, now);
+        OrderWriteOutcome outcome = await this.orderRepository.PlaceAsync(order, payment, message, cancellationToken);
         return outcome switch
         {
             OrderWriteOutcome.Saved => order.Id,

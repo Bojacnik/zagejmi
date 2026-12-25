@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
+using Zagejmi.Application.Orders.Messages;
 using Zagejmi.Application.Profiles;
 using Zagejmi.Domain.Orders;
 
@@ -19,4 +21,18 @@ public sealed record OrderView(
     ProfileCard Customer,
     ProfileCard Player,
     IReadOnlyList<OrderAction> Actions,
-    bool HasReview = false);
+    bool HasReview = false)
+{
+    /// <summary>
+    ///     Gets the messages of the order, oldest first.
+    /// </summary>
+    public IReadOnlyList<OrderMessage> Messages { get; init; } = [];
+
+    /// <summary>
+    ///     Gets the messages a side has not seen yet.
+    /// </summary>
+    /// <param name="reader">The side.</param>
+    /// <returns>The messages.</returns>
+    public IEnumerable<Guid> UnreadFor(OrderRole reader) =>
+        this.Messages.Where(m => m.From != reader && m.ReadAt is null).Select(m => m.Id);
+}

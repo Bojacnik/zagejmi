@@ -30,6 +30,11 @@ public enum OrderNoticeKind
 
     /// <summary>An admin decided a reported order.</summary>
     Resolved,
+
+    /// <summary>
+    ///     The other side wrote a message.
+    /// </summary>
+    Message,
 }
 
 /// <summary>
