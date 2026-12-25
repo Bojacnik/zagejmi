@@ -9,6 +9,26 @@
 @source not "../node_modules";
 
 /*
+ * The font is served from our own site (wwwroot/fonts, SIL Open Font License), so visitors are not reported to a font service.
+ * The browser fetches latin-ext only for pages with letters such as ě, ř or ž.
+ */
+@font-face {
+    font-family: "Onest";
+    font-weight: 100 900;
+    font-display: swap;
+    src: url("fonts/onest-latin-ext.woff2") format("woff2");
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+    font-family: "Onest";
+    font-weight: 100 900;
+    font-display: swap;
+    src: url("fonts/onest-latin.woff2") format("woff2");
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/*
  * Theme colors. Each one becomes both a CSS variable (use it in plain CSS as var(--color-...)) and utility classes
  * such as bg-primary-950, text-text-muted or border-accent-800/50; opacity modifiers (/50) work on any color in v4.
  * "static" keeps every variable in the output even when no class uses it, because plain CSS below relies on them.
@@ -40,8 +60,12 @@
     --color-text-accent: var(--color-accent-400); /* A magical violet for highlighted text */
     --color-text-dark: #170f38; /* Dark text for light backgrounds (e.g., on default buttons) */
 
-    /* Headlines, names and prices: the rounded face of the system, where there is one. */
-    --font-display: "Fredoka", ui-rounded, "SF Pro Rounded", "Arial Rounded MT Bold", "Quicksand", system-ui, sans-serif;
+    /*
+     * Text; and headlines, names and prices, which can get a face of their own. It must have all Czech letters
+     * (Fredoka, for one, lacks č, ď, ě, ň, ř, ť and ů).
+     */
+    --font-sans: "Onest", system-ui, sans-serif;
+    --font-display: "Onest", system-ui, sans-serif;
 }
 
 /*
