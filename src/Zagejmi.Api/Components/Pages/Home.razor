@@ -13,6 +13,7 @@
 
 @inject SearchPlayersHandler SearchPlayersHandler
 @inject ActiveProfileService ActiveProfiles
+@inject VisitorMemory Visitor
 @inject NavigationManager Navigation
 
 @if (ProfileId is { } openProfileId)
@@ -44,9 +45,15 @@ else
     <div class="flex items-end justify-between gap-6">
         <div class="min-w-0 py-4 lg:py-6">
             <h1 class="font-display text-4xl font-bold leading-[1.05] tracking-tight sm:text-5xl">Tvoje parta na&nbsp;dnešní večer</h1>
-            <button type="button" @onclick="() => isPicking = true" disabled="@(section is null or { Items.Count: 0 })" class="cta mt-5 min-h-14 px-6 text-lg sm:text-xl">
+            <div class="mt-5 flex flex-wrap gap-3">
+            <button type="button" @onclick="() => isPicking = true" disabled="@(section is null or { Items.Count: 0 })" class="cta min-h-14 px-6 text-lg sm:text-xl">
                 <img src="@Assets["img/badges/star.webp"]" alt="" class="h-8 w-8"/> Vyber mi parťáka
             </button>
+            <a href="@PlayersLink.For(filter with { Party = !filter.Party })" aria-current="@(filter.Party ? "true" : null)"
+               class="inline-flex min-h-14 items-center gap-2 rounded-[1.125rem] px-4 text-lg font-bold transition-colors focus:outline-none focus-visible:ring-3 focus-visible:ring-white @(filter.Party ? "bg-white text-primary-950" : "bg-white/10 hover:bg-white/20")">
+                <img src="@Assets["img/badges/beloved.webp"]" alt="" class="h-7 w-7"/> Moje parta @(Visitor.Party.Count) z @VisitorMemory.PartySize
+            </a>
+            </div>
         </div>
         <div class="relative hidden h-[230px] w-[500px] shrink-0 lg:block" aria-hidden="true">
             <img src="@Assets["img/players/frog.webp"]" alt="" class="absolute bottom-0 left-0 h-[190px]"/>
@@ -56,7 +63,7 @@ else
     </div>
 
     @* One swipeable row; from xl all the games fit next to each other. *@
-    <nav aria-label="Hra" class="-mx-2 flex gap-2.5 overflow-x-auto px-2 pb-7 pt-4 [scrollbar-width:none] sm:-mx-6 sm:px-6">
+    <nav aria-label="Hra" class="-mx-2 flex gap-2.5 overflow-x-auto px-2 pb-7 pt-4 [scrollbar-width:none] scroll-px-2 sm:-mx-6 sm:scroll-px-6 sm:px-6">
         @GameTile("Všechny hry", null, GameArt.AllGames, filter.GameKey is null)
         @foreach (Game game in GameCatalog.All)
         {
@@ -75,11 +82,11 @@ else
                 }
             </nav>
         }
-        <div class="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap lg:ml-auto">
+        <div class="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap lg:ml-auto lg:justify-end">
             <label for="player-search" class="sr-only">Hledat hráče nebo službu</label>
             <input id="player-search" type="search" placeholder="Hledat hráče nebo službu…" autocomplete="off" maxlength="100"
                    @bind="searchText" @bind:event="oninput" @bind:after="OnSearchChanged"
-                   class="col-span-2 placeholder:text-text-muted sm:w-60 @ControlClass"/>
+                   class="col-span-2 placeholder:text-text-muted @(Game is { HasRanks: true } ? "sm:w-52" : "sm:w-64") @ControlClass"/>
             <select value="@(filter.Gender?.ToString() ?? string.Empty)" @onchange="e => Apply(filter with { Gender = Enum.TryParse(Value(e), out GenderGroup group) ? group : null })" aria-label="Skupina" class="@ControlClass">
                 <option value="">Všichni</option>
                 @foreach (GenderGroup group in Groups)
@@ -94,11 +101,18 @@ else
             </select>
             @if (Game is { HasRanks: true } ranked)
             {
-                <select value="@(filter.RankKey ?? string.Empty)" @onchange="e => Apply(filter with { RankKey = Value(e) })" aria-label="Minimální rank" class="col-span-2 @ControlClass">
+                <select value="@(filter.RankKey ?? string.Empty)" @onchange="e => Apply(filter with { RankKey = Value(e) })" aria-label="Minimální rank" class="sm:w-36 @ControlClass">
                     <option value="">Každý rank</option>
                     @foreach (GameRank rank in ranked.Ranks)
                     {
                         <option value="@rank.Key">@rank.Name a výš</option>
+                    }
+                </select>
+                <select value="@(Visitor.RankIn(ranked.Key) ?? string.Empty)" @onchange="e => Visitor.SetRankAsync(ranked.Key, Value(e))" aria-label="Můj rank" class="sm:w-36 @ControlClass">
+                    <option value="">Můj rank</option>
+                    @foreach (GameRank rank in ranked.Ranks)
+                    {
+                        <option value="@rank.Key">Jsem @rank.Name</option>
                     }
                 </select>
             }
@@ -123,11 +137,15 @@ else
         {
             <div class="rounded-xl border border-dashed border-accent-700/60 px-6 py-12 text-center">
                 <h2 class="text-xl font-bold break-words">@EmptyTitle</h2>
+                @if (IsEmptyParty)
+                {
+                    <p class="mt-2 text-text-muted">Přidej si do ní hráče srdíčkem na jejich kartičce.</p>
+                }
                 @if (HasSearch || filter != NoFilter)
                 {
                     <p class="mt-2"><button type="button" @onclick="ClearFiltersAsync" class="text-accent-300 hover:underline">Zobrazit všechny hráče</button></p>
                 }
-                @if (!HasSearch && !IsPlayer)
+                @if (!HasSearch && !IsPlayer && !filter.Party)
                 {
                     <p class="mx-auto mt-2 max-w-md text-text-muted">Nabídni hraní, coaching nebo pokec u hry a dostávej za to Goiny.</p>
                     <BecomePlayerLink/>
@@ -139,9 +157,9 @@ else
             <ul class="@GridClass @(isLoading ? "opacity-60" : null)">
                 @foreach (PlayerListItem player in section.Items)
                 {
-                    <li @key="player.ProfileId"><PlayerCard Player="player" Href="@PlayersLink.For(filter, player.ProfileId)"/></li>
+                    <li @key="player.ProfileId"><PlayerCard Player="player" Href="@PlayersLink.For(filter, player.ProfileId)" MyRank="Game?.FindRank(Visitor.RankIn(filter.GameKey))"/></li>
                 }
-                @if (!HasSearch && !IsPlayer && section.TotalCount < FewPlayers)
+                @if (!HasSearch && !IsPlayer && !filter.Party && section.TotalCount < FewPlayers)
                 {
                     <li class="mt-[52px] flex flex-col items-center justify-center rounded-[1.375rem] border-2 border-dashed border-accent-400/50 bg-primary-900/50 p-4 text-center">
                         <img src="@Assets["img/badges/veteran.webp"]" alt="" class="h-16 w-16"/>
@@ -235,6 +253,12 @@ else
     public string? SortQuery { get; set; }
 
     /// <summary>
+    ///     Gets or sets whether only the visitor's party is shown ("1"), from the address.
+    /// </summary>
+    [SupplyParameterFromQuery(Name = "party")]
+    public string? PartyQuery { get; set; }
+
+    /// <summary>
     ///     Gets or sets the search text from the address; read once when the page opens.
     /// </summary>
     [SupplyParameterFromQuery(Name = "q")]
@@ -246,7 +270,10 @@ else
 
     private bool IsPlayer => ActiveProfiles.View?.Player is not null;
 
-    private string EmptyTitle => HasSearch ? $"Pro „{searchText.Trim()}“ jsme nikoho nenašli"
+    private bool IsEmptyParty => filter.Party && Visitor.Party.Count == 0;
+
+    private string EmptyTitle => IsEmptyParty ? "Tvoje parta je zatím prázdná"
+        : HasSearch ? $"Pro „{searchText.Trim()}“ jsme nikoho nenašli"
         : filter with { Sort = PlayerSort.Recommended } == NoFilter ? "Zatím tu nikdo nenabízí hraní. Buď první!"
         : filter == new PlayersFilter(filter.GameKey, Sort: filter.Sort) ? $"{Game?.Name ?? "Pokec ani nic dalšího bez hry"} tu zatím nikdo nenabízí"
         : filter == new PlayersFilter(Gender: filter.Gender, Sort: filter.Sort) ? "V této skupině zatím nikdo není"
@@ -256,6 +283,7 @@ else
     {
         // The invitation depends on whether the visitor is a player already; NavMenu loads the profiles.
         ActiveProfiles.Changed += OnProfilesChanged;
+        Visitor.Changed += OnProfilesChanged;
         searchText = SearchQuery?.Trim() ?? string.Empty;
     }
 
@@ -264,12 +292,29 @@ else
         // Opening or leaving a player changes only ProfileId; reload when a filter changes. A shared link to a player
         // needs no list until the visitor goes to it.
         isPicking &= ProfileId is null;
-        filter = PlayersLink.Parse(GameQuery, RankQuery, StyleQuery, GenderQuery, SortQuery);
+        filter = PlayersLink.Parse(GameQuery, RankQuery, StyleQuery, GenderQuery, SortQuery, PartyQuery);
+        Task remembered = Visitor.LoadAsync();
+        if (filter.Party)
+        {
+            await remembered;
+            if (!Visitor.IsLoaded)
+            {
+                // Prerendering: only the browser knows the party, so the placeholders stay until it connects.
+                return;
+            }
+        }
+
         if (ProfileId is null && loadedFilter != filter)
         {
             loadedFilter = filter;
             await LoadAsync();
+            if (loadedFilter == new PlayersFilter(Party: true) && !HasSearch && errorMessage is null && section is { HasMore: false } all)
+            {
+                await Visitor.KeepAsync([.. all.Items.Select(p => p.ProfileId)]);
+            }
         }
+
+        await remembered;
     }
 
     private async Task OnSearchChanged()
@@ -347,6 +392,7 @@ else
                     MinRankKey = wanted.RankKey,
                     PlayStyles = wanted.Style,
                     Sort = wanted.Sort,
+                    ProfileIds = wanted.Party ? [.. Visitor.Party] : null,
                     Page = page,
                 },
                 disposed.Token));
@@ -384,6 +430,7 @@ else
     public void Dispose()
     {
         ActiveProfiles.Changed -= OnProfilesChanged;
+        Visitor.Changed -= OnProfilesChanged;
         disposed.Cancel();
         disposed.Dispose();
         debounce?.Dispose();

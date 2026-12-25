@@ -151,6 +151,13 @@ public sealed class ServiceSearchTests : IAsyncLifetime
         Assert.Equal(["Annina služba"], await NamesAsync(repository, new(null, null, null, PlayStyles.None, GenderGroup.Women)));
         Assert.Equal(["Bobova služba"], await NamesAsync(repository, new(null, null, null, PlayStyles.None, GenderGroup.Men)));
 
+        // A party: only the chosen players, and nobody when it is empty.
+        Assert.Equal(["Kim", "Anna"], await PartyAsync([anna.Id, kim.Id, Guid.CreateVersion7()]));
+        Assert.Empty(await PartyAsync([]));
+
+        async Task<IEnumerable<string>> PartyAsync(Guid[] ids) =>
+            (await repository.SearchPlayersAsync(Everyone with { PlayerIds = ids }, PlayerSort.Recommended, 0, 10, Ct)).Items.Select(p => p.DisplayName);
+
         // Other filters still apply inside a group.
         Assert.Equal(["Leeho služba"], await NamesAsync(repository, new(null, "valorant", null, PlayStyles.Competitive, GenderGroup.Others)));
     }

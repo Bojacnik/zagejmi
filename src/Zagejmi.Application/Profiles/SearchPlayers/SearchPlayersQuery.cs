@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+
 using Zagejmi.Domain.Games;
 
 namespace Zagejmi.Application.Profiles.SearchPlayers;
@@ -38,6 +41,11 @@ public sealed class SearchPlayersQuery
     ///     and style must all match the same service.
     /// </summary>
     public PlayStyles PlayStyles { get; init; }
+
+    /// <summary>
+    ///     Gets the only players to list (a visitor's party), or <see langword="null" /> for all.
+    /// </summary>
+    public IReadOnlyCollection<Guid>? ProfileIds { get; init; }
 
     /// <summary>
     ///     Gets the order.

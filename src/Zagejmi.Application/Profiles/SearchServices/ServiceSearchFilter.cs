@@ -16,13 +16,15 @@ namespace Zagejmi.Application.Profiles.SearchServices;
 /// <param name="PlayStyles">Match services offering any of these styles; <see cref="PlayStyles.None" /> for any.</param>
 /// <param name="Gender">Only services of players in this gender group, or <see langword="null" /> for everyone.</param>
 /// <param name="WithoutGame">Only services that are not tied to a game.</param>
+/// <param name="PlayerIds">In the player catalog, only these players, or <see langword="null" /> for all.</param>
 public sealed record ServiceSearchFilter(
     string? Search,
     string? GameKey,
     IReadOnlyCollection<string>? RankKeys,
     PlayStyles PlayStyles,
     GenderGroup? Gender = null,
-    bool WithoutGame = false)
+    bool WithoutGame = false,
+    IReadOnlyCollection<Guid>? PlayerIds = null)
 {
     /// <summary>
     ///     Gets a value indicating whether the game, rank or play style narrows the services.

@@ -1,0 +1,63 @@
+@implements IDisposable
+@inject VisitorMemory Visitor
+
+@* Adds a player to the visitor's party or takes them out of it. *@
+<button type="button" @onclick="ToggleAsync" aria-pressed="@(IsIn ? "true" : "false")" aria-label="@PlayerName v mojí partě"
+        title="@(IsIn ? "Odebrat z party" : "Přidat do party")"
+        class="flex h-11 w-11 items-center justify-center rounded-full bg-[#080416]/55 transition-transform hover:scale-110 active:scale-90 focus:outline-none focus-visible:ring-3 focus-visible:ring-white motion-reduce:transform-none @Class">
+    <img src="@Assets["img/badges/beloved.webp"]" alt="" class="h-8 w-8 @(IsIn ? "drop-shadow-[0_0_8px_#ff3d74]" : "opacity-60 brightness-150 grayscale")"/>
+</button>
+@if (isFull)
+{
+    <p role="status" class="fixed inset-x-4 bottom-28 z-50 mx-auto w-fit rounded-full bg-white px-5 py-3 text-center font-bold text-primary-950 shadow-xl">
+        Parta je plná. Nejdřív z ní někoho odeber.
+    </p>
+}
+
+@code {
+    private bool isFull;
+    private bool isDisposed;
+
+    /// <summary>Gets or sets the player profile.</summary>
+    [Parameter, EditorRequired]
+    public Guid ProfileId { get; set; }
+
+    /// <summary>Gets or sets the player's name, for screen readers.</summary>
+    [Parameter, EditorRequired]
+    public string PlayerName { get; set; } = null!;
+
+    /// <summary>Gets or sets the CSS classes that place the button.</summary>
+    [Parameter]
+    public string? Class { get; set; }
+
+    private bool IsIn => Visitor.Party.Contains(ProfileId);
+
+    protected override void OnInitialized() => Visitor.Changed += OnChanged;
+
+    private async Task ToggleAsync()
+    {
+        if (await Visitor.ToggleAsync(ProfileId) || isFull)
+        {
+            return;
+        }
+
+        isFull = true;
+        StateHasChanged();
+        await Task.Delay(TimeSpan.FromSeconds(4));
+        isFull = false;
+    }
+
+    private void OnChanged()
+    {
+        if (!isDisposed)
+        {
+            _ = InvokeAsync(StateHasChanged);
+        }
+    }
+
+    public void Dispose()
+    {
+        isDisposed = true;
+        Visitor.Changed -= OnChanged;
+    }
+}

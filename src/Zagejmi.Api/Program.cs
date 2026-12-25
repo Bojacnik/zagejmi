@@ -203,6 +203,7 @@ public static class Program
 
         // Signed-in user's profiles and the currently active one (Zákazník/Hráč), one instance per circuit.
         builder.Services.AddScoped<ActiveProfileService>();
+        builder.Services.AddScoped<VisitorMemory>();
 
         // Balance of the active profile's wallet, shown in the top bar and refreshed on profile switches.
         builder.Services.AddScoped<WalletStateService>();
