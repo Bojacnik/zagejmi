@@ -123,14 +123,16 @@ Požadavky používají stavy definované v [README](./README.md).
 - Forma (banner v profilu, checklist, notifikace) a texty zatím nejsou navržené.
 
 ### PROFILE-004 – Vlastní plný profil hráče
-- **Stav:** `CONFIRMED` (záměr), `OPEN` (rozsah a forma); zatím neimplementovat.
-- Hráč má mít vlastní plnohodnotnou profilovou stránku, ne jen dnešní popup (detail hráče otevřený ze stránek Hráči a Služby).
+- **Stav:** `EXISTING` (stránka), `OPEN` (delší „o mně“ a další obsah)
+- **Implementováno (2026-12-25):** `/players/{id}` je celá stránka místo popupu: banner, fotka, odznaky (role, počet
+  dokončených objednávek nebo „Nováček“, hodnocení), popis, služby a recenze. Výběr služby s cenou a tlačítkem Objednat
+  je pořád po ruce (na počítači vedle, na telefonu u spodního okraje). Návrat zachová filtry, hledání i místo v seznamu.
+- Do počtu objednávek patří jen dokončené, ve kterých služba opravdu proběhla. Stejný údaj je na kartě v katalogu.
 - Na profilu si může napsat něco navíc o sobě: delší text „o mně“ nad rámec dnešního krátkého popisu.
 - **Otevřené otázky:**
   - Adresa stránky (např. podle přezdívky, nebo podle ID) a co se stane po změně přezdívky.
   - Rozsah textu „o mně“ a jestli bude formátovaný (odstavce, odkazy, emoji) nebo prostý text.
   - Další obsah profilu (služby, hry a ranky, recenze, galerie, odkazy na sociální sítě, dostupnost) a jejich pořadí.
-  - Vztah k popupu: jestli popup zůstane jako rychlý náhled s odkazem „Zobrazit celý profil“, nebo karty povedou rovnou na profil.
   - Moderace textů a obrázků a chování profilu v Ghost Mode (PRIVACY-001).
 - **Souvislosti:** delší „o mně“ může být další položkou úplnosti profilu (RANK-001, PROFILE-003); o váze je potřeba rozhodnout.
 
@@ -261,6 +263,7 @@ Požadavky používají stavy definované v [README](./README.md).
 - **Implementováno:** stránka Služby (`/services`) se všemi dostupnými službami všech hráčů; kliknutí otevře detail hráče. Řazení: nejdřív úplné profily a nabídky s obrázky, potom od nejnovějších (viz RANK-001).
 - **Změna (2026-12-24):** úvodní stránka je přímo katalog hráčů (`/`), samostatná stránka `/people` na ni přesměruje. Kartička ukazuje hru, rank a cenu. Vysvětlení a výzva pro hráče jsou na stránce O nás (`/about`).
 - **Změna (2026-12-24, jeden katalog):** samostatná stránka Služby je zrušená, `/services` přesměruje na úvodní stránku. Hledání tam najde hráče i název služby. Hra, minimální rank a styl hraní musí sedět na stejné službě a kartička ukazuje cenu z odpovídajících služeb. Řazení: doporučené, nejlevnější, nejdražší (podle ceny „od“, bez ohledu na jednotku). Popisy Služeb níž jsou historické; API služeb zůstává.
+- **Změna (2026-12-25):** vedle her je volba „Pokec a ostatní“ (`/?game=other`) pro služby bez hry; rank ani styl hraní se u ní nevybírá. Kartička ukazuje i krátký popis hráče a počet dokončených objednávek, bez nich „Nováček“.
 
 ### MARKET-002 – Výchozí rozdělení výsledků podle pohlaví
 - **Stav:** `CONFIRMED` (výchozí UX), `OPEN` (okrajové případy a profilová data)

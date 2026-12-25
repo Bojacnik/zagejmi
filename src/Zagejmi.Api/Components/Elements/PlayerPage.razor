@@ -11,55 +11,48 @@
 @inject NavigationManager Navigation
 @inject IConfiguration Configuration
 
-@* Player popup: banner, logo, description, services and reviews. Closes on ✕, backdrop click or Esc. *@
+@* A player's page: banner, photo, badges, description, services and reviews, with ordering always at hand: beside the
+   page on wide screens, at the bottom edge on phones. Rendered by Home at /players/{id}. *@
+<a href="@PlayersLink.For(Filter)" class="inline-flex items-center gap-1 rounded py-2 text-sm font-semibold text-accent-300 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-400">
+    <span aria-hidden="true">←</span> Zpět na hráče
+</a>
 
-<div class="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-8" role="dialog" aria-modal="true"
-     aria-labelledby="player-modal-title" @onkeydown="OnKeyDown" tabindex="-1" @ref="dialog">
-    <div class="absolute inset-0 bg-black/70 backdrop-blur-xs modal-fade-in" @onclick="Close"></div>
+@if (isLoading)
+{
+    <div class="flex flex-col items-center justify-center py-24">
+        <div class="w-12 h-12 border-4 border-accent-700/30 border-t-accent-600 rounded-full animate-spin motion-reduce:animate-none"></div>
+        <p class="text-text-muted mt-4">Načítáme profil…</p>
+    </div>
+}
+else if (errorMessage is not null)
+{
+    <div class="mt-2 rounded-2xl border border-accent-800/40 bg-primary-950/60 p-8 text-center">
+        <h1 class="text-xl font-bold text-red-300">Profil se nepodařilo načíst</h1>
+        <p class="text-text-muted mt-2">@errorMessage</p>
+    </div>
+}
+else if (player is not null)
+{
+    bool feminine = player.GrammaticalGender == GrammaticalGender.Feminine;
+    string shareTitle = PlayerSharing.Title(player);
+    string shareDescription = PlayerSharing.Description(player);
 
-    <div class="relative w-full max-w-3xl max-h-[90vh] overflow-y-auto rounded-2xl border border-accent-700/50 bg-primary-950 shadow-2xl shadow-black/60 modal-pop-in">
-        <button type="button" @onclick="Close" aria-label="Zavřít"
-                class="absolute top-3 right-3 z-20 w-9 h-9 flex items-center justify-center rounded-full bg-black/50 backdrop-blur-xs border border-white/10 text-text-default hover:bg-black/70 transition-colors">
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18 18 6M6 6l12 12"></path>
-            </svg>
-        </button>
-
-        @if (isLoading)
+    <PageTitle>@shareTitle – Zagejmi</PageTitle>
+    <HeadContent>
+        <meta name="description" content="@shareDescription"/>
+        <meta property="og:site_name" content="Zagejmi"/>
+        <meta property="og:type" content="profile"/>
+        <meta property="og:title" content="@shareTitle"/>
+        <meta property="og:description" content="@shareDescription"/>
+        @if (PlayerSharing.ImageUrl(Configuration["EmailVerification:PublicBaseUrl"], player.ProfileImageId ?? player.BannerImageId) is { } shareImage)
         {
-            <div class="flex flex-col items-center justify-center py-24">
-                <div class="w-12 h-12 border-4 border-accent-700/30 border-t-accent-600 rounded-full animate-spin"></div>
-                <p class="text-text-muted mt-4">Načítáme profil…</p>
-            </div>
+            <meta property="og:image" content="@shareImage"/>
         }
-        else if (errorMessage is not null)
-        {
-            <div class="p-8 text-center">
-                <h2 id="player-modal-title" class="text-xl font-bold text-red-300">Profil se nepodařilo načíst</h2>
-                <p class="text-text-muted mt-2">@errorMessage</p>
-            </div>
-        }
-        else if (player is not null)
-        {
-            bool feminine = player.GrammaticalGender == GrammaticalGender.Feminine;
-            string shareTitle = PlayerSharing.Title(player);
-            string shareDescription = PlayerSharing.Description(player);
+    </HeadContent>
 
-            <PageTitle>@shareTitle – Zagejmi</PageTitle>
-            <HeadContent>
-                <meta name="description" content="@shareDescription"/>
-                <meta property="og:site_name" content="Zagejmi"/>
-                <meta property="og:type" content="profile"/>
-                <meta property="og:title" content="@shareTitle"/>
-                <meta property="og:description" content="@shareDescription"/>
-                @if (PlayerSharing.ImageUrl(Configuration["EmailVerification:PublicBaseUrl"], player.ProfileImageId ?? player.BannerImageId) is { } shareImage)
-                {
-                    <meta property="og:image" content="@shareImage"/>
-                }
-            </HeadContent>
-
-            @* Banner *@
-            <div class="relative aspect-[4/1] overflow-hidden">
+    <article class="mt-2 lg:grid lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start lg:gap-6">
+        <div class="overflow-hidden rounded-2xl border border-accent-800/40 bg-primary-950/60">
+            <div class="relative aspect-[5/2] overflow-hidden sm:aspect-[4/1]">
                 @if (player.BannerImageId is not null)
                 {
                     <img src="@ImageUrls.For(player.BannerImageId)" alt="" class="w-full h-full object-cover"/>
@@ -71,38 +64,42 @@
                 <div class="absolute inset-0 bg-linear-to-t from-primary-950 via-primary-950/10 to-transparent"></div>
             </div>
 
-            @* Logo + name *@
-            <div class="relative px-6 sm:px-8 -mt-14 flex flex-col sm:flex-row sm:items-end gap-4">
+            <div class="relative px-4 sm:px-8 -mt-14 flex flex-col sm:flex-row sm:items-end gap-4">
                 @if (player.ProfileImageId is not null)
                 {
-                    <img src="@ImageUrls.For(player.ProfileImageId)" alt="@player.DisplayName"
-                         class="w-28 h-28 rounded-full object-cover border-4 border-primary-950 ring-2 ring-accent-600 shadow-xl"/>
+                    <img src="@ImageUrls.For(player.ProfileImageId)" alt=""
+                         class="w-28 h-28 sm:w-32 sm:h-32 shrink-0 rounded-full object-cover border-4 border-primary-950 ring-2 ring-accent-600 shadow-xl"/>
                 }
                 else
                 {
-                    <div class="w-28 h-28 rounded-full bg-linear-to-br from-accent-500 to-accent-800 border-4 border-primary-950 ring-2 ring-accent-600 shadow-xl flex items-center justify-center text-3xl font-bold text-white">
+                    <div class="w-28 h-28 sm:w-32 sm:h-32 shrink-0 rounded-full bg-linear-to-br from-accent-500 to-accent-800 border-4 border-primary-950 ring-2 ring-accent-600 shadow-xl flex items-center justify-center text-3xl font-bold text-white" aria-hidden="true">
                         @Initials(player.DisplayName)
                     </div>
                 }
-                <div class="pb-1">
-                    <h2 id="player-modal-title" class="text-3xl font-bold text-text-default">@player.DisplayName</h2>
-                    <div class="flex flex-wrap items-center gap-2 mt-1 text-sm">
-                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-accent-700/30 text-accent-300 border border-accent-600/50">
-                            @CzechLabels.Role(ProfileType.Player, player.GrammaticalGender)
-                        </span>
-                        <span class="text-text-muted">Na Zagejmi od @player.CreatedAt.ToLocalTime().ToString("d. MMMM yyyy")</span>
-                    </div>
+                <div class="min-w-0 pb-1">
+                    <h1 @ref="heading" tabindex="-1" class="text-3xl font-bold text-text-default break-words focus:outline-none">@player.DisplayName</h1>
+                    <ul class="flex flex-wrap items-center gap-2 mt-2 text-sm">
+                        <li class="@BadgeClass">@CzechLabels.Role(ProfileType.Player, player.GrammaticalGender)</li>
+                        <li class="@BadgeClass" title="Objednávky, které proběhly až do konce">
+                            @(player.CompletedOrders == 0 ? "Nováček" : CzechLabels.Orders(player.CompletedOrders))
+                        </li>
+                        @if (player.Rating is { } rating)
+                        {
+                            <li class="@BadgeClass"><span class="text-amber-300">★ @CzechLabels.Rating(rating.Average)</span>&nbsp;(@CzechLabels.Recommendations(rating.Count))</li>
+                        }
+                        <li class="text-text-muted">Na Zagejmi od @player.CreatedAt.ToLocalTime().ToString("d. MMMM yyyy")</li>
+                    </ul>
                 </div>
             </div>
 
             @if (!string.IsNullOrWhiteSpace(player.Description))
             {
-                <p class="px-6 sm:px-8 mt-5 text-text-default/90 leading-relaxed whitespace-pre-line">@player.Description</p>
+                <p class="px-4 sm:px-8 mt-5 text-text-default/90 leading-relaxed whitespace-pre-line break-words">@player.Description</p>
             }
 
             @* Services *@
-            <section class="px-6 sm:px-8 py-6 mt-2">
-                <h3 class="text-xl font-bold text-text-default">Služby</h3>
+            <section class="px-4 sm:px-8 py-6 mt-2">
+                <h2 class="text-xl font-bold text-text-default">Služby</h2>
 
                 @if (player.Services.Count == 0)
                 {
@@ -132,7 +129,7 @@
                                     {
                                         <p class="text-xs text-text-muted">@gameLine</p>
                                     }
-                                    <h4 class="font-bold text-text-default">@service.Name</h4>
+                                    <h3 class="font-bold text-text-default break-words">@service.Name</h3>
                                     <p class="text-sm text-text-muted line-clamp-3 mt-1">@service.Description</p>
                                     <div class="mt-auto pt-3 flex flex-wrap items-center justify-between gap-2">
                                         <span class="font-bold text-accent-300">@CzechLabels.Goins(service.Price) @service.PriceUnit</span>
@@ -171,9 +168,41 @@
 
             <ServiceReviewsList ProfileId="player.ProfileId" OnLoaded="count => serviceReviewCount = count"/>
             <PlayerReviews ProfileId="player.ProfileId" ServiceReviewCount="serviceReviewCount"/>
+        </div>
+
+        @if (SelectedService is { } selected)
+        {
+            <section aria-label="Objednávka" class="sticky bottom-0 z-10 mt-4 rounded-2xl border border-accent-700/60 bg-primary-950 p-3 shadow-xl shadow-black/50 lg:bottom-auto lg:top-0 lg:mt-0 lg:p-5">
+                @if (Available.Count > 1)
+                {
+                    <label for="order-service" class="sr-only lg:not-sr-only lg:mb-1 lg:block lg:text-sm lg:text-text-muted">Služba</label>
+                    <select id="order-service" value="@selected.ServiceId" @onchange="SelectService"
+                            class="w-full truncate rounded-lg border border-primary-700 bg-primary-900 px-3 py-2 text-sm text-text-default focus:border-accent-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-500">
+                        @foreach (PlayerServiceItem service in Available)
+                        {
+                            <option value="@service.ServiceId">@service.Name</option>
+                        }
+                    </select>
+                }
+                else
+                {
+                    <p class="truncate text-sm text-text-muted">@selected.Name</p>
+                }
+                <div class="mt-2 flex items-center justify-between gap-3 lg:mt-4 lg:flex-col lg:items-stretch">
+                    <p><span class="text-lg font-bold text-text-default lg:text-2xl">@CzechLabels.Goins(selected.Price)</span> <span class="text-sm text-text-muted">@selected.PriceUnit</span></p>
+                    @if (isSignedIn)
+                    {
+                        <button type="button" @onclick="() => orderService = selected" class="@MainOrderButtonClass">Objednat</button>
+                    }
+                    else
+                    {
+                        <a href="@SignInToOrder(selected)" class="@MainOrderButtonClass">Objednat</a>
+                    }
+                </div>
+            </section>
         }
-    </div>
-</div>
+    </article>
+}
 
 @if (orderService is { } ordering)
 {
@@ -187,9 +216,14 @@
 
     private const string OrderButtonClass = "px-3 py-1.5 rounded-lg bg-accent-600 text-sm font-semibold text-white hover:bg-accent-500";
 
+    private const string MainOrderButtonClass = "rounded-lg bg-accent-600 px-6 py-2.5 text-center font-semibold text-white transition-colors hover:bg-accent-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-300";
+
+    private const string BadgeClass = "inline-flex items-center px-2.5 py-0.5 rounded-full bg-accent-700/30 text-accent-300 border border-accent-600/50";
+
     private readonly CancellationTokenSource disposed = new();
 
-    private ElementReference dialog;
+    private ElementReference heading;
+    private bool focusHeading;
     private Guid? loadedProfileId;
     private PlayerDetail? player;
     private bool isLoading = true;
@@ -197,6 +231,7 @@
     private bool isSignedIn;
     private bool isOwnProfile;
     private PlayerServiceItem? orderService;
+    private Guid? selectedServiceId;
     private int? serviceReviewCount;
 
     [CascadingParameter]
@@ -216,10 +251,20 @@
     private Guid? OrderQuery { get; set; }
 
     /// <summary>
-    ///     Gets or sets the callback invoked when the user closes the popup.
+    ///     Gets or sets the catalog filters to go back to; a service of the wanted game is offered first.
     /// </summary>
     [Parameter]
-    public EventCallback OnClose { get; set; }
+    [EditorRequired]
+    public PlayersFilter Filter { get; set; } = null!;
+
+    private List<PlayerServiceItem> Available => [.. player!.Services.Where(s => s.IsAvailable)];
+
+    /// <summary>Gets the service in the order box; there is none on the visitor's own page.</summary>
+    private PlayerServiceItem? SelectedService => isOwnProfile
+        ? null
+        : Available.Find(s => s.ServiceId == selectedServiceId)
+          ?? Available.Where(IsWanted).MinBy(s => s.Price)
+          ?? Available.MinBy(s => s.Price);
 
     protected override async Task OnParametersSetAsync()
     {
@@ -233,6 +278,8 @@
         errorMessage = null;
         player = null;
         serviceReviewCount = null;
+        selectedServiceId = null;
+        orderService = null;
 
         try
         {
@@ -246,6 +293,7 @@
             }
 
             player = result.Value;
+            focusHeading = true;
             await LoadViewerAsync();
             if (isSignedIn && !isOwnProfile && OrderQuery is { } wanted)
             {
@@ -254,7 +302,7 @@
         }
         catch (OperationCanceledException)
         {
-            // The popup was closed while loading.
+            // The page was left while loading.
         }
         finally
         {
@@ -281,11 +329,26 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (firstRender)
+        // The card that led here is hidden now; without this, keyboard and screen reader users would be left nowhere.
+        // The order dialog takes the focus itself.
+        if (focusHeading && !isLoading && player is not null)
         {
-            // Focus the dialog so Esc closes it right away.
-            await dialog.FocusAsync();
+            focusHeading = false;
+            if (orderService is null)
+            {
+                await heading.FocusAsync(preventScroll: true);
+            }
         }
+    }
+
+    private bool IsWanted(PlayerServiceItem service)
+    {
+        return Filter.WithoutGame ? service.GameKey is null : Filter.GameKey is null || service.GameKey == Filter.GameKey;
+    }
+
+    private void SelectService(ChangeEventArgs e)
+    {
+        selectedServiceId = Guid.TryParse(e.Value as string, out Guid id) ? id : null;
     }
 
     private string SignInToOrder(PlayerServiceItem service)
@@ -302,16 +365,6 @@
             // Otherwise a reload would open the dialog of an order that is already placed.
             Navigation.NavigateTo(Navigation.GetUriWithQueryParameter(OrderParameter, (Guid?)null), replace: true);
         }
-    }
-
-    private Task Close()
-    {
-        return OnClose.InvokeAsync();
-    }
-
-    private Task OnKeyDown(KeyboardEventArgs e)
-    {
-        return e.Key == "Escape" ? Close() : Task.CompletedTask;
     }
 
     private static string Initials(string name)

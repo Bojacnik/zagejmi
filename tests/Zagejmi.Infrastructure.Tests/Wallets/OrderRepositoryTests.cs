@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -218,11 +219,17 @@ public sealed class OrderRepositoryTests : IAsyncLifetime
         delivered.Finish(OrderOutcome.Delivered, Now, ConfirmWindow);
         await orders.SaveTransitionAsync(delivered, OrderStatus.Active, null, null, Ct);
         Assert.False(await orders.HasReviewableOrderAsync(customerId, playerId, Ct)); // not confirmed yet
+        Assert.Empty(await orders.CountDeliveredAsync([playerId], Ct));
 
         delivered.Confirm(Now);
         await orders.SaveTransitionAsync(delivered, OrderStatus.Finished, null, null, Ct);
         Assert.True(await orders.HasReviewableOrderAsync(customerId, playerId, Ct));
         Assert.False(await orders.HasReviewableOrderAsync(Guid.CreateVersion7(), playerId, Ct));
+
+        // The no-show does not count: nothing was provided.
+        Assert.Equal(
+            new Dictionary<Guid, int> { [playerId] = 1 },
+            await orders.CountDeliveredAsync([playerId, Guid.CreateVersion7()], Ct));
     }
 
     [Fact]

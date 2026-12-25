@@ -148,6 +148,16 @@ public static class CzechLabels
     }
 
     /// <summary>
+    ///     Formats a number of orders, for example on a player's card.
+    /// </summary>
+    /// <param name="count">How many orders.</param>
+    /// <returns>For example „1 objednávka“, „3 objednávky“ or „12 objednávek“.</returns>
+    public static string Orders(int count)
+    {
+        return $"{count:N0} {count switch { 1 => "objednávka", >= 2 and <= 4 => "objednávky", _ => "objednávek" }}";
+    }
+
+    /// <summary>
     ///     Formats a number of recommendations; „doporučení“ has the same form for every count.
     /// </summary>
     /// <param name="count">How many recommendations.</param>

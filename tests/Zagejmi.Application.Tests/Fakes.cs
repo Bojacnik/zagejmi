@@ -563,6 +563,16 @@ internal sealed class FakeOrderRepository : IOrderRepository
     public Task<Order?> GetAsync(Guid orderId, CancellationToken cancellationToken = default) =>
         Task.FromResult(this.Stored.TryGetValue(orderId, out OrderSnapshot? s) ? Order.Restore(s) : null);
 
+    public Task<IReadOnlyDictionary<Guid, int>> CountDeliveredAsync(
+        IReadOnlyCollection<Guid> playerProfileIds,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyDictionary<Guid, int>>(this.Stored.Values
+            .Where(s => playerProfileIds.Contains(s.PlayerProfileId)
+                        && s.Status == OrderStatus.Completed
+                        && s.Outcome == OrderOutcome.Delivered)
+            .CountBy(s => s.PlayerProfileId)
+            .ToDictionary());
+
     public async Task<OrderWriteOutcome> PlaceAsync(Order order, LedgerTransaction? payment, CancellationToken cancellationToken = default)
     {
         if (payment is not null && await this.wallets.PostAsync(payment, null, cancellationToken) != PostOutcome.Posted)
