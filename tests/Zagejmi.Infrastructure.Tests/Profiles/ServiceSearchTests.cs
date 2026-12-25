@@ -106,6 +106,12 @@ public sealed class ServiceSearchTests : IAsyncLifetime
             ["Radiant koučink", "Valorant pohoda"],
             await NamesAsync(repository, new ServiceSearchFilter(null, "valorant", null, PlayStyles.Casual)));
 
+        ServiceSearchFilter withoutGame = Everyone with { WithoutGame = true };
+        Assert.Equal(["Pokec"], await NamesAsync(repository, withoutGame));
+        Assert.Equal(
+            [bob.Id],
+            (await repository.SearchPlayersAsync(withoutGame, PlayerSort.Recommended, 0, 10, Ct)).Items.Select(p => p.Id));
+
         // Text matches the service name or the player name; LIKE wildcards in the input are literal.
         Assert.Equal(["Radiant koučink"], await NamesAsync(repository, new ServiceSearchFilter("KOUČ", null, null, PlayStyles.None)));
         Assert.Equal(3, (await NamesAsync(repository, new ServiceSearchFilter("100%", null, null, PlayStyles.None))).Count);

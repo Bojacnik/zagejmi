@@ -1,8 +1,11 @@
+using System;
+
 using Xunit;
 
 using Zagejmi.Application.Profiles;
 using Zagejmi.Application.Profiles.SearchServices;
 using Zagejmi.Domain.Games;
+using Zagejmi.Domain.Profiles.Players;
 using Zagejmi.Shared;
 
 namespace Zagejmi.Application.Tests;
@@ -37,6 +40,21 @@ public sealed class SearchServicesFilterTests
 
         Assert.True(result.IsSuccess);
         Assert.Null(result.Value.RankKeys);
+    }
+
+    [Fact]
+    public void Services_without_a_game_have_a_filter_of_their_own()
+    {
+        ServiceSearchFilter filter = SearchServicesHandler.ToFilter(
+            new SearchServicesQuery { GameKey = "other", MinRankKey = "gold", PlayStyles = PlayStyles.Casual }).Value;
+
+        // Ranks and play styles belong to games, so leftovers are ignored.
+        Assert.Equal(new ServiceSearchFilter(null, null, null, PlayStyles.None, WithoutGame: true), filter);
+        Assert.True(filter.NarrowsServices);
+        PlayerService chat = new() { Id = Guid.CreateVersion7(), PlayerProfileId = Guid.CreateVersion7(), IsAvailable = true };
+        Assert.True(filter.Matches(chat));
+        Assert.False(filter.Matches(chat with { GameKey = "valorant" }));
+        Assert.Null(GameCatalog.Find(SearchServicesQuery.NoGameKey));
     }
 
     [Fact]

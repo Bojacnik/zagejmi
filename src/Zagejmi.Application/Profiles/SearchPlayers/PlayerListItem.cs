@@ -14,6 +14,7 @@ namespace Zagejmi.Application.Profiles.SearchPlayers;
 /// <param name="ProfileImageId">The profile picture (logo), if any.</param>
 /// <param name="Rating">The average rating, or <see langword="null" /> when nobody has reviewed the player yet.</param>
 /// <param name="Offer">The game, rank and price on the card; <see langword="null" /> without an available service.</param>
+/// <param name="CompletedOrders">How many completed orders the player has provided.</param>
 public sealed record PlayerListItem(
     Guid ProfileId,
     string DisplayName,
@@ -21,4 +22,5 @@ public sealed record PlayerListItem(
     DateTimeOffset CreatedAt,
     Guid? ProfileImageId,
     RatingSummary? Rating = null,
-    PlayerOffer? Offer = null);
+    PlayerOffer? Offer = null,
+    int CompletedOrders = 0);

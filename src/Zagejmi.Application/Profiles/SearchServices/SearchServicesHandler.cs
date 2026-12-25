@@ -97,6 +97,12 @@ public sealed class SearchServicesHandler : IHandlerRequest<SearchServicesQuery,
             return new ServiceSearchFilter(search, null, null, request.PlayStyles, request.Gender);
         }
 
+        if (gameKey == SearchServicesQuery.NoGameKey)
+        {
+            // Ranks and play styles belong to games, so they cannot narrow these services.
+            return new ServiceSearchFilter(search, null, null, PlayStyles.None, request.Gender, WithoutGame: true);
+        }
+
         Game? game = GameCatalog.Find(gameKey);
         if (game is null)
         {

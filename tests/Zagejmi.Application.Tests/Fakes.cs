@@ -645,6 +645,16 @@ internal sealed class FakeOrderRepository : IOrderRepository
         Task.FromResult<IReadOnlyList<Order>>(
             [.. this.Stored.Values.Where(s => s.Status == OrderStatus.Disputed).OrderBy(s => s.DisputedAt).Select(Order.Restore)]);
 
+    public Task<IReadOnlyDictionary<Guid, int>> CountDeliveredAsync(
+        IReadOnlyCollection<Guid> playerProfileIds,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyDictionary<Guid, int>>(this.Stored.Values
+            .Where(s => playerProfileIds.Contains(s.PlayerProfileId)
+                        && s.Status == OrderStatus.Completed
+                        && s.Outcome == OrderOutcome.Delivered)
+            .CountBy(s => s.PlayerProfileId)
+            .ToDictionary());
+
     public Task<bool> HasReviewableOrderAsync(Guid customerProfileId, Guid playerProfileId, CancellationToken cancellationToken = default) =>
         Task.FromResult(this.Stored.Values.Any(s => s.CustomerProfileId == customerProfileId
                                                    && s.PlayerProfileId == playerProfileId

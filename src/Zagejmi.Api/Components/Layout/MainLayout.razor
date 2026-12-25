@@ -29,7 +29,7 @@
     private ElementReference scrollArea;
     private IJSObjectReference? module;
     private string currentPath = string.Empty;
-    private bool scrollToTopPending;
+    private string? pendingScroll;
 
     protected override void OnInitialized()
     {
@@ -46,12 +46,13 @@
             if (firstRender)
             {
                 module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/layout.js");
+                await module.InvokeVoidAsync("rememberScroll", scrollArea);
             }
 
-            if (scrollToTopPending && module is not null)
+            if (pendingScroll is { } scroll && module is not null)
             {
-                scrollToTopPending = false;
-                await module.InvokeVoidAsync("scrollToTop", scrollArea);
+                pendingScroll = null;
+                await module.InvokeVoidAsync(scroll, scrollArea);
             }
         }
         catch (Exception ex) when (ex is JSDisconnectedException or JSException)
@@ -63,12 +64,13 @@
     {
         SidebarStateService.SetSelectedPageFromUri(e.Location);
 
-        // Only a move to another page starts at the top; query-string or #fragment changes keep the position.
+        // Only a move to another page starts at the top; query-string or #fragment changes keep the position. From a
+        // player the visitor returns to the same place in the catalog.
         string path = new Uri(e.Location).AbsolutePath;
         if (path != currentPath)
         {
+            pendingScroll = path == "/" && currentPath.StartsWith("/players/", StringComparison.Ordinal) ? "scrollBack" : "scrollToTop";
             currentPath = path;
-            scrollToTopPending = true;
         }
 
         InvokeAsync(StateHasChanged);

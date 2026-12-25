@@ -15,17 +15,20 @@ namespace Zagejmi.Application.Profiles.SearchServices;
 /// <param name="RankKeys">The rank keys that match, or <see langword="null" /> for any rank (including none).</param>
 /// <param name="PlayStyles">Match services offering any of these styles; <see cref="PlayStyles.None" /> for any.</param>
 /// <param name="Gender">Only services of players in this gender group, or <see langword="null" /> for everyone.</param>
+/// <param name="WithoutGame">Only services that are not tied to a game.</param>
 public sealed record ServiceSearchFilter(
     string? Search,
     string? GameKey,
     IReadOnlyCollection<string>? RankKeys,
     PlayStyles PlayStyles,
-    GenderGroup? Gender = null)
+    GenderGroup? Gender = null,
+    bool WithoutGame = false)
 {
     /// <summary>
     ///     Gets a value indicating whether the game, rank or play style narrows the services.
     /// </summary>
-    public bool NarrowsServices => this.GameKey is not null || this.RankKeys is not null || this.PlayStyles != PlayStyles.None;
+    public bool NarrowsServices =>
+        this.WithoutGame || this.GameKey is not null || this.RankKeys is not null || this.PlayStyles != PlayStyles.None;
 
     /// <summary>
     ///     Gets whether an available service has the wanted game, rank and play style (the text is not considered).
@@ -36,6 +39,7 @@ public sealed record ServiceSearchFilter(
     {
         ArgumentNullException.ThrowIfNull(service);
         return service.IsAvailable
+               && (!this.WithoutGame || service.GameKey is null)
                && (this.GameKey is null || service.GameKey == this.GameKey)
                && (this.RankKeys is null || (service.RankKey is not null && this.RankKeys.Contains(service.RankKey)))
                && (this.PlayStyles == PlayStyles.None || (service.PlayStyles & this.PlayStyles) != PlayStyles.None);

@@ -96,6 +96,11 @@ public sealed class ProfileRepository : IProfileRepository
 
         // The services the visitor is looking for; the price order below uses the same ones.
         IQueryable<PlayerServiceRecord> matching = context.PlayerServices.Where(s => s.IsAvailable);
+        if (filter.WithoutGame)
+        {
+            matching = matching.Where(s => s.GameKey == null);
+        }
+
         if (filter.GameKey is { } gameKey)
         {
             matching = matching.Where(s => s.GameKey == gameKey);
@@ -203,6 +208,11 @@ public sealed class ProfileRepository : IProfileRepository
         {
             IQueryable<ProfileOwnerRecord> owners = context.ProfileOwners.Where(InGroup(group));
             query = query.Where(x => owners.Any(o => o.Id == x.Player.UserId));
+        }
+
+        if (filter.WithoutGame)
+        {
+            query = query.Where(x => x.Service.GameKey == null);
         }
 
         if (filter.GameKey is { } gameKey)

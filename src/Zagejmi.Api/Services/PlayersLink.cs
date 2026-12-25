@@ -3,6 +3,7 @@ using System.Collections.Generic;
 
 using Zagejmi.Application.Profiles;
 using Zagejmi.Application.Profiles.SearchPlayers;
+using Zagejmi.Application.Profiles.SearchServices;
 using Zagejmi.Domain.Games;
 
 namespace Zagejmi.Api.Services;
@@ -10,7 +11,10 @@ namespace Zagejmi.Api.Services;
 /// <summary>
 ///     The filters of the player catalog (the home page). They live in the address, so they can be shared and Back works.
 /// </summary>
-/// <param name="GameKey">The <see cref="GameCatalog" /> key, or <see langword="null" /> for any game.</param>
+/// <param name="GameKey">
+///     The <see cref="GameCatalog" /> key, <see cref="SearchServicesQuery.NoGameKey" /> for services without a game, or
+///     <see langword="null" /> for everything.
+/// </param>
 /// <param name="RankKey">The lowest rank in that game, or <see langword="null" /> for any.</param>
 /// <param name="Style">The play style, or <see cref="PlayStyles.None" /> for any.</param>
 /// <param name="Gender">The gender group, or <see langword="null" /> for everyone.</param>
@@ -20,7 +24,13 @@ public sealed record PlayersFilter(
     string? RankKey = null,
     PlayStyles Style = PlayStyles.None,
     GenderGroup? Gender = null,
-    PlayerSort Sort = PlayerSort.Recommended);
+    PlayerSort Sort = PlayerSort.Recommended)
+{
+    /// <summary>
+    ///     Gets a value indicating whether only services without a game are wanted.
+    /// </summary>
+    public bool WithoutGame => this.GameKey == SearchServicesQuery.NoGameKey;
+}
 
 /// <summary>
 ///     Reads and builds addresses of the player catalog, such as
@@ -40,9 +50,12 @@ public static class PlayersLink
     public static PlayersFilter Parse(string? game, string? rank = null, string? style = null, string? gender = null, string? sort = null)
     {
         Game? known = GameCatalog.Find(game);
-        PlayStyles playStyle = Known<PlayStyles>(style) ?? PlayStyles.None;
+        bool withoutGame = game == SearchServicesQuery.NoGameKey;
+
+        // Without a game there is no play style to choose either.
+        PlayStyles playStyle = withoutGame ? PlayStyles.None : Known<PlayStyles>(style) ?? PlayStyles.None;
         return new PlayersFilter(
-            known?.Key,
+            withoutGame ? game : known?.Key,
             known?.FindRank(rank)?.Key,
             playStyle is PlayStyles.Competitive or PlayStyles.Casual ? playStyle : PlayStyles.None,
             Known<GenderGroup>(gender),
@@ -50,10 +63,10 @@ public static class PlayersLink
     }
 
     /// <summary>
-    ///     Builds the catalog address, or a player's address that keeps the filters for when the popup closes.
+    ///     Builds the catalog address, or a player's address that keeps the filters for the way back.
     /// </summary>
     /// <param name="filter">The filters.</param>
-    /// <param name="playerId">The player whose popup opens, or <see langword="null" /> for the catalog.</param>
+    /// <param name="playerId">The player to open, or <see langword="null" /> for the catalog.</param>
     /// <param name="search">The search text, or <see langword="null" />.</param>
     /// <returns>The address.</returns>
     public static string For(PlayersFilter filter, Guid? playerId = null, string? search = null)
@@ -69,7 +82,11 @@ public static class PlayersLink
             }
         }
 
-        if (filter.Style != PlayStyles.None)
+        if (filter.WithoutGame)
+        {
+            parts.Add($"game={SearchServicesQuery.NoGameKey}");
+        }
+        else if (filter.Style != PlayStyles.None)
         {
             parts.Add($"style={filter.Style.ToString().ToLowerInvariant()}");
         }

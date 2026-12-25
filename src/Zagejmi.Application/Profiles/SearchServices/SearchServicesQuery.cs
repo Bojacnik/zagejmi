@@ -13,12 +13,18 @@ public sealed class SearchServicesQuery
     public const int MaxPageSize = 100;
 
     /// <summary>
+    ///     The <see cref="GameKey" /> that asks for services not tied to any game (just a chat, for example).
+    /// </summary>
+    public const string NoGameKey = "other";
+
+    /// <summary>
     ///     Gets text to look for in the service name or the player's display name.
     /// </summary>
     public string? Search { get; init; }
 
     /// <summary>
-    ///     Gets the game (a <see cref="GameCatalog" /> key), or <see langword="null" /> for any game.
+    ///     Gets the game (a <see cref="GameCatalog" /> key), <see cref="NoGameKey" /> for services without a game, or
+    ///     <see langword="null" /> for any service.
     /// </summary>
     public string? GameKey { get; init; }
 

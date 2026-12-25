@@ -42,6 +42,21 @@ public sealed class OrderRepository : IOrderRepository
     }
 
     /// <inheritdoc />
+    public async Task<IReadOnlyDictionary<Guid, int>> CountDeliveredAsync(
+        IReadOnlyCollection<Guid> playerProfileIds,
+        CancellationToken cancellationToken = default)
+    {
+        await using WalletsContext context = await this.contextFactory.CreateDbContextAsync(cancellationToken);
+        return await context.Orders
+            .Where(o => playerProfileIds.Contains(o.PlayerProfileId)
+                        && o.Status == OrderStatus.Completed
+                        && o.Outcome == OrderOutcome.Delivered)
+            .GroupBy(o => o.PlayerProfileId)
+            .Select(g => new { PlayerProfileId = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.PlayerProfileId, x => x.Count, cancellationToken);
+    }
+
+    /// <inheritdoc />
     public async Task<OrderWriteOutcome> PlaceAsync(
         Order order,
         LedgerTransaction? payment,

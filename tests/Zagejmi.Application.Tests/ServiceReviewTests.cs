@@ -116,7 +116,7 @@ public sealed class ServiceReviewTests
         Setup s = new();
         s.World.Profiles.Services.Add(new PlayerService { Id = s.ServiceId, PlayerProfileId = s.Player.Id, Name = "Valorant duo" });
         GetPlayerDetailHandler detail = new(
-            s.World.Profiles, s.World.Users, s.World.ServiceReviews, Options.Create(new ReviewOptions()));
+            s.World.Profiles, s.World.Users, s.World.ServiceReviews, s.World.Reviews, s.World.Orders, Options.Create(new ReviewOptions()));
 
         for (int i = 0; i < 4; i++)
         {
@@ -127,6 +127,22 @@ public sealed class ServiceReviewTests
 
         await s.Write(s.World.AddOrder(s.Customer.Id, s.Player.Id, serviceId: s.ServiceId).Id, 5, null);
         Assert.Equal(new RatingSummary(4.2, 5), Assert.Single((await detail.Handle(s.Player.Id, Ct)).Value.Services).Rating);
+    }
+
+    [Fact]
+    public async Task Player_page_counts_only_completed_orders_that_were_provided()
+    {
+        Setup s = new();
+        GetPlayerDetailHandler detail = new(
+            s.World.Profiles, s.World.Users, s.World.ServiceReviews, s.World.Reviews, s.World.Orders, Options.Create(new ReviewOptions()));
+        s.World.AddOrder(s.Customer.Id, s.Player.Id, OrderOutcome.CustomerNoShow);
+        s.World.AddOrder(s.Customer.Id, s.Player.Id, complete: false);
+        s.World.AddOrder(s.Customer.Id, Guid.CreateVersion7());
+        Assert.Equal(0, (await detail.Handle(s.Player.Id, Ct)).Value.CompletedOrders);
+
+        s.World.AddOrder(s.Customer.Id, s.Player.Id);
+        s.World.AddOrder(s.Customer.Id, s.Player.Id);
+        Assert.Equal(2, (await detail.Handle(s.Player.Id, Ct)).Value.CompletedOrders);
     }
 
     [Theory]

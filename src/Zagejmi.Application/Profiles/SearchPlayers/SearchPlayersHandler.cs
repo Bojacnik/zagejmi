@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.Options;
 
 using Zagejmi.Application.Abstractions;
+using Zagejmi.Application.Orders.Abstractions;
 using Zagejmi.Application.Profiles.Abstractions;
 using Zagejmi.Application.Profiles.Reviews;
 using Zagejmi.Application.Profiles.Reviews.Abstractions;
@@ -23,6 +24,7 @@ public sealed class SearchPlayersHandler : IHandlerRequest<SearchPlayersQuery, R
 {
     private readonly IProfileRepository profileRepository;
     private readonly IPlayerReviewRepository reviewRepository;
+    private readonly IOrderRepository orderRepository;
     private readonly ReviewOptions reviewOptions;
 
     /// <summary>
@@ -30,14 +32,17 @@ public sealed class SearchPlayersHandler : IHandlerRequest<SearchPlayersQuery, R
     /// </summary>
     /// <param name="profileRepository">The profile repository.</param>
     /// <param name="reviewRepository">The recommendation repository (average ratings on the cards).</param>
+    /// <param name="orderRepository">The order repository (completed orders on the cards).</param>
     /// <param name="reviewOptions">When an average is shown.</param>
     public SearchPlayersHandler(
         IProfileRepository profileRepository,
         IPlayerReviewRepository reviewRepository,
+        IOrderRepository orderRepository,
         IOptions<ReviewOptions> reviewOptions)
     {
         this.profileRepository = profileRepository;
         this.reviewRepository = reviewRepository;
+        this.orderRepository = orderRepository;
         this.reviewOptions = reviewOptions.Value;
     }
 
@@ -85,6 +90,10 @@ public sealed class SearchPlayersHandler : IHandlerRequest<SearchPlayersQuery, R
             ? new Dictionary<Guid, RatingSummary>()
             : await this.reviewRepository.GetSummariesAsync(players.Items.Select(p => p.Id).ToList(), cancellationToken);
 
+        IReadOnlyDictionary<Guid, int> orders = players.Items.Count == 0
+            ? new Dictionary<Guid, int>()
+            : await this.orderRepository.CountDeliveredAsync(players.Items.Select(p => p.Id).ToList(), cancellationToken);
+
         ILookup<Guid, PlayerService> services = (players.Items.Count == 0
                 ? []
                 : await this.profileRepository.GetAvailableServicesAsync(players.Items.Select(p => p.Id).ToList(), cancellationToken))
@@ -99,7 +108,8 @@ public sealed class SearchPlayersHandler : IHandlerRequest<SearchPlayersQuery, R
                     p.CreatedAt,
                     p.CardProfilePicture,
                     this.reviewOptions.Visible(ratings.GetValueOrDefault(p.Id)),
-                    PlayerOffer.From(services[p.Id].Where(filter.Matches), filter.GameKey, request.Sort != PlayerSort.Recommended)))
+                    PlayerOffer.From(services[p.Id].Where(filter.Matches), filter.GameKey, request.Sort != PlayerSort.Recommended),
+                    orders.GetValueOrDefault(p.Id)))
                 .ToList(),
             players.TotalCount);
     }

@@ -8,7 +8,7 @@ using Zagejmi.Domain.Games;
 namespace Zagejmi.Application.Profiles.GetPlayerDetail;
 
 /// <summary>
-///     Public detail of a player, shown in the player popup on the Hráči page.
+///     Public detail of a player, shown on the player's page.
 /// </summary>
 /// <param name="ProfileId">The player profile ID.</param>
 /// <param name="DisplayName">The public display name.</param>
@@ -18,6 +18,8 @@ namespace Zagejmi.Application.Profiles.GetPlayerDetail;
 /// <param name="ProfileImageId">The profile picture (logo), if any.</param>
 /// <param name="BannerImageId">The banner, if any.</param>
 /// <param name="Services">The services the player offers.</param>
+/// <param name="CompletedOrders">How many completed orders the player has provided.</param>
+/// <param name="Rating">The average of the player's recommendations, once there are enough of them to show.</param>
 public sealed record PlayerDetail(
     Guid ProfileId,
     string DisplayName,
@@ -26,7 +28,9 @@ public sealed record PlayerDetail(
     GrammaticalGender GrammaticalGender,
     Guid? ProfileImageId,
     Guid? BannerImageId,
-    IReadOnlyList<PlayerServiceItem> Services);
+    IReadOnlyList<PlayerServiceItem> Services,
+    int CompletedOrders = 0,
+    RatingSummary? Rating = null);
 
 /// <summary>
 ///     A service offered by a player.

@@ -44,6 +44,16 @@ public interface IOrderRepository
     Task<Order?> GetAsync(Guid orderId, CancellationToken cancellationToken = default);
 
     /// <summary>
+    ///     Counts the completed orders of players in which the service was actually provided.
+    /// </summary>
+    /// <param name="playerProfileIds">The player profiles.</param>
+    /// <param name="cancellationToken">A token to cancel the operation.</param>
+    /// <returns>The counts by player; players without such an order are missing.</returns>
+    Task<IReadOnlyDictionary<Guid, int>> CountDeliveredAsync(
+        IReadOnlyCollection<Guid> playerProfileIds,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     ///     Stores a new order together with its payment into escrow.
     /// </summary>
     /// <param name="order">The new order.</param>

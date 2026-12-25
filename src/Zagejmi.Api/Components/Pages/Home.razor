@@ -7,6 +7,7 @@
 @using Zagejmi.Application.Abstractions
 @using Zagejmi.Application.Profiles
 @using Zagejmi.Application.Profiles.SearchPlayers
+@using Zagejmi.Application.Profiles.SearchServices
 @using Zagejmi.Shared
 @implements IDisposable
 
@@ -14,21 +15,30 @@
 @inject ActiveProfileService ActiveProfiles
 @inject NavigationManager Navigation
 
+@if (ProfileId is { } openProfileId)
+{
+    <PlayerPage ProfileId="openProfileId" Filter="filter"/>
+}
+else
+{
 <PageTitle>Zagejmi – najdi parťáka na další hru</PageTitle>
 <HeadContent>
-    @* An open player replaces these with their own (PlayerDetailModal). *@
     <meta name="description" content="@SiteDescription"/>
     <meta property="og:site_name" content="Zagejmi"/>
     <meta property="og:type" content="website"/>
     <meta property="og:title" content="Najdi parťáka na další hru"/>
     <meta property="og:description" content="@SiteDescription"/>
 </HeadContent>
+}
 
 @* The home page is the player catalog (docs/superpowers/specs/2026-12-24-player-catalog-home-design.md); what Zagejmi
    is and how it works is on /about. All filters live in the address (PlayersLink), so
    they can be shared and Back works; the game, rank and play style must match one service, whose price the card shows.
-   A card opens the player popup at /players/{id} in the same component instance, so the loaded list stays. *@
-<div class="py-2 sm:py-4">
+   A card opens the player's page at /players/{id} in the same component instance and the list is only hidden, so on the
+   way back it is still loaded and searched (MainLayout returns to the same place in it). *@
+@if (ProfileId is null || section is not null)
+{
+<div class="py-2 sm:py-4" hidden="@(ProfileId is not null)">
     <div class="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
         <h1 class="text-2xl font-extrabold tracking-tight sm:text-3xl">Najdi parťáka na další hru</h1>
         <div class="w-full md:w-72">
@@ -41,11 +51,12 @@
 
     @* One swipeable row on phones, so the cards stay on the first screen. *@
     <nav aria-label="Hra" class="mt-4 flex gap-2 overflow-x-auto [scrollbar-width:none] sm:flex-wrap sm:overflow-visible">
-        <a href="@PlayersLink.For(filter with { GameKey = null, RankKey = null })" aria-current="@(Game is null ? "true" : null)" class="@ChipClass(Game is null)">Všechny hry</a>
+        <a href="@PlayersLink.For(filter with { GameKey = null, RankKey = null })" aria-current="@(filter.GameKey is null ? "true" : null)" class="@ChipClass(filter.GameKey is null)">Všechny hry</a>
         @foreach (Game game in GameCatalog.All)
         {
             <a href="@PlayersLink.For(filter with { GameKey = game.Key, RankKey = null })" aria-current="@(Game == game ? "true" : null)" class="@ChipClass(Game == game)">@game.Name</a>
         }
+        <a href="@PlayersLink.For(filter with { GameKey = SearchServicesQuery.NoGameKey, RankKey = null })" aria-current="@(filter.WithoutGame ? "true" : null)" class="@ChipClass(filter.WithoutGame)">Pokec a ostatní</a>
     </nav>
 
     <div class="mt-4 flex flex-col gap-3 md:flex-row-reverse md:items-end md:justify-between md:border-b md:border-primary-800">
@@ -60,11 +71,14 @@
                 }
             </select>
         }
+        @if (!filter.WithoutGame)
+        {
         <select value="@filter.Style" @onchange="e => Apply(filter with { Style = Enum.Parse<PlayStyles>(Value(e)!) })" aria-label="Styl hraní" class="@SelectClass">
             <option value="@PlayStyles.None">Každý styl</option>
             <option value="@PlayStyles.Competitive">Kompetitivně</option>
             <option value="@PlayStyles.Casual">Pro zábavu</option>
         </select>
+        }
         <select value="@filter.Sort" @onchange="e => Apply(filter with { Sort = Enum.Parse<PlayerSort>(Value(e)!) })" aria-label="Řazení" class="@SelectClass">
             <option value="@PlayerSort.Recommended">Doporučené</option>
             <option value="@PlayerSort.Cheapest">Nejlevnější</option>
@@ -137,10 +151,6 @@
         }
     </div>
 </div>
-
-@if (ProfileId is { } openProfileId)
-{
-    <PlayerDetailModal ProfileId="openProfileId" OnClose="ClosePlayer"/>
 }
 
 @code {
@@ -168,7 +178,7 @@
     private string searchText = string.Empty;
 
     /// <summary>
-    ///     Gets or sets the player whose popup is open (from /players/{id}), or <see langword="null" />.
+    ///     Gets or sets the player whose page is open (from /players/{id}), or <see langword="null" />.
     /// </summary>
     [Parameter]
     public Guid? ProfileId { get; set; }
@@ -217,7 +227,7 @@
 
     private string EmptyTitle => HasSearch ? $"Pro „{searchText.Trim()}“ jsme nikoho nenašli"
         : filter with { Sort = PlayerSort.Recommended } == NoFilter ? "Zatím tu nikdo nenabízí hraní. Buď první!"
-        : filter == new PlayersFilter(filter.GameKey, Sort: filter.Sort) ? $"{Game!.Name} tu zatím nikdo nenabízí"
+        : filter == new PlayersFilter(filter.GameKey, Sort: filter.Sort) ? $"{Game?.Name ?? "Pokec ani nic dalšího bez hry"} tu zatím nikdo nenabízí"
         : filter == new PlayersFilter(Gender: filter.Gender, Sort: filter.Sort) ? "V této skupině zatím nikdo není"
         : "Těmto filtrům zatím nikdo neodpovídá";
 
@@ -230,9 +240,10 @@
 
     protected override async Task OnParametersSetAsync()
     {
-        // Opening or closing the popup changes only ProfileId; reload when a filter changes.
+        // Opening or leaving a player changes only ProfileId; reload when a filter changes. A shared link to a player
+        // needs no list until the visitor goes to it.
         filter = PlayersLink.Parse(GameQuery, RankQuery, StyleQuery, GenderQuery, SortQuery);
-        if (loadedFilter != filter)
+        if (ProfileId is null && loadedFilter != filter)
         {
             loadedFilter = filter;
             await LoadAsync();
@@ -332,11 +343,6 @@
     private void Apply(PlayersFilter changed) => Navigation.NavigateTo(PlayersLink.For(changed));
 
     private static string? Value(ChangeEventArgs e) => e.Value as string;
-
-    private void ClosePlayer()
-    {
-        Navigation.NavigateTo(PlayersLink.For(filter));
-    }
 
     private void OnProfilesChanged()
     {

@@ -1,7 +1,7 @@
 @using Zagejmi.Api.Localization
 @using Zagejmi.Application.Profiles.SearchPlayers
 
-@* One player in the catalog: who, how good, which game and rank, and the price. The whole card opens the player. *@
+@* One player in the catalog: who, how proven and how good, which game and rank, a few words of their own and the price. The whole card opens the player. *@
 <a href="@Href"
    class="group flex h-full flex-col overflow-hidden rounded-xl border border-accent-800/40 bg-primary-900/60 transition-colors hover:border-accent-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-400">
     <div class="relative aspect-square overflow-hidden bg-primary-900">
@@ -16,6 +16,9 @@
                 <span class="text-6xl font-bold text-white/85" aria-hidden="true">@NavbarMenu.Initial(Player.DisplayName)</span>
             </div>
         }
+        <span class="absolute left-2 top-2 rounded-full bg-black/70 px-2 py-0.5 text-xs font-semibold leading-5 text-text-default">
+            @(Player.CompletedOrders == 0 ? "Nováček" : CzechLabels.Orders(Player.CompletedOrders))
+        </span>
         @if (Player.Rating is { } rating)
         {
             <span class="absolute right-2 top-2 rounded-full bg-black/70 px-2 py-0.5 text-sm font-semibold text-amber-300"
@@ -30,18 +33,17 @@
             {
                 <p class="text-sm text-accent-300 line-clamp-2">@game</p>
             }
-            else if (!string.IsNullOrWhiteSpace(Player.Description))
-            {
-                <p class="text-sm text-text-muted line-clamp-2">@Player.Description</p>
-            }
-            <p class="mt-auto pt-2 text-sm text-text-muted">
-                @(offer.IsFrom ? "od " : null)<span class="font-bold text-text-default">@CzechLabels.Goins(offer.Price)</span>
-                @offer.PriceUnit
-            </p>
         }
-        else if (!string.IsNullOrWhiteSpace(Player.Description))
+        @if (!string.IsNullOrWhiteSpace(Player.Description))
         {
-            <p class="text-sm text-text-muted line-clamp-2">@Player.Description</p>
+            <p class="mt-1 text-sm text-text-muted line-clamp-2 break-words">@Player.Description</p>
+        }
+        @if (Player.Offer is { } price)
+        {
+            <p class="mt-auto pt-2 text-sm text-text-muted">
+                @(price.IsFrom ? "od " : null)<span class="font-bold text-text-default">@CzechLabels.Goins(price.Price)</span>
+                @price.PriceUnit
+            </p>
         }
     </div>
 </a>

@@ -2,6 +2,7 @@ using System;
 
 using Xunit;
 
+using Zagejmi.Api.Localization;
 using Zagejmi.Api.Services;
 using Zagejmi.Application.Profiles;
 using Zagejmi.Application.Profiles.SearchPlayers;
@@ -27,6 +28,24 @@ public sealed class PlayersLinkTests
         Assert.Equal("/?q=du%26o", PlayersLink.For(new PlayersFilter(), search: " du&o "));
         Assert.True(RouteCheck.PageExists(PlayersLink.For(all, Player)));
         Assert.Equal(all, PlayersLink.Parse("valorant", "gold", "casual", "women", "cheapest"));
+    }
+
+    [Fact]
+    public void Services_without_a_game_have_no_rank_or_style()
+    {
+        PlayersFilter chat = new("other", Gender: GenderGroup.Men);
+
+        Assert.Equal(chat, PlayersLink.Parse("other", "gold", "casual", "men"));
+        Assert.Equal("/?game=other&gender=Men", PlayersLink.For(chat with { RankKey = "gold", Style = PlayStyles.Casual }));
+    }
+
+    [Theory]
+    [InlineData(1, "1 objednávka")]
+    [InlineData(4, "4 objednávky")]
+    [InlineData(5, "5 objednávek")]
+    public void Order_counts_are_in_correct_czech(int count, string expected)
+    {
+        Assert.Equal(expected, CzechLabels.Orders(count));
     }
 
     [Fact]
