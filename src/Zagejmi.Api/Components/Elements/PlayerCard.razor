@@ -1,0 +1,63 @@
+@using Zagejmi.Api.Localization
+@using Zagejmi.Application.Profiles.SearchPlayers
+
+@* One player in the catalog: who, how good, which game and rank, and the price. The whole card opens the player. *@
+<a href="@Href"
+   class="group flex h-full flex-col overflow-hidden rounded-xl border border-accent-800/40 bg-primary-900/60 transition-colors hover:border-accent-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-400">
+    <div class="relative aspect-square overflow-hidden bg-primary-900">
+        @if (Player.ProfileImageId is not null)
+        {
+            <img src="@ImageUrls.For(Player.ProfileImageId)" alt="" loading="lazy"
+                 class="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105 motion-reduce:transition-none"/>
+        }
+        else
+        {
+            <div class="flex h-full w-full items-center justify-center bg-linear-to-br from-accent-700/40 to-accent-900/20">
+                <span class="text-6xl font-bold text-accent-400" aria-hidden="true">@NavbarMenu.Initial(Player.DisplayName)</span>
+            </div>
+        }
+        @if (Player.Rating is { } rating)
+        {
+            <span class="absolute right-2 top-2 rounded-full bg-black/70 px-2 py-0.5 text-sm font-semibold text-amber-300"
+                  title="@CzechLabels.Recommendations(rating.Count)">★ @CzechLabels.Rating(rating.Average)</span>
+        }
+    </div>
+    <div class="flex flex-1 flex-col p-3 sm:p-4">
+        <h2 class="truncate text-base font-bold sm:text-lg">@Player.DisplayName</h2>
+        @if (Player.Offer is { } offer)
+        {
+            @if (CzechLabels.ServiceGame(offer.GameKey, offer.RankKey, PlayStyles.None) is { } game)
+            {
+                <p class="text-sm text-accent-300 line-clamp-2">@game</p>
+            }
+            else if (!string.IsNullOrWhiteSpace(Player.Description))
+            {
+                <p class="text-sm text-text-muted line-clamp-2">@Player.Description</p>
+            }
+            <p class="mt-auto pt-2 text-sm text-text-muted">
+                @(offer.IsFrom ? "od " : null)<span class="font-bold text-text-default">@CzechLabels.Goins(offer.Price)</span>
+                @offer.PriceUnit
+            </p>
+        }
+        else if (!string.IsNullOrWhiteSpace(Player.Description))
+        {
+            <p class="text-sm text-text-muted line-clamp-2">@Player.Description</p>
+        }
+    </div>
+</a>
+
+@code {
+    /// <summary>
+    ///     Gets or sets the player to show.
+    /// </summary>
+    [Parameter]
+    [EditorRequired]
+    public PlayerListItem Player { get; set; } = null!;
+
+    /// <summary>
+    ///     Gets or sets where the card leads.
+    /// </summary>
+    [Parameter]
+    [EditorRequired]
+    public string Href { get; set; } = null!;
+}

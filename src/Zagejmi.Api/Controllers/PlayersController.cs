@@ -36,6 +36,7 @@ public class PlayersController : ControllerBase
     /// </summary>
     /// <param name="search">Text to look for in the display name.</param>
     /// <param name="gender">"Women", "Men" or "Others" for one group of the gender split; omit for everyone.</param>
+    /// <param name="game">A game key; only players with an available service in it. Omit for any game.</param>
     /// <param name="page">1-based page number.</param>
     /// <param name="pageSize">Players per page (max 100).</param>
     /// <param name="cancellationToken">The cancellation token.</param>
@@ -45,12 +46,13 @@ public class PlayersController : ControllerBase
     public async Task<IActionResult> Search(
         [FromQuery] string? search,
         [FromQuery] GenderGroup? gender,
+        [FromQuery] string? game,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 48,
         CancellationToken cancellationToken = default)
     {
         Result<PagedResult<PlayerListItem>> result = await this.searchPlayersHandler.Handle(
-            new SearchPlayersQuery { Search = search, Gender = gender, Page = page, PageSize = pageSize },
+            new SearchPlayersQuery { Search = search, Gender = gender, GameKey = game, Page = page, PageSize = pageSize },
             cancellationToken);
 
         return result.IsSuccess ? this.Ok(result.Value) : this.Error(result.Error!);

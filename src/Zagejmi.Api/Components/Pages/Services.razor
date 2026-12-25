@@ -221,13 +221,13 @@
     public string? GenderQuery { get; set; }
 
     /// <summary>
-    ///     Gets or sets the search text from the URL (?q=, the home page search); read once when the page opens.
+    ///     Gets or sets the search text from the URL (?q=); read once when the page opens.
     /// </summary>
     [SupplyParameterFromQuery(Name = ServicesLink.SearchParameter)]
     public string? SearchQuery { get; set; }
 
     /// <summary>
-    ///     Gets or sets the game key from the URL (?game=, the home page search); unknown keys are ignored.
+    ///     Gets or sets the game key from the URL (?game=); unknown keys are ignored.
     /// </summary>
     [SupplyParameterFromQuery(Name = ServicesLink.GameParameter)]
     public string? GameQuery { get; set; }

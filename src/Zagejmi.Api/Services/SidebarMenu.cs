@@ -56,7 +56,7 @@ public sealed record SidebarContext(
 public static class SidebarMenu
 {
     /// <summary>
-    ///     The query value of the Všichni tab of Hráči and Služby.
+    ///     The query value of the Všichni tab of Služby.
     /// </summary>
     public const string AllTab = "All";
 
@@ -82,7 +82,6 @@ public static class SidebarMenu
 
         return SidebarStateService.SectionForPath(path) switch
         {
-            "People" => Discovery("Hráči", "/people", Query("gender")),
             "Services" => Discovery("Služby", "/services", Query("gender")),
             "Orders" when context.IsAuthenticated => Orders(path, context.IsAdmin),
             "Wallets" when context.IsAuthenticated => new SidebarGroup("Peněženka", null, [

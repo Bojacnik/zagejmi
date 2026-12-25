@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -280,6 +281,10 @@ public static class Program
         app.MapControllers();
 
         app.MapHealthChecks("/healthz").AllowAnonymous();
+
+        // Hráči moved to the home page; old links and bookmarks keep their gender group.
+        app.MapGet("/people", (string? gender) => Results.Redirect(PlayersLink.For(null, PlayersLink.Group(gender)), permanent: true))
+            .AllowAnonymous();
 
         // Map static assets and the Blazor UI
         app.MapStaticAssets();

@@ -13,10 +13,12 @@ namespace Zagejmi.Application.Profiles.SearchPlayers;
 /// <param name="CreatedAt">When the player profile was created.</param>
 /// <param name="ProfileImageId">The profile picture (logo), if any.</param>
 /// <param name="Rating">The average rating, or <see langword="null" /> when nobody has reviewed the player yet.</param>
+/// <param name="Offer">The game, rank and price on the card; <see langword="null" /> without an available service.</param>
 public sealed record PlayerListItem(
     Guid ProfileId,
     string DisplayName,
     string? Description,
     DateTimeOffset CreatedAt,
     Guid? ProfileImageId,
-    RatingSummary? Rating = null);
+    RatingSummary? Rating = null,
+    PlayerOffer? Offer = null);

@@ -134,7 +134,7 @@ public sealed class ServiceSearchTests : IAsyncLifetime
         Assert.Equal(["Lee", "Kim", "Bob", "Anna"], await PlayerNamesAsync(repository, null));
 
         // The total counts every match, not just the requested page.
-        PagedResult<PlayerProfile> firstOfAll = await repository.SearchPlayersAsync(null, null, 0, 1, Ct);
+        PagedResult<PlayerProfile> firstOfAll = await repository.SearchPlayersAsync(null, null, null, 0, 1, Ct);
         Assert.Single(firstOfAll.Items);
         Assert.Equal(4, firstOfAll.TotalCount);
         Assert.Equal(2, (await repository.SearchServicesAsync(new(null, null, null, PlayStyles.None, GenderGroup.Others), 0, 1, Ct)).TotalCount);
@@ -144,6 +144,39 @@ public sealed class ServiceSearchTests : IAsyncLifetime
 
         // Other filters still apply inside a group.
         Assert.Equal(["Leeho služba"], await NamesAsync(repository, new(null, "valorant", null, PlayStyles.Competitive, GenderGroup.Others)));
+    }
+
+    [Fact]
+    public async Task Players_by_game_and_their_services_count_only_available_ones()
+    {
+        ProfileRepository repository = this.CreateRepository();
+        PlayerProfile anna = await AddPlayerAsync(repository, "Anna");
+        PlayerProfile bob = await AddPlayerAsync(repository, "Bob");
+        PlayerProfile kim = await AddPlayerAsync(repository, "Kim");
+        await AddServiceAsync(repository, anna, "Duo", "valorant", "gold", PlayStyles.Both, 1);
+        await AddServiceAsync(repository, anna, "Trio", "valorant", "gold", PlayStyles.Both, 2);
+        await AddServiceAsync(repository, bob, "Skrytá", "valorant", "gold", PlayStyles.Both, 3, isAvailable: false);
+        await AddServiceAsync(repository, kim, "Dota", "dota-2", null, PlayStyles.Both, 4);
+
+        PagedResult<PlayerProfile> valorant = await repository.SearchPlayersAsync(null, null, "valorant", 0, 10, Ct);
+        Assert.Equal(["Anna"], valorant.Items.Select(p => p.DisplayName));
+        Assert.Equal(1, valorant.TotalCount);
+
+        IReadOnlyList<PlayerService> services = await repository.GetAvailableServicesAsync([anna.Id, bob.Id], Ct);
+        Assert.Equal(["Duo", "Trio"], services.Select(s => s.Name).Order());
+    }
+
+    [Fact]
+    public async Task Players_without_an_available_service_come_last()
+    {
+        ProfileRepository repository = this.CreateRepository();
+        PlayerProfile bare = await AddPlayerAsync(repository, "Bare");
+        PlayerProfile hidden = await AddPlayerAsync(repository, "Hidden", picture: true);
+        await AddPlayerAsync(repository, "Nothing", picture: true, banner: true);
+        await AddServiceAsync(repository, bare, "Duo", null, null, PlayStyles.None, 1);
+        await AddServiceAsync(repository, hidden, "Skrytá", null, null, PlayStyles.None, 2, isAvailable: false);
+
+        Assert.Equal(["Bare", "Nothing", "Hidden"], await PlayerNamesAsync(repository, null));
     }
 
     [Fact]
@@ -172,7 +205,7 @@ public sealed class ServiceSearchTests : IAsyncLifetime
         // An image on an unavailable service does not count; Bare and HiddenImage tie at 0, so the newer comes first.
         Assert.Equal(
             ["Full", "PictureOnly", "BannerAndImage", "BannerOnly", "ImageOnly", "Bare", "HiddenImage"],
-            (await repository.SearchPlayersAsync(null, null, 0, 10, Ct)).Items.Select(p => p.DisplayName).ToList());
+            (await repository.SearchPlayersAsync(null, null, null, 0, 10, Ct)).Items.Select(p => p.DisplayName).ToList());
 
         Assert.Equal(
             ["S Full", "S PictureOnly", "S BannerAndImage", "S BannerOnly", "S ImageOnly", "S Bare"],
@@ -181,7 +214,7 @@ public sealed class ServiceSearchTests : IAsyncLifetime
 
     private static async Task<IReadOnlyList<string>> PlayerNamesAsync(ProfileRepository repository, GenderGroup? group)
     {
-        return (await repository.SearchPlayersAsync(null, group, 0, 50, Ct)).Items.Select(p => p.DisplayName).ToList();
+        return (await repository.SearchPlayersAsync(null, group, null, 0, 50, Ct)).Items.Select(p => p.DisplayName).ToList();
     }
 
     private static async Task<IReadOnlyList<string>> NamesAsync(ProfileRepository repository, ServiceSearchFilter filter)

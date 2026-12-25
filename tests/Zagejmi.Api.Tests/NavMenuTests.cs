@@ -1,4 +1,5 @@
 using System;
+using System.Net;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
@@ -33,9 +34,25 @@ public sealed class NavMenuTests
         using HttpResponseMessage response = await client.GetAsync(new Uri("/not-found", UriKind.Relative), Ct);
         string html = await response.Content.ReadAsStringAsync(Ct);
 
-        Assert.Contains("href=\"/people\"", html, StringComparison.Ordinal);
+        Assert.Contains("href=\"/about\"", html, StringComparison.Ordinal);
         Assert.Contains("href=\"/services\"", html, StringComparison.Ordinal);
         Assert.DoesNotContain("href=\"#\"", html, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("/people", "/")]
+    [InlineData("/people?gender=Women", "/?gender=Women")]
+    [InlineData("/people?gender=All", "/")]
+    [InlineData("/people?gender=//evil.example", "/")]
+    public async Task Old_player_list_links_lead_to_the_home_page(string old, string current)
+    {
+        await using PagesFactory factory = new();
+        using HttpClient client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+
+        using HttpResponseMessage response = await client.GetAsync(new Uri(old, UriKind.Relative), Ct);
+
+        Assert.Equal(HttpStatusCode.MovedPermanently, response.StatusCode);
+        Assert.Equal(current, response.Headers.Location?.OriginalString);
     }
 
     private sealed class PagesFactory : WebApplicationFactory<UserController>

@@ -82,6 +82,7 @@ public sealed class ProfileRepository : IProfileRepository
     public async Task<PagedResult<PlayerProfile>> SearchPlayersAsync(
         string? search,
         GenderGroup? gender,
+        string? gameKey,
         int skip,
         int take,
         CancellationToken cancellationToken = default)
@@ -102,12 +103,21 @@ public sealed class ProfileRepository : IProfileRepository
             query = query.Where(x => owners.Any(o => o.Id == x.UserId));
         }
 
-        // Complete profiles first (RANK-001, weights in ProfileCompleteness): profile picture, then banner, then an
-        // available service with an image; ties go to the newest.
-        IQueryable<PlayerServiceRecord> servicesWithImage = context.PlayerServices.Where(s => s.IsAvailable && s.ImageId != null);
+        if (gameKey is not null)
+        {
+            IQueryable<PlayerServiceRecord> inGame = context.PlayerServices.Where(s => s.IsAvailable && s.GameKey == gameKey);
+            query = query.Where(x => inGame.Any(s => s.PlayerProfileId == x.Id));
+        }
+
+        // Players who offer something come first: the others cannot be ordered. Then complete profiles (RANK-001, weights
+        // in ProfileCompleteness): profile picture, then banner, then an available service with an image; ties go to
+        // the newest.
+        IQueryable<PlayerServiceRecord> availableServices = context.PlayerServices.Where(s => s.IsAvailable);
+        IQueryable<PlayerServiceRecord> servicesWithImage = availableServices.Where(s => s.ImageId != null);
         int total = await query.CountAsync(cancellationToken);
         List<PlayerProfileRecord> records = await query
-            .OrderByDescending(x =>
+            .OrderByDescending(x => availableServices.Any(s => s.PlayerProfileId == x.Id))
+            .ThenByDescending(x =>
                 (x.CardProfilePictureId != null ? ProfileCompleteness.ProfilePicture : 0)
                 + (x.BannerPictureId != null ? ProfileCompleteness.Banner : 0)
                 + (servicesWithImage.Any(s => s.PlayerProfileId == x.Id) ? ProfileCompleteness.ServiceImage : 0))
@@ -118,6 +128,21 @@ public sealed class ProfileRepository : IProfileRepository
             .ToListAsync(cancellationToken);
 
         return new PagedResult<PlayerProfile>(records.Select(ToDomain).ToList(), total);
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<PlayerService>> GetAvailableServicesAsync(
+        IReadOnlyCollection<Guid> playerProfileIds,
+        CancellationToken cancellationToken = default)
+    {
+        await using ProfilesContext context = await this.contextFactory.CreateDbContextAsync(cancellationToken);
+
+        List<PlayerServiceRecord> records = await context.PlayerServices
+            .AsNoTracking()
+            .Where(s => s.IsAvailable && playerProfileIds.Contains(s.PlayerProfileId))
+            .ToListAsync(cancellationToken);
+
+        return records.Select(ToDomain).ToList();
     }
 
     /// <inheritdoc />

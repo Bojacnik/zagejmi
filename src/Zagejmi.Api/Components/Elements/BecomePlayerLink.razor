@@ -1,0 +1,10 @@
+@* Leads a visitor to registration and a signed-in user to creating the player profile. *@
+<AuthorizeView>
+    <Authorized><a href="/profile?create=Player" class="@LinkClass">Vytvořit profil hráče</a></Authorized>
+    <NotAuthorized><a href="/register" class="@LinkClass">Zaregistrovat se</a></NotAuthorized>
+</AuthorizeView>
+
+@code {
+    private const string LinkClass =
+        "mt-4 inline-block rounded-lg bg-accent-600 px-4 py-2.5 font-semibold text-white transition-colors hover:bg-accent-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-300";
+}

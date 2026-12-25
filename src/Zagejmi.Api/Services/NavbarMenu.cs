@@ -18,18 +18,21 @@ public sealed record NavbarItem(string Href, string Label, string Section);
 /// </summary>
 public static class NavbarMenu
 {
+    private static readonly NavbarItem About = new("/about", "O nás", "About");
+
     private static readonly NavbarItem[] PublicItems =
     [
-        new("/", "Domů", "Home"),
-        new("/people", "Hráči", "People"),
+        new("/", "Hráči", "People"),
         new("/services", "Služby", "Services"),
+        About,
     ];
 
     private static readonly NavbarItem[] MemberItems =
     [
-        .. PublicItems,
+        .. PublicItems[..^1],
         new("/orders", "Objednávky", "Orders"),
         new("/wallet", "Peněženka", "Wallets"),
+        About,
     ];
 
     /// <summary>

@@ -1,11 +1,12 @@
 @page "/"
+@page "/players/{ProfileId:guid}"
 @rendermode InteractiveServer
 
 @using System.Threading
 @using Zagejmi.Api.Localization
 @using Zagejmi.Application.Abstractions
+@using Zagejmi.Application.Profiles
 @using Zagejmi.Application.Profiles.SearchPlayers
-@using Zagejmi.Domain.Games
 @using Zagejmi.Shared
 @implements IDisposable
 
@@ -15,227 +16,249 @@
 
 <PageTitle>Zagejmi – najdi parťáka na další hru</PageTitle>
 
-@* Discovery first (docs/superpowers/specs/2026-12-18-homepage-design.md): search and games lead to Služby, then
-   recommended players, how an order works, and the offer for players. No online status: there is no such data. *@
-<div class="space-y-16 md:space-y-24 pb-12">
-    <section class="pt-6 md:pt-14" aria-labelledby="home-title">
-        <h1 id="home-title" class="max-w-4xl text-4xl sm:text-5xl md:text-7xl font-extrabold tracking-tight leading-[1.05] text-balance">
-            Najdi parťáka na další hru.
-        </h1>
-        <p class="mt-5 max-w-2xl text-lg md:text-xl text-text-muted">
-            Vyber si, s kým si zahraješ, kdo tě potrénuje na rank nebo s kým jen pokecáš u hry.
-        </p>
+@* The home page is the player catalog (docs/superpowers/specs/2026-12-24-player-catalog-home-design.md); what Zagejmi
+   is and how it works is on /about. Game and gender live in the address, so they can be shared and Back works.
+   A card opens the player popup at /players/{id} in the same component instance, so the loaded list stays. *@
+<div class="py-2 sm:py-4">
+    <div class="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+        <h1 class="text-2xl font-extrabold tracking-tight sm:text-3xl">Najdi parťáka na další hru</h1>
+        <div class="w-full md:w-72">
+            <label for="player-search" class="sr-only">Hledat podle přezdívky</label>
+            <input id="player-search" type="search" placeholder="Hledat podle přezdívky…" autocomplete="off" maxlength="100"
+                   @bind="searchText" @bind:event="oninput" @bind:after="OnSearchChanged"
+                   class="w-full rounded-lg border border-primary-700 bg-primary-950/70 px-4 py-2.5 text-text-default placeholder:text-text-muted focus:border-accent-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"/>
+        </div>
+    </div>
 
-        <form class="mt-8 flex flex-col sm:flex-row gap-3 max-w-3xl" role="search" @onsubmit="Search">
-            <label for="home-search" class="sr-only">Co hledáš</label>
-            <input id="home-search" type="search" @bind="searchText" maxlength="100"
-                   placeholder="Třeba duo, coaching nebo jméno hráče"
-                   class="grow min-w-0 rounded-lg bg-primary-950/70 border border-primary-700 px-4 py-3 text-base text-text-default placeholder:text-primary-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 focus:border-accent-500"/>
-            <label for="home-game" class="sr-only">Hra</label>
-            <select id="home-game" @bind="gameKey"
-                    class="rounded-lg bg-primary-950/70 border border-primary-700 px-4 py-3 text-base text-text-default focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 focus:border-accent-500">
-                <option value="">Jakákoli hra</option>
-                @foreach (Game game in GameCatalog.All)
+    @* One swipeable row on phones, so the cards stay on the first screen. *@
+    <nav aria-label="Hra" class="mt-4 flex gap-2 overflow-x-auto [scrollbar-width:none] sm:flex-wrap sm:overflow-visible">
+        <a href="@PlayersLink.For(null, Gender)" aria-current="@(Game is null ? "true" : null)" class="@ChipClass(Game is null)">Všechny hry</a>
+        @foreach (Game game in GameCatalog.All)
+        {
+            <a href="@PlayersLink.For(game.Key, Gender)" aria-current="@(Game == game ? "true" : null)" class="@ChipClass(Game == game)">@game.Name</a>
+        }
+    </nav>
+
+    <nav aria-label="Skupina" class="mt-4 flex gap-5 border-b border-primary-800 text-sm font-semibold">
+        <a href="@PlayersLink.For(Game?.Key, null)" aria-current="@(Gender is null ? "true" : null)" class="@TabClass(Gender is null)">Všichni</a>
+        @foreach (GenderGroup group in Groups)
+        {
+            <a href="@PlayersLink.For(Game?.Key, group)" aria-current="@(Gender == group ? "true" : null)" class="@TabClass(Gender == group)">@CzechLabels.GenderGroupHeading(group)</a>
+        }
+    </nav>
+
+    <div class="mt-6">
+        @if (errorMessage is not null)
+        {
+            <p class="rounded-lg border border-red-500/40 bg-red-900/20 p-4 text-sm font-medium text-red-300" role="alert">@errorMessage</p>
+        }
+        else if (section is null)
+        {
+            <div class="@GridClass" aria-hidden="true">
+                @for (int i = 0; i < 10; i++)
                 {
-                    <option value="@game.Key">@game.Name</option>
+                    <div class="aspect-[3/4] animate-pulse rounded-xl bg-primary-800/60 motion-reduce:animate-none"></div>
                 }
-            </select>
-            <button type="submit"
-                    class="rounded-lg bg-accent-600 px-6 py-3 font-semibold text-white transition-colors hover:bg-accent-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-300 focus-visible:ring-offset-2 focus-visible:ring-offset-primary-950">
-                Hledat služby
-            </button>
-        </form>
-
-        @* The one bold element: the games themselves, big enough to read as the menu of the evening. *@
-        <nav class="mt-12" aria-labelledby="home-games">
-            <h2 id="home-games" class="text-sm font-medium text-text-muted">Co dnes hraješ?</h2>
-            <ul class="mt-4 flex flex-wrap gap-x-3 gap-y-3">
-                @foreach (Game game in GameCatalog.All)
+            </div>
+        }
+        else if (section.Items.Count == 0)
+        {
+            <div class="rounded-xl border border-dashed border-accent-700/60 px-6 py-12 text-center">
+                <h2 class="text-xl font-bold">@EmptyTitle</h2>
+                @if (HasSearch || Game is not null || Gender is not null)
                 {
-                    <li>
-                        <a href="@ServicesLink.For(null, game.Key)"
-                           class="inline-block rounded-full border border-accent-700/60 px-4 py-2 text-lg md:text-2xl font-bold tracking-tight text-accent-100 transition-colors hover:bg-accent-600 hover:border-accent-600 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-400">
-                            @game.Name
-                        </a>
+                    <p class="mt-2"><button type="button" @onclick="ClearFiltersAsync" class="text-accent-300 hover:underline">Zobrazit všechny hráče</button></p>
+                }
+                @if (!HasSearch && !IsPlayer)
+                {
+                    <p class="mx-auto mt-2 max-w-md text-text-muted">Nabídni hraní, coaching nebo pokec u hry a dostávej za to Goiny.</p>
+                    <BecomePlayerLink/>
+                }
+            </div>
+        }
+        else
+        {
+            <ul class="@GridClass @(isLoading ? "opacity-60" : null)">
+                @foreach (PlayerListItem player in section.Items)
+                {
+                    <li @key="player.ProfileId"><PlayerCard Player="player" Href="@PlayersLink.For(Game?.Key, Gender, player.ProfileId)"/></li>
+                }
+                @if (!HasSearch && !IsPlayer && section.TotalCount < FewPlayers)
+                {
+                    <li class="flex flex-col items-center justify-center rounded-xl border border-dashed border-accent-700/60 p-4 text-center">
+                        <h2 class="text-lg font-bold">Tady můžeš být ty</h2>
+                        <p class="mt-1 text-sm text-text-muted">Hraj s lidmi a dostávej za to Goiny.</p>
+                        <BecomePlayerLink/>
                     </li>
                 }
-                <li>
-                    <a href="/services"
-                       class="inline-block rounded-full px-4 py-2 text-lg md:text-2xl font-bold tracking-tight text-text-muted underline decoration-primary-600 underline-offset-4 transition-colors hover:text-text-default focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-400">
-                        Všechny služby
-                    </a>
-                </li>
             </ul>
-        </nav>
-    </section>
-
-    @* Recommended players: the top of the same ranking as /people (most complete profiles first, then newest).
-       There is no popularity data yet, so this does not claim "most popular". *@
-    <section aria-labelledby="home-recommended">
-        <div class="flex items-end justify-between gap-4">
-            <div>
-                <h2 id="home-recommended" class="text-2xl md:text-3xl font-bold tracking-tight">Doporučujeme</h2>
-                <p class="mt-1 text-text-muted">Hráči a hráčky s nejúplnějším profilem.</p>
-            </div>
-            <a href="/people" class="shrink-0 text-sm font-semibold text-accent-300 hover:text-accent-200 hover:underline">Zobrazit všechny</a>
-        </div>
-
-        <div class="mt-6">
-            @if (players is null && errorMessage is null)
+            @if (section.HasMore)
             {
-                <div class="grid grid-cols-2 md:grid-cols-4 gap-4" aria-hidden="true">
-                    @for (int i = 0; i < RecommendedCount; i++)
-                    {
-                        <div class="aspect-square rounded-lg bg-primary-800/60 animate-pulse motion-reduce:animate-none"></div>
-                    }
+                <div class="mt-6 flex justify-center">
+                    <button type="button" @onclick="LoadMoreAsync" disabled="@section.IsLoading"
+                            class="rounded-lg bg-primary-800 px-5 py-2.5 font-semibold transition-colors hover:bg-primary-700 disabled:opacity-50">
+                        @(section.IsLoading ? "Načítáme…" : "Načíst další")
+                    </button>
                 </div>
             }
-            else if (errorMessage is not null)
-            {
-                <div class="rounded-lg bg-red-900/20 border border-red-500/40 text-red-300 p-4" role="alert">
-                    <p class="text-sm font-medium">@errorMessage</p>
-                </div>
-            }
-            else if (players!.Count == 0)
-            {
-                <div class="rounded-lg border border-dashed border-accent-700/50 bg-primary-950/40 p-10 text-center">
-                    <p class="text-lg text-text-muted">Zatím tu nikdo nenabízí hraní. Můžeš být první.</p>
-                </div>
-            }
-            else
-            {
-                <ul class="grid grid-cols-2 md:grid-cols-4 gap-4">
-                    @foreach (PlayerListItem player in players)
-                    {
-                        <li>
-                            <a href="@($"/players/{player.ProfileId}")"
-                               class="relative block group rounded-lg overflow-hidden bg-primary-900 aspect-square focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-400">
-                                @if (player.ProfileImageId is not null)
-                                {
-                                    <img src="@ImageUrls.For(player.ProfileImageId)" alt=""
-                                         loading="lazy" class="absolute inset-0 w-full h-full object-cover transition-transform duration-300 group-hover:scale-105 motion-reduce:transition-none"/>
-                                }
-                                else
-                                {
-                                    <div class="absolute inset-0 bg-linear-to-br from-accent-700/40 to-accent-900/20 flex items-center justify-center">
-                                        <span class="text-4xl font-bold text-accent-400">@NavbarMenu.Initial(player.DisplayName)</span>
-                                    </div>
-                                }
-                                <div class="absolute inset-0 bg-linear-to-t from-black/80 via-black/10 to-transparent"></div>
-                                @if (player.Rating is { } rating)
-                                {
-                                    <div class="absolute top-2 right-2 inline-flex items-center gap-1 rounded-full bg-black/60 px-2 py-0.5 text-sm font-semibold text-amber-300"
-                                         title="@CzechLabels.Recommendations(rating.Count)">
-                                        ★ @CzechLabels.Rating(rating.Average)
-                                    </div>
-                                }
-                                <div class="absolute inset-x-0 bottom-0 p-3 md:p-4">
-                                    <p class="font-bold text-lg break-words">@player.DisplayName</p>
-                                    @if (!string.IsNullOrWhiteSpace(player.Description))
-                                    {
-                                        <p class="text-sm text-text-muted line-clamp-2">@player.Description</p>
-                                    }
-                                </div>
-                            </a>
-                        </li>
-                    }
-                </ul>
-            }
-        </div>
-    </section>
-
-    @* The order flow as OrderStatus and ProcessOrderTimeouts implement it. *@
-    <section aria-labelledby="home-how">
-        <h2 id="home-how" class="text-2xl md:text-3xl font-bold tracking-tight">Jak to funguje</h2>
-        <ol class="mt-6 grid gap-8 md:grid-cols-3">
-            <li class="border-t border-primary-700 pt-4">
-                <p class="text-4xl font-extrabold text-accent-500" aria-hidden="true">1</p>
-                <h3 class="mt-2 text-lg font-semibold">Vyber si hráče nebo službu</h3>
-                <p class="mt-1 text-text-muted">Podle hry, ranku a toho, jestli chceš hrát naplno, nebo pro zábavu.</p>
-            </li>
-            <li class="border-t border-primary-700 pt-4">
-                <p class="text-4xl font-extrabold text-accent-500" aria-hidden="true">2</p>
-                <h3 class="mt-2 text-lg font-semibold">Objednej za Goiny</h3>
-                <p class="mt-1 text-text-muted">Goiny počkají stranou. Když hráč objednávku včas nepřijme, vrátí se ti.</p>
-            </li>
-            <li class="border-t border-primary-700 pt-4">
-                <p class="text-4xl font-extrabold text-accent-500" aria-hidden="true">3</p>
-                <h3 class="mt-2 text-lg font-semibold">Zahrajte si</h3>
-                <p class="mt-1 text-text-muted">Hráč dostane Goiny, až potvrdíš, že je hotovo. Když něco nesedí, nahlas problém a rozhodne admin.</p>
-            </li>
-        </ol>
-    </section>
-
-    <section class="rounded-2xl border border-accent-800/60 bg-accent-950/40 p-6 md:p-10 flex flex-col md:flex-row md:items-center gap-6 justify-between"
-             aria-labelledby="home-offer">
-        <div>
-            <h2 id="home-offer" class="text-2xl md:text-3xl font-bold tracking-tight">Hraješ rád s lidmi?</h2>
-            <p class="mt-2 max-w-xl text-text-muted">Nabízej hraní, coaching nebo pokec u hry a dostávej za to Goiny.</p>
-        </div>
-        <AuthorizeView>
-            <Authorized>
-                @if (ActiveProfiles.View?.Player is not null)
-                {
-                    <a href="/profile?type=Player#services" class="@OfferButtonClass">Upravit moje služby</a>
-                }
-                else
-                {
-                    <a href="/profile?create=Player" class="@OfferButtonClass">Vytvořit profil hráče</a>
-                }
-            </Authorized>
-            <NotAuthorized>
-                <a href="/register" class="@OfferButtonClass">Zaregistrovat se</a>
-            </NotAuthorized>
-        </AuthorizeView>
-    </section>
+        }
+    </div>
 </div>
 
-@code {
-    private const int RecommendedCount = 4;
+@if (ProfileId is { } openProfileId)
+{
+    <PlayerDetailModal ProfileId="openProfileId" OnClose="ClosePlayer"/>
+}
 
-    private const string OfferButtonClass =
-        "shrink-0 self-start md:self-auto rounded-lg bg-accent-600 px-6 py-3 font-semibold text-white transition-colors hover:bg-accent-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-300 focus-visible:ring-offset-2 focus-visible:ring-offset-primary-950";
+@code {
+    /// <summary>Below this many players the grid invites the visitor to become one.</summary>
+    private const int FewPlayers = 8;
+
+    private const string GridClass = "grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5";
+
+    private static readonly GenderGroup[] Groups = [GenderGroup.Women, GenderGroup.Men, GenderGroup.Others];
 
     private readonly CancellationTokenSource disposed = new();
-    private IReadOnlyList<PlayerListItem>? players;
+    private GenderSections<PlayerListItem>.Section? section;
+    private CancellationTokenSource? debounce;
+    private (string? Game, GenderGroup? Gender)? loadedFilters;
+    private int loadNumber;
+    private bool isLoading;
     private string? errorMessage;
     private string searchText = string.Empty;
-    private string gameKey = string.Empty;
 
-    protected override async Task OnInitializedAsync()
+    /// <summary>
+    ///     Gets or sets the player whose popup is open (from /players/{id}), or <see langword="null" />.
+    /// </summary>
+    [Parameter]
+    public Guid? ProfileId { get; set; }
+
+    /// <summary>
+    ///     Gets or sets the game key from the address; unknown keys are ignored.
+    /// </summary>
+    [SupplyParameterFromQuery(Name = "game")]
+    public string? GameQuery { get; set; }
+
+    /// <summary>
+    ///     Gets or sets the gender group from the address; unknown values mean everyone.
+    /// </summary>
+    [SupplyParameterFromQuery(Name = "gender")]
+    public string? GenderQuery { get; set; }
+
+    private Game? Game => GameCatalog.Find(GameQuery);
+
+    private GenderGroup? Gender => PlayersLink.Group(GenderQuery);
+
+    private bool HasSearch => !string.IsNullOrWhiteSpace(searchText);
+
+    private bool IsPlayer => ActiveProfiles.View?.Player is not null;
+
+    private string EmptyTitle => HasSearch ? $"Nikoho s přezdívkou „{searchText.Trim()}“ jsme nenašli"
+        : Game is { } filtered && Gender is not null ? $"{filtered.Name} v této skupině zatím nikdo nenabízí"
+        : Game is { } game ? $"{game.Name} tu zatím nikdo nenabízí"
+        : Gender is not null ? "V této skupině zatím nikdo není"
+        : "Zatím tu nikdo nenabízí hraní. Buď první!";
+
+    protected override void OnInitialized()
     {
-        // The offer button depends on whether the user has a player profile; NavMenu loads the profiles.
+        // The invitation depends on whether the visitor is a player already; NavMenu loads the profiles.
         ActiveProfiles.Changed += OnProfilesChanged;
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        // Opening or closing the popup changes only ProfileId; reload when a filter changes.
+        if (loadedFilters != (Game?.Key, Gender))
+        {
+            loadedFilters = (Game?.Key, Gender);
+            await LoadAsync();
+        }
+    }
+
+    private async Task OnSearchChanged()
+    {
+        // Wait until the user stops typing; a newer keystroke cancels the pending search.
+        debounce?.Cancel();
+        debounce = CancellationTokenSource.CreateLinkedTokenSource(disposed.Token);
+        CancellationToken token = debounce.Token;
 
         try
         {
-            // Called in-process (no HTTP round trip through the public URL).
-            Result<PagedResult<PlayerListItem>> result = await SearchPlayersHandler.Handle(
-                new SearchPlayersQuery { Page = 1, PageSize = RecommendedCount },
-                disposed.Token);
+            await Task.Delay(300, token);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
 
-            if (result.IsSuccess)
+        await LoadAsync();
+    }
+
+    private async Task ClearFiltersAsync()
+    {
+        searchText = string.Empty;
+        if (Game is null && Gender is null)
+        {
+            await LoadAsync();
+        }
+        else
+        {
+            Navigation.NavigateTo("/");
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        // Filters can change faster than the database answers; only the latest load may show its result.
+        int number = ++loadNumber;
+        isLoading = true;
+        GenderSections<PlayerListItem>.Section loaded = new(Gender, GenderSections<PlayerListItem>.PageSize, preview: false);
+        string? error = await TryLoadNextAsync(loaded);
+        if (number == loadNumber)
+        {
+            section = loaded;
+            errorMessage = error;
+            isLoading = false;
+        }
+    }
+
+    private async Task LoadMoreAsync()
+    {
+        if (section is { } current)
+        {
+            string? error = await TryLoadNextAsync(current);
+            if (section == current)
             {
-                players = result.Value.Items;
+                errorMessage = error;
             }
-            else
-            {
-                errorMessage = $"Hráče se nepodařilo načíst: {result.Error?.Message}";
-            }
+        }
+    }
+
+    private async Task<string?> TryLoadNextAsync(GenderSections<PlayerListItem>.Section target)
+    {
+        string? gameKey = Game?.Key;
+        string search = searchText;
+        try
+        {
+            // Called in-process (no HTTP round trip through the public URL).
+            return await target.LoadNextAsync((group, page, pageSize) => SearchPlayersHandler.Handle(
+                new SearchPlayersQuery { Search = search, Gender = group, GameKey = gameKey, Page = page, PageSize = pageSize },
+                disposed.Token));
         }
         catch (OperationCanceledException)
         {
             // The page was left while loading.
+            return null;
         }
         catch (Exception ex)
         {
-            errorMessage = $"Hráče se nepodařilo načíst: {ex.Message}";
+            return $"Hráče se nepodařilo načíst: {ex.Message}";
         }
     }
 
-    private void Search()
+    private void ClosePlayer()
     {
-        Navigation.NavigateTo(ServicesLink.For(searchText, gameKey));
+        Navigation.NavigateTo(PlayersLink.For(Game?.Key, Gender));
     }
 
     private void OnProfilesChanged()
@@ -243,10 +266,17 @@
         _ = InvokeAsync(StateHasChanged);
     }
 
+    private static string ChipClass(bool active) => "shrink-0 whitespace-nowrap rounded-full border px-3 py-1.5 text-sm font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-400 "
+        + (active ? "border-accent-600 bg-accent-600 text-white" : "border-primary-700 text-text-muted hover:border-accent-500 hover:text-text-default");
+
+    private static string TabClass(bool active) => "-mb-px border-b-2 py-2 transition-colors "
+        + (active ? "border-accent-500 text-text-default" : "border-transparent text-text-muted hover:text-text-default");
+
     public void Dispose()
     {
         ActiveProfiles.Changed -= OnProfilesChanged;
         disposed.Cancel();
         disposed.Dispose();
+        debounce?.Dispose();
     }
 }
