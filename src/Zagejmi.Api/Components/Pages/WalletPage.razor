@@ -111,12 +111,12 @@
                             </div>
                             <div class="text-right whitespace-nowrap">
                                 <p class="font-semibold @(item.TotalChange >= 0 ? "text-emerald-400" : "text-red-400")">
-                                    @Signed(item.TotalChange)
+                                    @CzechLabels.SignedGoins(item.TotalChange)
                                 </p>
                                 @if (wallet.Profile == ProfileType.Customer && item.PaidChange != 0 && item.BonusChange != 0)
                                 {
                                     <p class="text-xs text-text-muted">
-                                        zaplacené @Signed(item.PaidChange), bonus @Signed(item.BonusChange)
+                                        zaplacené @CzechLabels.SignedGoins(item.PaidChange), bonus @CzechLabels.SignedGoins(item.BonusChange)
                                     </p>
                                 }
                                 else if (wallet.Profile == ProfileType.Customer && item.BonusChange != 0)
@@ -248,11 +248,6 @@
     private void OnWalletChanged()
     {
         _ = InvokeAsync(StateHasChanged);
-    }
-
-    private static string Signed(long amount)
-    {
-        return amount > 0 ? $"+{CzechLabels.Goins(amount)}" : CzechLabels.Goins(amount);
     }
 
     public void Dispose()

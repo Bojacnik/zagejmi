@@ -30,7 +30,6 @@ public static class NavbarMenu
     [
         .. PublicItems[..^1],
         new("/orders", "Objednávky", "Orders"),
-        new("/wallet", "Peněženka", "Wallets"),
         About,
     ];
 
@@ -44,7 +43,7 @@ public static class NavbarMenu
     ];
 
     /// <summary>
-    ///     Gets the main pages for the visitor. The profile is not one of them: it is in the user menu.
+    ///     Gets the main pages for the visitor. The profile and the wallet are not among them: they have their own menus.
     /// </summary>
     /// <param name="isAuthenticated">Whether the visitor is signed in.</param>
     /// <returns>The nav bar links, in order.</returns>

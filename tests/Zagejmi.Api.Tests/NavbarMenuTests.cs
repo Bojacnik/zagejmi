@@ -18,10 +18,10 @@ public sealed class NavbarMenuTests
     private static readonly Guid PlayerImage = Guid.Parse("0195c3a4-0000-7000-8000-0000000000bb");
 
     [Fact]
-    public void Signed_in_users_get_the_main_pages_without_profil()
+    public void Signed_in_users_get_the_main_pages_without_profile_and_wallet()
     {
-        Assert.Equal(["/", "/orders", "/wallet", "/about"], NavbarMenu.Items(isAuthenticated: true).Select(i => i.Href));
-        Assert.Equal(["Hráči", "Objednávky", "Peněženka", "O nás"], NavbarMenu.Items(isAuthenticated: true).Select(i => i.Label));
+        Assert.Equal(["/", "/orders", "/about"], NavbarMenu.Items(isAuthenticated: true).Select(i => i.Href));
+        Assert.Equal(["Hráči", "Objednávky", "O nás"], NavbarMenu.Items(isAuthenticated: true).Select(i => i.Label));
     }
 
     [Fact]

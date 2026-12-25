@@ -1,0 +1,208 @@
+@using Zagejmi.Api.Localization
+@using Zagejmi.Application.Wallets.Abstractions
+@using Zagejmi.Application.Wallets.GetWallet
+@using Zagejmi.Application.Wallets.GetWalletHistory
+@using Zagejmi.Shared
+@inject WalletStateService Wallet
+@inject ActiveProfileService ActiveProfiles
+@inject GetWalletHistoryHandler GetWalletHistoryHandler
+@inject NavigationManager Navigation
+@implements IDisposable
+
+@* The wallet in the top bar: the balance of the active profile, and an overview with the latest movements on click. *@
+<div class="relative shrink-0" @onkeydown="OnKeyDown">
+    <button type="button" @onclick="ToggleAsync" aria-haspopup="dialog" aria-controls="wallet-menu"
+            aria-expanded="@(isOpen ? "true" : "false")" title="Peněženka"
+            class="flex h-10 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-sm font-semibold text-amber-200 transition-colors hover:border-amber-400 hover:text-amber-100 @(isOpen || IsCurrentPage ? "border-amber-400 bg-accent-800/50" : "border-amber-500/40 bg-primary-950/70")">
+        <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+             viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M18 7V5a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h14a1 1 0 0 1 1 1v3"/>
+            <path d="M3 6v12a2 2 0 0 0 2 2h14a1 1 0 0 0 1-1v-3"/>
+            <path d="M21 12h-4a2 2 0 0 0 0 4h4z"/>
+        </svg>
+        <span class="sr-only">Peněženka</span>
+        @if (Wallet.Current is { } current)
+        {
+            <span>@current.Balance.ToString("N0")</span>
+            <span class="sr-only">@CzechLabels.GoinUnit(current.Balance)</span>
+        }
+    </button>
+
+    @if (isOpen)
+    {
+        @* Clicking anywhere else closes the overview. *@
+        <button type="button" aria-label="Zavřít přehled peněženky" tabindex="-1" @onclick="Close"
+                class="fixed inset-0 z-30 h-dvh w-full cursor-default"></button>
+        <div id="wallet-menu" role="dialog" aria-label="Přehled peněženky"
+             class="modal-pop-in fixed inset-x-2 top-16 z-40 mt-2 max-h-[calc(100dvh-5rem)] overflow-y-auto rounded-2xl border border-accent-800/50 bg-primary-950 p-4 shadow-2xl shadow-black/60 sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:w-80">
+            @if (Wallet.Current is { } wallet)
+            {
+                <p class="text-sm text-text-muted">Zůstatek</p>
+                <p class="mt-1 flex items-center gap-2 font-display text-3xl font-bold leading-none text-amber-200">
+                    <GoinIcon Class="w-8 h-8"/> @CzechLabels.Goins(wallet.Balance)
+                </p>
+                @if (wallet.BonusBalance > 0)
+                {
+                    <p class="mt-2 text-sm text-text-muted">@BonusNote(wallet)</p>
+                }
+            }
+            else
+            {
+                <p class="text-sm text-text-muted">Zůstatek se nepodařilo načíst. Zkus to za chvíli znovu.</p>
+            }
+
+            <h2 class="mt-4 border-t border-accent-800/40 pt-3 font-bold text-text-default">Poslední pohyby</h2>
+            @if (movements is null)
+            {
+                <p class="mt-1 text-sm text-text-muted">@(isLoading ? "Načítáme…" : "Pohyby se nepodařilo načíst.")</p>
+            }
+            else if (movements.Count == 0)
+            {
+                <p class="mt-1 text-sm text-text-muted">Zatím tu nejsou žádné pohyby.</p>
+            }
+            else
+            {
+                <ul class="mt-1">
+                    @foreach (WalletHistoryItem item in movements)
+                    {
+                        <li class="flex items-start justify-between gap-3 py-1.5 text-sm">
+                            <div class="min-w-0">
+                                <p class="truncate text-text-default" title="@item.Description">@item.Description</p>
+                                <p class="text-xs text-text-muted">@CzechLabels.InPragueTime(item.CreatedAt).ToString("d. M. yyyy")</p>
+                            </div>
+                            <span class="shrink-0 whitespace-nowrap font-semibold @(item.TotalChange >= 0 ? "text-emerald-400" : "text-red-400")">@CzechLabels.SignedGoins(item.TotalChange)</span>
+                        </li>
+                    }
+                </ul>
+            }
+
+            <a href="/wallet" @onclick="Close"
+               class="mt-3 flex min-h-11 items-center justify-center rounded-xl bg-accent-600 px-4 font-semibold text-text-default transition-colors hover:bg-accent-700">
+                Otevřít peněženku
+            </a>
+        </div>
+    }
+</div>
+
+@code {
+
+    private const int ShownMovements = 4;
+
+    private IReadOnlyList<WalletHistoryItem>? movements;
+    private bool isOpen;
+    private bool isLoading;
+    private int version;
+
+    /// <summary>
+    ///     Gets or sets a value indicating whether the wallet page is open, which highlights the button.
+    /// </summary>
+    [Parameter]
+    public bool IsCurrentPage { get; set; }
+
+    /// <summary>
+    ///     Gets or sets the callback for the overview opening, so the top bar can close its other panels.
+    /// </summary>
+    [Parameter]
+    public EventCallback OnOpened { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        Wallet.Changed += OnChanged;
+        Navigation.LocationChanged += OnLocationChanged;
+
+        if (Wallet.Current is null)
+        {
+            await Wallet.RefreshAsync();
+        }
+    }
+
+    private async Task ToggleAsync()
+    {
+        if (isOpen)
+        {
+            Close();
+            return;
+        }
+
+        isOpen = true;
+        isLoading = true;
+        movements = null;
+        int myVersion = ++version;
+        await OnOpened.InvokeAsync();
+
+        try
+        {
+            // The balance may be older than the movements below it (e.g. an order finished in the meantime).
+            await Wallet.RefreshAsync();
+            if (ActiveProfiles.View is not { } view)
+            {
+                return;
+            }
+
+            Result<WalletHistoryPage> page = await GetWalletHistoryHandler.Handle(
+                new GetWalletHistoryQuery(view.UserId, ActiveProfiles.Active, 0, ShownMovements));
+
+            // Closed and opened again meanwhile: the newer opening shows its own result.
+            if (myVersion == version && page.IsSuccess)
+            {
+                movements = page.Value.Items;
+            }
+        }
+        finally
+        {
+            if (myVersion == version)
+            {
+                isLoading = false;
+            }
+        }
+    }
+
+    private void Close()
+    {
+        isOpen = false;
+    }
+
+    private void OnKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape")
+        {
+            Close();
+        }
+    }
+
+    private static string BonusNote(WalletView wallet)
+    {
+        string bonus = $"Z toho bonus {CzechLabels.Goins(wallet.BonusBalance)}";
+        if (wallet.ActiveBonuses.Count == 0)
+        {
+            return bonus + ".";
+        }
+
+        BonusBatchView next = wallet.ActiveBonuses[0];
+        string until = $"platí do {CzechLabels.InPragueTime(next.ExpiresAt):d. M. yyyy}.";
+        return wallet.ActiveBonuses.Count == 1
+            ? $"{bonus}, {until}"
+            : $"{bonus}. Nejbližší {CzechLabels.Goins(next.Remaining)} {until}";
+    }
+
+    private void OnChanged()
+    {
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        _ = InvokeAsync(() =>
+        {
+            Close();
+            StateHasChanged();
+        });
+    }
+
+    public void Dispose()
+    {
+        Wallet.Changed -= OnChanged;
+        Navigation.LocationChanged -= OnLocationChanged;
+    }
+
+}

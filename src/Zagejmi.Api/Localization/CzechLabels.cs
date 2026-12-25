@@ -101,6 +101,16 @@ public static class CzechLabels
     }
 
     /// <summary>
+    ///     Formats a change of a balance: like <see cref="Goins" />, with a plus sign for an increase.
+    /// </summary>
+    /// <param name="amount">The change.</param>
+    /// <returns>For example „+199 Goinů“ or „-20 Goinů“.</returns>
+    public static string SignedGoins(long amount)
+    {
+        return amount > 0 ? $"+{Goins(amount)}" : Goins(amount);
+    }
+
+    /// <summary>
     ///     Gets the Czech form of the word "Goin" that goes with an amount: Goin, Goiny or Goinů.
     /// </summary>
     /// <param name="amount">The amount.</param>
