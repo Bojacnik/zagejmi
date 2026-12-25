@@ -15,6 +15,14 @@
 @inject NavigationManager Navigation
 
 <PageTitle>Zagejmi – najdi parťáka na další hru</PageTitle>
+<HeadContent>
+    @* An open player replaces these with their own (PlayerDetailModal). *@
+    <meta name="description" content="@SiteDescription"/>
+    <meta property="og:site_name" content="Zagejmi"/>
+    <meta property="og:type" content="website"/>
+    <meta property="og:title" content="Najdi parťáka na další hru"/>
+    <meta property="og:description" content="@SiteDescription"/>
+</HeadContent>
 
 @* The home page is the player catalog (docs/superpowers/specs/2026-12-24-player-catalog-home-design.md); what Zagejmi
    is and how it works is on /about. Game and gender live in the address, so they can be shared and Back works.
@@ -113,6 +121,8 @@
 @code {
     /// <summary>Below this many players the grid invites the visitor to become one.</summary>
     private const int FewPlayers = 8;
+
+    private const string SiteDescription = "Vyber si, s kým si zahraješ, kdo tě potrénuje na rank nebo s kým jen pokecáš u hry.";
 
     private const string GridClass = "grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5";
 

@@ -21,6 +21,16 @@
     orders are listed by ServiceReviewsList.
 *@
 
+@if (view is { TotalCount: 0 } empty && empty.Eligibility != ReviewEligibility.CanReview)
+{
+    @* Nothing to read or write yet: one line for recommendations and reviews together. *@
+    <p class="px-6 sm:px-8 py-5 border-t border-accent-800/40 text-sm text-text-muted">
+        @(ServiceReviewCount is 0 or null ? "Zatím bez recenzí a doporučení." : "Zatím bez doporučení.")
+        @(empty.Eligibility == ReviewEligibility.OwnProfile ? null : "Napsat je můžeš po dokončené objednávce.")
+    </p>
+}
+else
+{
 <section class="px-6 sm:px-8 py-6 border-t border-accent-800/40" aria-labelledby="recommendations-title">
     <div class="flex flex-wrap items-baseline justify-between gap-3">
         <h3 id="recommendations-title" class="text-xl font-bold text-text-default">Doporučení</h3>
@@ -49,11 +59,11 @@
         {
             case ReviewEligibility.SignedOut:
                 <p class="mt-4 text-sm text-text-muted">
-                    Doporučení můžete napsat po <a href="/login" class="text-accent-300 hover:underline">přihlášení</a> a dokončené objednávce.
+                    Doporučení můžeš napsat po <a href="/login" class="text-accent-300 hover:underline">přihlášení</a> a dokončené objednávce.
                 </p>
                 break;
             case ReviewEligibility.GhostMode:
-                <p class="mt-4 text-sm text-text-muted">V režimu ducha doporučení jen čtete. Pro napsání režim ducha vypněte.</p>
+                <p class="mt-4 text-sm text-text-muted">V režimu ducha doporučení jen čteš. Pro napsání režim ducha vypni.</p>
                 break;
             case ReviewEligibility.NoCompletedOrder:
                 <p class="mt-4 text-sm text-text-muted">Doporučení můžeš napsat po první dokončené objednávce u tohoto profilu (nestačí objednávka zaplacená jen bonusem).</p>
@@ -61,13 +71,13 @@
             case ReviewEligibility.CanReview when ActiveProfiles.Active != ProfileType.Customer:
                 <p class="mt-4 text-sm text-text-muted">
                     Doporučení se píší za profil @CzechLabels.Role(ProfileType.Customer, ActiveProfiles.GrammaticalGender).
-                    Přepněte se na něj v horní liště.
+                    Přepni se na něj v horní liště.
                 </p>
                 break;
             case ReviewEligibility.CanReview:
                 <form class="mt-4 rounded-xl border border-accent-800/40 bg-primary-900/60 p-4 space-y-3"
                       @onsubmit="SaveAsync" @onsubmit:preventDefault>
-                    <p class="text-sm font-medium text-text-default">@(view.Mine is null ? "Doporučili byste tento profil ostatním?" : "Vaše doporučení")</p>
+                    <p class="text-sm font-medium text-text-default">@(view.Mine is null ? "Doporučíš tento profil ostatním?" : "Tvoje doporučení")</p>
 
                     <StarInput @bind-Value="rating"/>
 
@@ -75,7 +85,7 @@
                         <label for="review-comment" class="sr-only">Text doporučení</label>
                         <textarea id="review-comment" @bind="comment" @bind:event="oninput" rows="3"
                                   maxlength="@PlayerReview.CommentMaxLength"
-                                  placeholder="Co byste o něm nebo o ní řekli ostatním? (nepovinné)"
+                                  placeholder="Co mají ostatní vědět? (nepovinné)"
                                   class="w-full rounded-lg bg-primary-950 border border-accent-800/70 px-3 py-2 text-text-default placeholder:text-text-muted/60"></textarea>
                         <p class="text-xs text-text-muted text-right">@(comment?.Length ?? 0) / @PlayerReview.CommentMaxLength</p>
                     </div>
@@ -164,6 +174,7 @@
         }
     }
 </section>
+}
 
 @code {
     private const int PageSize = 10;
@@ -200,6 +211,12 @@
     [Parameter]
     [EditorRequired]
     public Guid ProfileId { get; set; }
+
+    /// <summary>
+    ///     Gets or sets how many order reviews the player has, or <see langword="null" /> until that is known.
+    /// </summary>
+    [Parameter]
+    public int? ServiceReviewCount { get; set; }
 
     protected override async Task OnInitializedAsync()
     {

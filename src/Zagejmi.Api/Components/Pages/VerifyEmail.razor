@@ -83,8 +83,8 @@
             {
                 isSuccess = true;
                 message = result.Value > 0
-                    ? $"E-mail je ověřený a na váš zákaznický účet jsme připsali bonus {CzechLabels.Goins(result.Value)}. Teď se můžete přihlásit."
-                    : "E-mail je ověřený. Teď se můžete přihlásit.";
+                    ? $"E-mail je ověřený a na tvůj zákaznický účet jsme připsali bonus {CzechLabels.Goins(result.Value)}. Teď se můžeš přihlásit."
+                    : "E-mail je ověřený. Teď se můžeš přihlásit.";
             }
             else
             {
@@ -94,7 +94,7 @@
         catch (Exception)
         {
             isSuccess = false;
-            message = "E-mail teď nejde ověřit. Zkuste to prosím později.";
+            message = "E-mail teď nejde ověřit. Zkus to prosím později.";
         }
         finally
         {

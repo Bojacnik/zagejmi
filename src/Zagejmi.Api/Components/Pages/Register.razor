@@ -16,7 +16,7 @@
 
         <header class="text-center">
             <h1 class="text-4xl font-bold text-gray-100">Vytvořit účet</h1>
-            <p class="text-gray-400 mt-2">Každý účet je zároveň zákaznický. Profil hráče si můžete přidat později.</p>
+            <p class="text-gray-400 mt-2">Každý účet je zároveň zákaznický. Profil hráče si můžeš přidat později.</p>
         </header>
 
         @if (!string.IsNullOrEmpty(ErrorMessage))
@@ -59,6 +59,7 @@
                 <label for="gender" class="block text-sm font-medium text-gray-300 mb-1">Pohlaví</label>
                 <select id="gender" @bind="registerModel.Gender" @bind:after="OnGenderChanged" disabled="@IsSubmitting"
                         class="@InputClass">
+                    <option value="">Vyber…</option>
                     @foreach (Gender option in GenderOptions)
                     {
                         <option value="@option">@CzechLabels.GenderLabel(option)</option>
@@ -69,7 +70,7 @@
             @if (NeedsGrammaticalGenderChoice)
             {
                 <fieldset class="space-y-2">
-                    <legend class="text-sm font-medium text-gray-300 mb-1">Jak vás máme oslovovat?</legend>
+                    <legend class="text-sm font-medium text-gray-300 mb-1">Jak tě máme oslovovat?</legend>
                     @foreach (GrammaticalGender option in Enum.GetValues<GrammaticalGender>())
                     {
                         <label class="flex items-center gap-2 text-gray-200 text-sm cursor-pointer">
@@ -97,9 +98,9 @@
                 }
             </button>
             <div class="text-center">
-                <a href="/login"
+                <a href="@ReturnLink.To("/login", ReturnUrl)"
                    class="text-sm font-medium text-accent-400 hover:text-accent-300 hover:underline transition-colors @(IsSubmitting ? "pointer-events-none" : "")">
-                    Už máte účet? Přihlaste se.
+                    Už máš účet? Přihlas se.
                 </a>
             </div>
         </div>
@@ -108,11 +109,17 @@
 
 @code {
     private const string InputClass =
-        "w-full px-4 py-3 bg-gray-200 border-2 border-gray-300 rounded-lg text-black placeholder:text-gray-500 focus:ring-2 focus:ring-accent-500 focus:border-accent-500 outline-hidden transition-all";
+        "w-full px-4 py-3 bg-primary-950 border border-accent-800/70 rounded-lg text-text-default placeholder:text-text-muted focus:ring-2 focus:ring-accent-500 focus:border-accent-500 outline-hidden transition-all";
 
     private static readonly Gender[] GenderOptions = [Gender.Female, Gender.Male, Gender.Other, Gender.Unknown];
 
     private readonly RegisterModel registerModel = new();
+
+    /// <summary>
+    ///     Gets or sets where the visitor was going (kept for the sign-in after the registration).
+    /// </summary>
+    [SupplyParameterFromQuery]
+    private string? ReturnUrl { get; set; }
 
     private string? ErrorMessage { get; set; }
 
@@ -139,9 +146,16 @@
             return;
         }
 
+        // Never preselected: whoever overlooked it would end up in the wrong group of the catalog.
+        if (registerModel.Gender is not { } gender)
+        {
+            ErrorMessage = "Vyber pohlaví. Pokud ho nechceš uvádět, vyber „Nechci uvádět“.";
+            return;
+        }
+
         if (NeedsGrammaticalGenderChoice && registerModel.GrammaticalGender is null)
         {
-            ErrorMessage = "Vyberte, zda vás máme oslovovat v mužském, nebo v ženském rodě.";
+            ErrorMessage = "Vyber, jestli tě máme oslovovat v mužském, nebo v ženském rodě.";
             return;
         }
 
@@ -153,7 +167,7 @@
                 Email = registerModel.Email,
                 UserName = registerModel.Username,
                 Password = registerModel.Password,
-                Gender = registerModel.Gender,
+                Gender = gender,
                 GrammaticalGender = registerModel.GrammaticalGender,
             };
 
@@ -164,7 +178,7 @@
                 return;
             }
 
-            NavigationManager.NavigateTo($"/login?registered=1&email={Uri.EscapeDataString(command.Email.Trim())}");
+            NavigationManager.NavigateTo(ReturnLink.To($"/login?registered=1&email={Uri.EscapeDataString(command.Email.Trim())}", ReturnUrl));
         }
         finally
         {
@@ -182,7 +196,7 @@
 
         public string PasswordAgain { get; set; } = string.Empty;
 
-        public Gender Gender { get; set; } = Gender.Female;
+        public Gender? Gender { get; set; }
 
         public GrammaticalGender? GrammaticalGender { get; set; }
     }

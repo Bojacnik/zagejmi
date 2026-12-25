@@ -126,23 +126,23 @@ public sealed partial class EmailVerificationMailer
 
         string link = this.linkFactory.Create(user.Id, token);
         string bonus = this.walletOptions.SignUpBonus > 0
-            ? $"<p>Po ověření vám na zákaznický účet připíšeme <strong>bonus {this.walletOptions.SignUpBonus} Goinů</strong>.</p>"
+            ? $"<p>Po ověření ti na zákaznický účet připíšeme <strong>bonus {this.walletOptions.SignUpBonus} Goinů</strong>.</p>"
             : string.Empty;
 
         string body =
             $"""
-             <p>Dobrý den, {WebUtility.HtmlEncode(user.AuthCredentials.UserName)},</p>
-             <p>děkujeme za registraci na Zagejmi. Svůj e-mail ověříte kliknutím na tento odkaz:</p>
+             <p>Ahoj {WebUtility.HtmlEncode(user.AuthCredentials.UserName)},</p>
+             <p>děkujeme za registraci na Zagejmi. Svůj e-mail ověříš kliknutím na tento odkaz:</p>
              <p><a href="{WebUtility.HtmlEncode(link)}">Ověřit e-mail</a></p>
              {bonus}
-             <p>Odkaz platí 24 hodin. Pokud jste se neregistrovali, tento e-mail ignorujte.</p>
+             <p>Odkaz platí 24 hodin. Pokud registrace nebyla od tebe, tento e-mail ignoruj.</p>
              """;
 
         try
         {
             await this.emailSender.SendEmailAsync(
                 user.AuthCredentials.Email,
-                "Ověřte svůj e-mail na Zagejmi",
+                "Ověř svůj e-mail na Zagejmi",
                 body,
                 cancellationToken);
 

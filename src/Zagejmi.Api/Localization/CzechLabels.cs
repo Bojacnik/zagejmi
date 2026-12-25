@@ -69,8 +69,8 @@ public static class CzechLabels
     public static string GrammaticalGenderLabel(GrammaticalGender gender)
     {
         return gender == GrammaticalGender.Feminine
-            ? "Ženský rod (např. „Hráčka“, „byla jste“)"
-            : "Mužský rod (např. „Hráč“, „byl jste“)";
+            ? "Ženský rod (např. „Hráčka“, „byla jsi“)"
+            : "Mužský rod (např. „Hráč“, „byl jsi“)";
     }
 
     /// <summary>

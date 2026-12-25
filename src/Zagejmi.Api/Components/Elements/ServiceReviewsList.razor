@@ -8,27 +8,19 @@
 
 @*
     Reviews of a player's completed orders (REVIEW-002), newest first, each with the service it was for. Written from
-    the customer's order list; one per completed order.
+    the customer's order list; one per completed order. Shows nothing without reviews: PlayerReviews below says so for
+    both kinds in one line.
 *@
 
+@if (total > 0)
+{
 <section class="px-6 sm:px-8 py-6 border-t border-accent-800/40" aria-labelledby="service-reviews-title">
     <div class="flex flex-wrap items-baseline justify-between gap-3">
         <h3 id="service-reviews-title" class="text-xl font-bold text-text-default">Recenze služeb</h3>
-        @if (total > 0)
-        {
-            <span class="text-sm text-text-muted">@CzechLabels.Reviews(total)</span>
-        }
+        <span class="text-sm text-text-muted">@CzechLabels.Reviews(total)</span>
     </div>
 
-    @if (reviews is null)
-    {
-        <p class="text-text-muted mt-4">Načítáme recenze…</p>
-    }
-    else if (reviews.Count == 0)
-    {
-        <p class="mt-4 text-text-muted">Zatím žádné recenze. Recenzi napíše zákazník po dokončené objednávce.</p>
-    }
-    else
+    @if (reviews is not null)
     {
         <ul class="mt-4 space-y-4">
             @foreach (ServiceReviewItem review in reviews)
@@ -71,6 +63,7 @@
         }
     }
 </section>
+}
 
 @code {
     private const int PageSize = 10;
@@ -86,6 +79,10 @@
     [Parameter, EditorRequired]
     public Guid ProfileId { get; set; }
 
+    /// <summary>Gets or sets the callback that gets the number of reviews once it is known.</summary>
+    [Parameter]
+    public EventCallback<int> OnLoaded { get; set; }
+
     protected override async Task OnParametersSetAsync()
     {
         if (loadedProfileId == ProfileId)
@@ -96,12 +93,14 @@
         loadedProfileId = ProfileId;
         page = 1;
         reviews = null;
+        total = 0;
         try
         {
             PagedResult<ServiceReviewItem> result =
                 await GetServiceReviewsHandler.Handle(new GetServiceReviewsQuery(ProfileId, 1, PageSize), disposed.Token);
             reviews = [.. result.Items];
             total = result.TotalCount;
+            await OnLoaded.InvokeAsync(total);
         }
         catch (OperationCanceledException)
         {

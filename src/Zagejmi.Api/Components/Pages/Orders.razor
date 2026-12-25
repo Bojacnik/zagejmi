@@ -44,7 +44,7 @@
     else if (Role == OrderRole.Player && ActiveProfiles.View is { Player: null })
     {
         <div class="rounded-lg border border-dashed border-accent-700/50 bg-primary-950/40 p-10 text-center">
-            <p class="text-text-muted">Zatím nenabízíte žádné služby. Profil, kde je přidáte, najdete v <a href="/profile" class="text-accent-300 hover:underline">Profilu</a>.</p>
+            <p class="text-text-muted">Zatím nenabízíš žádné služby. Přidáš je v <a href="/profile" class="text-accent-300 hover:underline">Profilu</a>.</p>
         </div>
     }
     else if (orders.Count == 0)
@@ -53,11 +53,11 @@
             <p class="text-text-muted">
                 @if (Role == OrderRole.Customer)
                 {
-                    <span>Zatím jste nic neobjednali. Vyberte si na stránce <a href="/services" class="text-accent-300 hover:underline">Služby</a>.</span>
+                    <span>Zatím tu nemáš žádnou objednávku. Vyber si na stránce <a href="/services" class="text-accent-300 hover:underline">Služby</a>.</span>
                 }
                 else
                 {
-                    <span>Vaše služby si zatím nikdo neobjednal.</span>
+                    <span>Tvoje služby si zatím nikdo neobjednal.</span>
                 }
             </p>
         </div>
@@ -123,7 +123,7 @@
         string? claim = user.FindFirstValue(ClaimTypes.NameIdentifier) ?? user.FindFirstValue("sub");
         if (!Guid.TryParse(claim, out userId))
         {
-            errorMessage = "Nepodařilo se zjistit, kdo jste. Přihlaste se prosím znovu.";
+            errorMessage = "Nepodařilo se zjistit, kdo jsi. Přihlas se prosím znovu.";
             return;
         }
 

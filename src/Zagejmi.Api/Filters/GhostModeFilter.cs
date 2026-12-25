@@ -19,7 +19,7 @@ public sealed class GhostModeFilter : IAsyncActionFilter
 {
     private static readonly string[] Value =
     [
-        "V režimu ducha můžete web pouze prohlížet. Pro tuto akci režim ducha vypněte."
+        "V režimu ducha si můžeš web jen prohlížet. Pro tuto akci režim ducha vypni."
     ];
 
     private readonly IUserRepository userRepository;

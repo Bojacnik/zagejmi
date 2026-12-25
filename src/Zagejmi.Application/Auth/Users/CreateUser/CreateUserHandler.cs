@@ -111,7 +111,7 @@ public class CreateUserHandler : IHandlerRequest<CreateUserCommand, Result<Guid>
         {
             return Result<Guid>.Failure(ErrorDetail.Validation(
                 "User.EmailInvalid",
-                "Zadejte platnou e-mailovou adresu."));
+                "Zadej platnou e-mailovou adresu."));
         }
 
         if (request.Password.Length < 8)

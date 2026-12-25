@@ -28,7 +28,7 @@ public sealed class VerifyEmailHandler : IHandlerRequest<VerifyEmailCommand, Res
 
     private static readonly ErrorDetail InvalidLink = ErrorDetail.Validation(
         "User.VerificationLinkInvalid",
-        "Ověřovací odkaz je neplatný nebo mu vypršela platnost. Na přihlašovací stránce si můžete poslat nový.");
+        "Ověřovací odkaz je neplatný nebo mu vypršela platnost. Na přihlašovací stránce si můžeš poslat nový.");
 
     private readonly IUserRepository userRepository;
     private readonly IProfileRepository profileRepository;

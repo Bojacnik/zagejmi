@@ -87,7 +87,7 @@ public sealed class AddPlayerServiceHandler : IHandlerRequest<AddPlayerServiceCo
         {
             return Result<Guid>.Failure(ErrorDetail.Validation(
                 "Service.Limit",
-                $"Můžete nabízet nejvýše {MaxServicesPerPlayer} služeb."));
+                $"Můžeš nabízet nejvýše {MaxServicesPerPlayer} služeb."));
         }
 
         Guid serviceId = Guid.CreateVersion7();

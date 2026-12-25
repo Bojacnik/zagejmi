@@ -21,7 +21,7 @@ internal static class ReviewAccess
     /// </summary>
     public static readonly ErrorDetail OwnProfile = new(
         "Review.OwnProfile",
-        "Svůj vlastní profil hodnotit nemůžete.",
+        "Svůj vlastní profil hodnotit nemůžeš.",
         ErrorType.Forbidden);
 
     /// <summary>
@@ -29,7 +29,7 @@ internal static class ReviewAccess
     /// </summary>
     public static readonly ErrorDetail NoCompletedOrder = ErrorDetail.Validation(
         "Review.NoCompletedOrder",
-        "Doporučení můžete napsat po první dokončené objednávce u tohoto profilu.");
+        "Doporučení můžeš napsat po první dokončené objednávce u tohoto profilu.");
 
     /// <summary>
     ///     Loads the author's customer profile and the reviewed player, and checks the user may review them.
@@ -75,7 +75,7 @@ internal static class ReviewAccess
         {
             return Result<(CustomerProfile, PlayerProfile)>.Failure(ErrorDetail.Validation(
                 "Customer.Missing",
-                "Recenze se píší za zákaznický profil, který zatím nemáte."));
+                "Recenze se píší za zákaznický profil, který zatím nemáš."));
         }
 
         return (author, player);

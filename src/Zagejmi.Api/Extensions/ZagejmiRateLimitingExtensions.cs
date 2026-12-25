@@ -91,8 +91,8 @@ public static class ZagejmiRateLimitingExtensions
                 }
 
                 string message = retryAfter is { } known
-                    ? $"Příliš mnoho požadavků. Zkuste to znovu za {AuthRateLimiter.FormatRetryAfter(known)}."
-                    : "Příliš mnoho požadavků. Zkuste to znovu později.";
+                    ? $"Příliš mnoho požadavků. Zkus to znovu za {AuthRateLimiter.FormatRetryAfter(known)}."
+                    : "Příliš mnoho požadavků. Zkus to znovu později.";
                 await context.HttpContext.Response.WriteAsJsonAsync(
                     new { code = "RateLimit.TooManyRequests", errors = new[] { message } },
                     cancellationToken);

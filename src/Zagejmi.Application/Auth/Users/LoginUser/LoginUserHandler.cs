@@ -22,7 +22,7 @@ public class LoginUserHandler : IHandlerRequest<LoginUserCommand, Result<LoginUs
     /// </summary>
     public static readonly ErrorDetail EmailNotVerified = ErrorDetail.Validation(
         "User.EmailNotVerified",
-        "Nejdříve ověřte svůj e-mail. Odkaz jsme vám poslali při registraci.");
+        "Nejdřív ověř svůj e-mail. Odkaz jsme ti poslali při registraci.");
 
     private static readonly ErrorDetail InvalidCredentials = ErrorDetail.Validation(
         "User.InvalidCredentials",
@@ -68,7 +68,7 @@ public class LoginUserHandler : IHandlerRequest<LoginUserCommand, Result<LoginUs
         {
             return Result<LoginUserResult>.Failure(ErrorDetail.Validation(
                 "User.CredentialsRequired",
-                "Zadejte uživatelské jméno nebo e-mail a heslo."));
+                "Zadej uživatelské jméno nebo e-mail a heslo."));
         }
 
         // Before the lookup and the (deliberately expensive) password check.

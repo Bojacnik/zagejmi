@@ -53,7 +53,7 @@ public sealed class CreatePlayerProfileHandler : IHandlerRequest<CreatePlayerPro
         {
             return Result<Guid>.Failure(new ErrorDetail(
                 "User.GhostMode",
-                "V režimu ducha můžete web pouze prohlížet. Pro tuto akci režim ducha vypněte.",
+                "V režimu ducha si můžeš web jen prohlížet. Pro tuto akci režim ducha vypni.",
                 ErrorType.Forbidden));
         }
 

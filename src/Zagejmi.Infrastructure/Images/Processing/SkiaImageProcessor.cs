@@ -27,11 +27,11 @@ internal sealed class SkiaImageProcessor : IImageProcessor
 
     private static readonly ErrorDetail NotAnImage = ErrorDetail.Validation(
         "Image.Invalid",
-        "Soubor není platný obrázek. Nahrajte prosím JPG, PNG nebo WebP.");
+        "Soubor není platný obrázek. Nahraj prosím JPG, PNG nebo WebP.");
 
     private static readonly ErrorDetail TooManyPixels = ErrorDetail.Validation(
         "Image.TooManyPixels",
-        "Obrázek má příliš velké rozměry. Zmenšete ho prosím pod 50 megapixelů.");
+        "Obrázek má příliš velké rozměry. Zmenši ho prosím pod 50 megapixelů.");
 
     private readonly SemaphoreSlim slots;
 
