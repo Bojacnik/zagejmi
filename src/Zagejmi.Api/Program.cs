@@ -31,6 +31,7 @@ using Zagejmi.Application.Orders;
 using Zagejmi.Application.Orders.ChangeOrder;
 using Zagejmi.Application.Orders.GetDisputedOrders;
 using Zagejmi.Application.Orders.GetOrders;
+using Zagejmi.Application.Orders.Messages;
 using Zagejmi.Application.Orders.Notices;
 using Zagejmi.Application.Orders.PlaceOrder;
 using Zagejmi.Application.Orders.ProcessOrderTimeouts;
@@ -186,6 +187,8 @@ public static class Program
         builder.Services.AddScoped<ProcessOrderTimeoutsHandler>();
         builder.Services.AddScoped<DeliverOrderNoticesHandler>();
         builder.Services.AddScoped<GetOrdersHandler>();
+        builder.Services.AddScoped<SendOrderMessageHandler>();
+        builder.Services.AddScoped<ReadOrderMessagesHandler>();
         builder.Services.AddScoped<GetDisputedOrdersHandler>();
 
         // Blazor (interactive server) UI

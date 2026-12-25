@@ -129,6 +129,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddScoped<IOrderRepository, OrderRepository>();
         services.AddHostedService<OrderTimeoutService>();
         services.AddScoped<IOrderNoticeRepository, OrderNoticeRepository>();
+        services.AddScoped<IOrderMessageRepository, OrderMessageRepository>();
         services.AddHostedService<OrderNoticeService>();
 
         return services;

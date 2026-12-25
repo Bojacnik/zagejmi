@@ -35,6 +35,7 @@ public sealed class DeleteUserHandler : IHandlerRequest<DeleteUserCommand, Resul
     private readonly IUserRepository userRepository;
     private readonly IProfileRepository profileRepository;
     private readonly IOrderRepository orderRepository;
+    private readonly IOrderMessageRepository messageRepository;
     private readonly OrderMoney orderMoney;
     private readonly IPasswordHasher passwordHasher;
     private readonly AuthRateLimiter rateLimiter;
@@ -46,6 +47,7 @@ public sealed class DeleteUserHandler : IHandlerRequest<DeleteUserCommand, Resul
     /// <param name="userRepository">The user repository.</param>
     /// <param name="profileRepository">The profile repository.</param>
     /// <param name="orderRepository">The order repository.</param>
+    /// <param name="messageRepository">The message repository.</param>
     /// <param name="orderMoney">Stores the cancellations with their refunds.</param>
     /// <param name="passwordHasher">The password hasher.</param>
     /// <param name="rateLimiter">Limits password guesses, together with sign-in attempts.</param>
@@ -54,6 +56,7 @@ public sealed class DeleteUserHandler : IHandlerRequest<DeleteUserCommand, Resul
         IUserRepository userRepository,
         IProfileRepository profileRepository,
         IOrderRepository orderRepository,
+        IOrderMessageRepository messageRepository,
         OrderMoney orderMoney,
         IPasswordHasher passwordHasher,
         AuthRateLimiter rateLimiter,
@@ -62,6 +65,7 @@ public sealed class DeleteUserHandler : IHandlerRequest<DeleteUserCommand, Resul
         this.userRepository = userRepository;
         this.profileRepository = profileRepository;
         this.orderRepository = orderRepository;
+        this.messageRepository = messageRepository;
         this.orderMoney = orderMoney;
         this.passwordHasher = passwordHasher;
         this.rateLimiter = rateLimiter;
@@ -123,6 +127,8 @@ public sealed class DeleteUserHandler : IHandlerRequest<DeleteUserCommand, Resul
                 return Result.Failure(OrdersChanged);
             }
         }
+
+        await this.messageRepository.RemoveFromClosedAsync(profileIds, cancellationToken);
 
         return Result.Success();
     }

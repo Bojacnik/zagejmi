@@ -16,6 +16,7 @@ using Zagejmi.Application.Auth.Users.EmailVerification;
 using Zagejmi.Application.Mail.Abstractions;
 using Zagejmi.Application.Orders;
 using Zagejmi.Application.Orders.Abstractions;
+using Zagejmi.Application.Orders.Messages;
 using Zagejmi.Application.Orders.Notices;
 using Zagejmi.Application.Profiles;
 using Zagejmi.Application.Profiles.Abstractions;
@@ -555,7 +556,7 @@ internal sealed class FakeAccessTokenRevocations : IAccessTokenRevocations
 ///     In-memory orders with the database's rules: a transition is saved only from the expected status, and the order
 ///     change and its money (posted through <see cref="FakeWalletRepository" />) succeed or fail together.
 /// </summary>
-internal sealed class FakeOrderRepository : IOrderRepository, IOrderNoticeRepository
+internal sealed class FakeOrderRepository : IOrderRepository, IOrderNoticeRepository, IOrderMessageRepository
 {
     private readonly FakeWalletRepository wallets;
 
@@ -567,6 +568,58 @@ internal sealed class FakeOrderRepository : IOrderRepository, IOrderNoticeReposi
     public Dictionary<Guid, OrderSnapshot> Stored { get; } = [];
 
     public List<StoredNotice> Notices { get; } = [];
+
+    public List<OrderMessage> Messages { get; } = [];
+
+    public Task<OrderMessageOutcome> AddAsync(OrderMessage message, CancellationToken cancellationToken = default)
+    {
+        if (!OrderMessage.CanWrite(this.Stored[message.OrderId].Status))
+        {
+            return Task.FromResult(OrderMessageOutcome.OrderClosed);
+        }
+
+        if (!this.Messages.Any(m => m.OrderId == message.OrderId && m.From == message.From && m.ReadAt is null))
+        {
+            OrderNotice notice = OrderNotices.For(message);
+            this.Notices.Add(new StoredNotice(message.OrderId, notice.Kind, notice.Recipient) { SendAfter = notice.SendAfter });
+        }
+
+        this.Messages.Add(message);
+        return Task.FromResult(OrderMessageOutcome.Saved);
+    }
+
+    public Task<IReadOnlyList<OrderMessage>> GetAsync(IReadOnlyCollection<Guid> orderIds, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<OrderMessage>>([.. this.Messages.Where(m => orderIds.Contains(m.OrderId))]);
+
+    public Task<bool> HasUnreadAsync(Guid orderId, OrderRole reader, CancellationToken cancellationToken = default) =>
+        Task.FromResult(this.Messages.Any(m => m.OrderId == orderId && m.From != reader && m.ReadAt is null));
+
+    // Whose messages may change comes from SQL and is covered by OrderRepositoryTests.
+    public Task MarkReadAsync(
+        IReadOnlyCollection<Guid> messageIds,
+        OrderRole reader,
+        Guid readerProfileId,
+        DateTimeOffset now,
+        CancellationToken cancellationToken = default)
+    {
+        for (int i = 0; i < this.Messages.Count; i++)
+        {
+            if (messageIds.Contains(this.Messages[i].Id) && this.Messages[i].From != reader)
+            {
+                this.Messages[i] = this.Messages[i] with { ReadAt = now };
+            }
+        }
+
+        return Task.CompletedTask;
+    }
+
+    public Task RemoveFromClosedAsync(IReadOnlyCollection<Guid> profileIds, CancellationToken cancellationToken = default)
+    {
+        this.Messages.RemoveAll(m => this.Stored[m.OrderId] is var o
+                                     && !OrderMessage.CanWrite(o.Status)
+                                     && profileIds.Contains(m.From == OrderRole.Customer ? o.CustomerProfileId : o.PlayerProfileId));
+        return Task.CompletedTask;
+    }
 
     Task<IReadOnlyList<DueOrderNotice>> IOrderNoticeRepository.GetDueAsync(DateTimeOffset now, int take, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<DueOrderNotice>>(
@@ -607,11 +660,16 @@ internal sealed class FakeOrderRepository : IOrderRepository, IOrderNoticeReposi
             .CountBy(s => s.PlayerProfileId)
             .ToDictionary(c => c.Key, c => PlayerOrderStats.None with { Completed = c.Value }));
 
-    public async Task<OrderWriteOutcome> PlaceAsync(Order order, LedgerTransaction? payment, CancellationToken cancellationToken = default)
+    public async Task<OrderWriteOutcome> PlaceAsync(Order order, LedgerTransaction? payment, OrderMessage? message, CancellationToken cancellationToken = default)
     {
         if (payment is not null && await this.wallets.PostAsync(payment, null, cancellationToken) != PostOutcome.Posted)
         {
             return OrderWriteOutcome.InsufficientFunds;
+        }
+
+        if (message is not null)
+        {
+            this.Messages.Add(message);
         }
 
         this.Stored[order.Id] = order.ToSnapshot();

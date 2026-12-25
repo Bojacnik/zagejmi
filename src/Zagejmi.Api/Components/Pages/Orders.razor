@@ -8,6 +8,7 @@
 @using Zagejmi.Application.Orders
 @using Zagejmi.Application.Orders.ChangeOrder
 @using Zagejmi.Application.Orders.GetOrders
+@using Zagejmi.Application.Orders.Messages
 @using Zagejmi.Shared
 @rendermode InteractiveServer
 @attribute [Authorize]
@@ -15,6 +16,8 @@
 
 @inject GetOrdersHandler GetOrdersHandler
 @inject ChangeOrderHandler ChangeOrderHandler
+@inject SendOrderMessageHandler SendOrderMessageHandler
+@inject ReadOrderMessagesHandler ReadOrderMessagesHandler
 @inject ActiveProfileService ActiveProfiles
 @inject WalletStateService Wallet
 @inject NavigationManager NavigationManager
@@ -67,9 +70,9 @@
         <div class="space-y-4">
             @foreach (OrderView view in orders)
             {
-                <OrderCard View="view" Role="Role" Busy="busyOrderId == view.Order.Id"
+                <OrderCard @key="(Role, view.Order.Id)" View="view" Role="Role" Busy="busyOrderId == view.Order.Id"
                            Error="@(errorOrderId == view.Order.Id ? actionError : null)" OnAction="ActAsync"
-                           OnReview="v => reviewing = v"/>
+                           OnReview="v => reviewing = v" OnSendMessage="SendMessageAsync"/>
             }
         </div>
 
@@ -93,6 +96,8 @@
     private const int PageSize = 20;
 
     private readonly CancellationTokenSource disposed = new();
+    private readonly HashSet<Guid> markedRead = [];
+    private CancellationToken leaving;
     private Guid userId;
     private List<OrderView>? orders;
     private int totalCount;
@@ -114,6 +119,8 @@
 
     protected override async Task OnInitializedAsync()
     {
+        // Taken once: asking the source for it after the page was left would throw.
+        leaving = disposed.Token;
         if (AuthenticationState is null)
         {
             return;
@@ -142,13 +149,49 @@
         await ReloadAsync();
     }
 
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // Runs only in the browser session, so prerendering does not count as reading. All unread messages are unfolded.
+        OrderRole reader = Role;
+        List<Guid> shown = [.. (orders ?? []).SelectMany(o => o.UnreadFor(reader)).Where(markedRead.Add)];
+        if (shown.Count == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            await ReadOrderMessagesHandler.Handle(new ReadOrderMessagesCommand(userId, reader, shown), leaving);
+        }
+        catch (OperationCanceledException)
+        {
+            // The page was left while saving.
+        }
+    }
+
+    private async Task<string?> SendMessageAsync(Guid orderId, string text)
+    {
+        try
+        {
+            Result result = await SendOrderMessageHandler.Handle(new SendOrderMessageCommand(userId, orderId, Role, text), leaving);
+            await ReloadAsync();
+            StateHasChanged();
+            return result.IsFailure ? result.Error!.Message : null;
+        }
+        catch (OperationCanceledException)
+        {
+            // The page was left while sending.
+            return null;
+        }
+    }
+
     private async Task ReloadAsync()
     {
         try
         {
             Result<PagedResult<OrderView>> result = await GetOrdersHandler.Handle(
                 new GetOrdersQuery(userId, Role, 1, page * PageSize),
-                disposed.Token);
+                leaving);
             if (result.IsFailure)
             {
                 errorMessage = result.Error!.Message;
@@ -180,7 +223,7 @@
         {
             Result result = await ChangeOrderHandler.Handle(
                 new ChangeOrderCommand(userId, request.OrderId, request.Action, request.Outcome, request.Reason),
-                disposed.Token);
+                leaving);
             if (result.IsFailure)
             {
                 errorOrderId = request.OrderId;

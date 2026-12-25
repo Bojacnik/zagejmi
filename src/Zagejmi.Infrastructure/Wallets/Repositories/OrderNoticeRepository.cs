@@ -7,7 +7,9 @@ using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 
 using Zagejmi.Application.Orders.Abstractions;
+using Zagejmi.Application.Orders.Notices;
 using Zagejmi.Infrastructure.Wallets.Ctx;
+using Zagejmi.Infrastructure.Wallets.Records;
 
 namespace Zagejmi.Infrastructure.Wallets.Repositories;
 
@@ -68,4 +70,19 @@ public sealed class OrderNoticeRepository : IOrderNoticeRepository
                 set => set.SetProperty(n => n.SendAfter, sendAfter).SetProperty(n => n.Attempts, n => n.Attempts + 1),
                 cancellationToken);
     }
+
+    /// <summary>
+    ///     Creates the row of a new email.
+    /// </summary>
+    /// <param name="orderId">The order.</param>
+    /// <param name="notice">The email.</param>
+    /// <returns>The row.</returns>
+    internal static OrderNoticeRecord ToRecord(Guid orderId, OrderNotice notice) => new()
+    {
+        Id = Guid.CreateVersion7(),
+        OrderId = orderId,
+        Kind = notice.Kind,
+        Recipient = notice.Recipient,
+        SendAfter = notice.SendAfter,
+    };
 }

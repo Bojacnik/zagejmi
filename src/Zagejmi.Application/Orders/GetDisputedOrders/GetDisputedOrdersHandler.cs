@@ -25,6 +25,7 @@ public sealed class GetDisputedOrdersHandler : IHandlerRequest<Guid, Result<IRea
     private readonly IUserRepository userRepository;
     private readonly IProfileRepository profileRepository;
     private readonly IOrderRepository orderRepository;
+    private readonly IOrderMessageRepository messageRepository;
     private readonly AdminOptions admins;
 
     /// <summary>
@@ -33,16 +34,19 @@ public sealed class GetDisputedOrdersHandler : IHandlerRequest<Guid, Result<IRea
     /// <param name="userRepository">The user repository.</param>
     /// <param name="profileRepository">The profile repository.</param>
     /// <param name="orderRepository">The order repository.</param>
+    /// <param name="messageRepository">The message repository.</param>
     /// <param name="admins">Who the admins are.</param>
     public GetDisputedOrdersHandler(
         IUserRepository userRepository,
         IProfileRepository profileRepository,
         IOrderRepository orderRepository,
+        IOrderMessageRepository messageRepository,
         IOptions<AdminOptions> admins)
     {
         this.userRepository = userRepository;
         this.profileRepository = profileRepository;
         this.orderRepository = orderRepository;
+        this.messageRepository = messageRepository;
         this.admins = admins.Value;
     }
 
@@ -63,6 +67,6 @@ public sealed class GetDisputedOrdersHandler : IHandlerRequest<Guid, Result<IRea
 
         IReadOnlyList<Order> orders = await this.orderRepository.GetDisputedAsync(cancellationToken);
         return Result<IReadOnlyList<OrderView>>.Success(
-            await GetOrdersHandler.ToViewsAsync(this.profileRepository, orders, _ => [], cancellationToken));
+            await GetOrdersHandler.ToViewsAsync(this.profileRepository, this.messageRepository, orders, _ => [], cancellationToken));
     }
 }

@@ -2,6 +2,7 @@ using System;
 
 using Microsoft.EntityFrameworkCore;
 
+using Zagejmi.Application.Orders.Messages;
 using Zagejmi.Domain.Orders;
 using Zagejmi.Domain.Profiles.Players;
 using Zagejmi.Domain.Wallets;
@@ -55,6 +56,11 @@ public class WalletsContext : DbContext
     ///     Gets or sets the emails that order changes asked for.
     /// </summary>
     public DbSet<OrderNoticeRecord> OrderNotices { get; set; }
+
+    /// <summary>
+    ///     Gets or sets the messages at orders.
+    /// </summary>
+    public DbSet<OrderMessageRecord> OrderMessages { get; set; }
 
     /// <summary>
     ///     Configures the model.
@@ -192,6 +198,22 @@ public class WalletsContext : DbContext
 
             // The delivery job looks for unfinished emails whose time has come.
             entity.HasIndex(e => e.SendAfter).HasFilter("\"CompletedAt\" IS NULL");
+        });
+
+        modelBuilder.Entity<OrderMessageRecord>(entity =>
+        {
+            entity.ToTable("OrderMessages");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Id).ValueGeneratedNever();
+            entity.Property(e => e.From).HasConversion<string>().HasMaxLength(20);
+            entity.Property(e => e.Text).HasMaxLength(OrderMessage.MaxLength);
+
+            entity.HasOne<OrderRecord>()
+                .WithMany()
+                .HasForeignKey(e => e.OrderId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasIndex(e => new { e.OrderId, e.SentAt });
         });
 
         base.OnModelCreating(modelBuilder);

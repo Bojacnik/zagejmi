@@ -12,6 +12,7 @@ using Xunit;
 
 using Zagejmi.Application.Orders;
 using Zagejmi.Application.Orders.Abstractions;
+using Zagejmi.Application.Orders.Messages;
 using Zagejmi.Application.Orders.Notices;
 using Zagejmi.Application.Wallets.Abstractions;
 using Zagejmi.Domain.Orders;
@@ -71,7 +72,7 @@ public sealed class OrderRepositoryTests : IAsyncLifetime
         Customer customer = await CustomerWithBonusAsync(wallets, 80);
         Order order = NewOrder(customer.ProfileId, unitPrice: 30, quantity: 2);
 
-        Assert.Equal(OrderWriteOutcome.Saved, await orders.PlaceAsync(order, Payment(order, customer, 60), Ct));
+        Assert.Equal(OrderWriteOutcome.Saved, await orders.PlaceAsync(order, Payment(order, customer, 60), null, Ct));
         Assert.Equal(20, await BalanceAsync(wallets, customer.ProfileId, AccountKind.CustomerBonus));
 
         EscrowFunding funding = await orders.GetEscrowFundingAsync(order.Id, Ct);
@@ -97,7 +98,7 @@ public sealed class OrderRepositoryTests : IAsyncLifetime
         (WalletRepository wallets, OrderRepository orders) = this.CreateRepositories();
         Customer customer = await CustomerWithBonusAsync(wallets, 50);
         Order order = NewOrder(customer.ProfileId, unitPrice: 50);
-        await orders.PlaceAsync(order, Payment(order, customer, 50), Ct);
+        await orders.PlaceAsync(order, Payment(order, customer, 50), null, Ct);
 
         // The player accepts…
         Order accepted = (await orders.GetAsync(order.Id, Ct))!;
@@ -123,7 +124,7 @@ public sealed class OrderRepositoryTests : IAsyncLifetime
         (_, OrderRepository orders) = this.CreateRepositories();
         OrderNoticeRepository notices = new(this.factory!);
         Order order = NewOrder(Guid.CreateVersion7(), 0);
-        await orders.PlaceAsync(order, null, Ct);
+        await orders.PlaceAsync(order, null, null, Ct);
 
         DueOrderNotice placed = Assert.Single(await notices.GetDueAsync(Now, 10, Ct));
         Assert.Equal((order.Id, OrderNoticeKind.Placed, OrderNoticeRecipient.Player, 0), (placed.OrderId, placed.Kind, placed.Recipient, placed.Attempts));
@@ -146,13 +147,85 @@ public sealed class OrderRepositoryTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Message_asks_for_one_email_until_it_is_read_and_only_its_reader_can_read_it()
+    {
+        (_, OrderRepository orders) = this.CreateRepositories();
+        OrderMessageRepository messages = new(this.factory!);
+        Order order = NewOrder(Guid.CreateVersion7(), 0);
+        await orders.PlaceAsync(order, null, Message(order, OrderRole.Customer, "Dnes večer"), Ct);
+        Assert.Equal(0, await MessageEmailsAsync()); // the email about the new order is enough
+
+        await messages.AddAsync(Message(order, OrderRole.Player, "Můžu v 19"), Ct);
+        await messages.AddAsync(Message(order, OrderRole.Player, "nebo ve 20"), Ct);
+        Assert.Equal(1, await MessageEmailsAsync());
+
+        IReadOnlyList<OrderMessage> thread = await messages.GetAsync([order.Id], Ct);
+        Assert.Equal(["Dnes večer", "Můžu v 19", "nebo ve 20"], thread.Select(m => m.Text));
+        Guid[] ids = [.. thread.Select(m => m.Id)];
+
+        await messages.MarkReadAsync(ids, OrderRole.Customer, Guid.CreateVersion7(), Now, Ct); // somebody else
+        Assert.True(await messages.HasUnreadAsync(order.Id, OrderRole.Customer, Ct));
+        await messages.MarkReadAsync(ids, OrderRole.Customer, order.CustomerProfileId, Now, Ct);
+        Assert.False(await messages.HasUnreadAsync(order.Id, OrderRole.Customer, Ct));
+        Assert.True(await messages.HasUnreadAsync(order.Id, OrderRole.Player, Ct));
+
+        await messages.AddAsync(Message(order, OrderRole.Player, "Tak co?"), Ct);
+        Assert.Equal(2, await MessageEmailsAsync());
+
+        async Task<int> MessageEmailsAsync()
+        {
+            await using WalletsContext context = this.factory!.CreateDbContext();
+            return await context.OrderNotices.CountAsync(n => n.Kind == OrderNoticeKind.Message, Ct);
+        }
+    }
+
+    [Fact]
+    public async Task Closed_order_takes_no_messages_and_loses_those_of_a_deleted_account()
+    {
+        (_, OrderRepository orders) = this.CreateRepositories();
+        OrderMessageRepository messages = new(this.factory!);
+        Order closed = NewOrder(Guid.CreateVersion7(), 0);
+        Order open = NewOrder(closed.CustomerProfileId, 0);
+        foreach (Order order in new[] { closed, open })
+        {
+            await orders.PlaceAsync(order, null, Message(order, OrderRole.Customer, "Můj Discord"), Ct);
+            await messages.AddAsync(Message(order, OrderRole.Player, "Díky"), Ct);
+        }
+
+        closed.CancelByCustomer(Now);
+        await orders.SaveTransitionAsync(closed, OrderStatus.Pending, null, null, Ct);
+        Assert.Equal(OrderMessageOutcome.OrderClosed, await messages.AddAsync(Message(closed, OrderRole.Player, "Haló?"), Ct));
+
+        await messages.RemoveFromClosedAsync([closed.CustomerProfileId], Ct);
+        Assert.Equal(["Díky"], (await messages.GetAsync([closed.Id], Ct)).Select(m => m.Text));
+        Assert.Equal(2, (await messages.GetAsync([open.Id], Ct)).Count);
+    }
+
+    [Fact]
+    public async Task Order_takes_a_limited_number_of_messages()
+    {
+        (_, OrderRepository orders) = this.CreateRepositories();
+        OrderMessageRepository messages = new(this.factory!);
+        Order order = NewOrder(Guid.CreateVersion7(), 0);
+        await orders.PlaceAsync(order, null, null, Ct);
+        await using (WalletsContext context = this.factory!.CreateDbContext())
+        {
+            context.OrderMessages.AddRange(Enumerable.Range(0, OrderMessage.MaxPerOrder)
+                .Select(_ => OrderMessageRepository.ToRecord(Message(order, OrderRole.Customer, "x"))));
+            await context.SaveChangesAsync(Ct);
+        }
+
+        Assert.Equal(OrderMessageOutcome.TooMany, await messages.AddAsync(Message(order, OrderRole.Player, "Moc"), Ct));
+    }
+
+    [Fact]
     public async Task Payout_of_a_bonus_paid_order_gives_the_player_paid_goins_from_the_promo_budget()
     {
         (WalletRepository wallets, OrderRepository orders) = this.CreateRepositories();
         Customer customer = await CustomerWithBonusAsync(wallets, 100);
         Guid playerProfileId = Guid.CreateVersion7();
         Order order = NewOrder(customer.ProfileId, unitPrice: 100, playerProfileId: playerProfileId);
-        await orders.PlaceAsync(order, Payment(order, customer, 100), Ct);
+        await orders.PlaceAsync(order, Payment(order, customer, 100), null, Ct);
 
         order.Accept(Now);
         await orders.SaveTransitionAsync(order, OrderStatus.Pending, null, null, Ct);
@@ -175,7 +248,7 @@ public sealed class OrderRepositoryTests : IAsyncLifetime
         (WalletRepository wallets, OrderRepository orders) = this.CreateRepositories();
         Customer customer = await CustomerWithBonusAsync(wallets, 40, lifetime: TimeSpan.FromHours(5));
         Order order = NewOrder(customer.ProfileId, unitPrice: 40);
-        await orders.PlaceAsync(order, Payment(order, customer, 40), Ct);
+        await orders.PlaceAsync(order, Payment(order, customer, 40), null, Ct);
 
         DateTimeOffset later = Now.AddHours(48);
         order.ExpireUnaccepted(later);
@@ -200,7 +273,7 @@ public sealed class OrderRepositoryTests : IAsyncLifetime
         Order disputed = NewOrder(customerId, 0, playerProfileId: playerId, at: Now.AddMinutes(2));
         foreach (Order o in new[] { pending, finished, disputed })
         {
-            await orders.PlaceAsync(o, null, Ct);
+            await orders.PlaceAsync(o, null, null, Ct);
         }
 
         finished.Accept(Now);
@@ -233,7 +306,7 @@ public sealed class OrderRepositoryTests : IAsyncLifetime
         Guid playerId = Guid.CreateVersion7();
 
         Order noShow = NewOrder(customerId, 0, playerProfileId: playerId);
-        await orders.PlaceAsync(noShow, null, Ct);
+        await orders.PlaceAsync(noShow, null, null, Ct);
         noShow.Accept(Now);
         await orders.SaveTransitionAsync(noShow, OrderStatus.Pending, null, null, Ct);
         noShow.Finish(OrderOutcome.CustomerNoShow, Now, ConfirmWindow);
@@ -243,7 +316,7 @@ public sealed class OrderRepositoryTests : IAsyncLifetime
         Assert.False(await orders.HasReviewableOrderAsync(customerId, playerId, Ct));
 
         Order delivered = NewOrder(customerId, 0, playerProfileId: playerId);
-        await orders.PlaceAsync(delivered, null, Ct);
+        await orders.PlaceAsync(delivered, null, null, Ct);
         delivered.Accept(Now);
         await orders.SaveTransitionAsync(delivered, OrderStatus.Pending, null, null, Ct);
         delivered.Finish(OrderOutcome.Delivered, Now, ConfirmWindow);
@@ -283,7 +356,7 @@ public sealed class OrderRepositoryTests : IAsyncLifetime
         async Task DeliverAsync(Guid customerId, DateTimeOffset at)
         {
             Order order = NewOrder(customerId, 0, playerProfileId: playerId, at: at);
-            await orders.PlaceAsync(order, null, Ct);
+            await orders.PlaceAsync(order, null, null, Ct);
             order.Accept(at);
             await orders.SaveTransitionAsync(order, OrderStatus.Pending, null, null, Ct);
             order.Finish(OrderOutcome.Delivered, at, ConfirmWindow);
@@ -295,7 +368,7 @@ public sealed class OrderRepositoryTests : IAsyncLifetime
         async Task CancelAsync(Action<Order> cancel, DateTimeOffset at)
         {
             Order order = NewOrder(once, 0, playerProfileId: playerId, at: at);
-            await orders.PlaceAsync(order, null, Ct);
+            await orders.PlaceAsync(order, null, null, Ct);
             cancel(order);
             await orders.SaveTransitionAsync(order, OrderStatus.Pending, null, null, Ct);
         }
@@ -309,7 +382,7 @@ public sealed class OrderRepositoryTests : IAsyncLifetime
         Guid playerId = Guid.CreateVersion7();
         Order order = Order.Place(
             customerId, playerId, Guid.CreateVersion7(), "Duo", null, 0, 1, 10, Now, AcceptWindow, isBonusOnly: true);
-        await orders.PlaceAsync(order, null, Ct);
+        await orders.PlaceAsync(order, null, null, Ct);
         order.Accept(Now);
         await orders.SaveTransitionAsync(order, OrderStatus.Pending, null, null, Ct);
         order.Finish(OrderOutcome.Delivered, Now, ConfirmWindow);
@@ -333,7 +406,7 @@ public sealed class OrderRepositoryTests : IAsyncLifetime
         Order foreign = NewOrder(Guid.CreateVersion7(), 0);
         foreach (Order o in new[] { pending, active, finished, foreign })
         {
-            await orders.PlaceAsync(o, null, Ct);
+            await orders.PlaceAsync(o, null, null, Ct);
         }
 
         active.Accept(Now);
@@ -357,7 +430,7 @@ public sealed class OrderRepositoryTests : IAsyncLifetime
 
         // Every order was prepared from the same wallet snapshot (50 Goins), as concurrent requests would be.
         OrderWriteOutcome[] outcomes = await Task.WhenAll(
-            placed.Select(o => Task.Run(() => orders.PlaceAsync(o, Payment(o, customer, 50), Ct), Ct)));
+            placed.Select(o => Task.Run(() => orders.PlaceAsync(o, Payment(o, customer, 50), null, Ct), Ct)));
 
         Assert.Equal(1, outcomes.Count(o => o == OrderWriteOutcome.Saved));
         Assert.All(outcomes.Where(o => o != OrderWriteOutcome.Saved), o => Assert.Equal(OrderWriteOutcome.InsufficientFunds, o));
@@ -373,7 +446,7 @@ public sealed class OrderRepositoryTests : IAsyncLifetime
         Customer customer = await CustomerWithBonusAsync(wallets, 100);
         Guid playerProfileId = Guid.CreateVersion7();
         Order order = NewOrder(customer.ProfileId, unitPrice: 100, playerProfileId: playerProfileId);
-        await orders.PlaceAsync(order, Payment(order, customer, 100), Ct);
+        await orders.PlaceAsync(order, Payment(order, customer, 100), null, Ct);
         order.Accept(Now);
         await orders.SaveTransitionAsync(order, OrderStatus.Pending, null, null, Ct);
         order.Report("Nepřipojil se.", Now);
@@ -444,6 +517,9 @@ public sealed class OrderRepositoryTests : IAsyncLifetime
             await wallets.PostAsync(LedgerTransaction.Reward(grant, bonus, $"test:{grant.Id}"), grant, Ct));
         return new Customer(profileId, paid, bonus, grant);
     }
+
+    private static OrderMessage Message(Order order, OrderRole from, string text) =>
+        new(Guid.CreateVersion7(), order.Id, from, text, Now);
 
     private (WalletRepository Wallets, OrderRepository Orders) CreateRepositories()
     {

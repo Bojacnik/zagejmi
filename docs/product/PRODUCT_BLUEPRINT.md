@@ -426,7 +426,16 @@ Požadavky používají stavy definované v [README](./README.md).
   zrušení kvůli smazanému účtu té straně, která zůstala. Nahlášený problém přijde i administrátorovi (`Admin:Emails`).
 - E-mail se uloží ve stejné transakci jako změna objednávky (`wallets.OrderNotices`) a odešle na pozadí. Výpadek pošty
   objednávku nezdrží, odeslání se opakuje asi den a půl. E-maily, které už neplatí, se neposílají.
-- Vypnout nejdou. Neobsahují popis problému ani e-mail druhé strany.
+- Vypnout nejdou. Neobsahují popis problému, text vzkazu ani e-mail druhé strany.
+
+### ORDER-005 – Vzkazy u objednávky
+- **Stav:** `EXISTING` (2026-12-25)
+- Zákazník může k objednávce rovnou připsat, kdy chce hrát a kde ho hráč najde. Hráč to vidí, než ji přijme.
+- Obě strany píšou až do uzavření objednávky, potom jde vlákno jen číst. Vzkaz má nejvýš 1 000 znaků, objednávka
+  nejvýš 200 vzkazů. V režimu ducha se psát nedá.
+- Vlákno vidí obě strany; administrátor jen u nahlášené objednávky a u pole je to napsané.
+- O novém vzkazu přijde po minutě e-mail bez jeho textu, pokud si ho druhá strana mezitím nepřečetla. Další až po přečtení.
+- Smazání účtu odstraní vzkazy jeho majitele u uzavřených objednávek. U ukončených a nahlášených zůstanou kvůli sporu.
 
 ### REVIEW-001 – Doporučení hráče
 - **Stav:** `EXISTING`

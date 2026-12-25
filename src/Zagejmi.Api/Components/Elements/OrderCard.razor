@@ -69,6 +69,8 @@
 
     <p class="mt-2 text-xs text-text-muted">Objednáno @When(o.CreatedAt)</p>
 
+    <OrderMessages View="View" Role="Role" IsAdmin="ShowBothParties" OnSend="OnSendMessage"/>
+
     @if (Role == OrderRole.Customer && o.UnlocksReview && OnReview.HasDelegate)
     {
         <div class="mt-4">
@@ -178,6 +180,10 @@
     /// <summary>Gets or sets the callback that opens the review of a completed order (customer only).</summary>
     [Parameter]
     public EventCallback<OrderView> OnReview { get; set; }
+
+    /// <summary>Gets or sets what sends a message to the other side; returns the error to show, if any.</summary>
+    [Parameter]
+    public Func<Guid, string, Task<string?>>? OnSendMessage { get; set; }
 
     /// <summary>Gets or sets extra buttons (admin decisions).</summary>
     [Parameter]
