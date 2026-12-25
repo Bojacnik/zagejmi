@@ -12,7 +12,8 @@
     - from lg (1024 px) the main navigation sits in the middle; below that it moves into the "Menu" panel;
     - the nav bar switches between the main pages; the profile and settings are in the user menu (avatar + name of
       the active profile: Profil, Nastavení, Odhlásit). The button shows from sm, its name from xl; below lg the
-      Menu panel lists the same three at the bottom. The sidebar toggles show only on pages that have a sidebar;
+      Menu panel lists the same three at the bottom. The wallet is an icon with the balance at every width and
+      opens an overview (WalletMenu). The sidebar toggles show only on pages that have a sidebar;
     - below sm (640 px) the profile switch also moves into the Menu panel and the site name shrinks to its initial,
       so the buttons fit next to it;
     - between lg and xl (1024–1279 px) the site name is smaller and the navigation links are tighter, so the profile
@@ -71,7 +72,7 @@
         @if (isAuthenticated)
         {
             <div class="hidden sm:block shrink-0"><ProfileSwitch/></div>
-            <WalletBadge/>
+            <WalletMenu IsCurrentPage="@IsActive("Wallets")" OnOpened="CloseMenu"/>
             SidebarHeader identity = Identity;
             <div class="relative hidden sm:block shrink-0" @onkeydown="OnUserMenuKeyDown">
                 <button type="button" @onclick="ToggleUserMenu" aria-haspopup="menu" aria-controls="user-menu"
