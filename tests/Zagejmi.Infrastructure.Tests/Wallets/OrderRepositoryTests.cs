@@ -12,6 +12,7 @@ using Xunit;
 
 using Zagejmi.Application.Orders;
 using Zagejmi.Application.Orders.Abstractions;
+using Zagejmi.Application.Orders.Notices;
 using Zagejmi.Application.Wallets.Abstractions;
 using Zagejmi.Domain.Orders;
 using Zagejmi.Domain.Wallets;
@@ -114,6 +115,34 @@ public sealed class OrderRepositoryTests : IAsyncLifetime
         Assert.Equal(OrderStatus.Active, (await orders.GetAsync(order.Id, Ct))!.Status);
         Assert.Equal(0, await BalanceAsync(wallets, customer.ProfileId, AccountKind.CustomerBonus));
         await this.AssertLedgerConsistentAsync();
+    }
+
+    [Fact]
+    public async Task Emails_are_stored_with_the_change_and_only_when_it_wins()
+    {
+        (_, OrderRepository orders) = this.CreateRepositories();
+        OrderNoticeRepository notices = new(this.factory!);
+        Order order = NewOrder(Guid.CreateVersion7(), 0);
+        await orders.PlaceAsync(order, null, Ct);
+
+        DueOrderNotice placed = Assert.Single(await notices.GetDueAsync(Now, 10, Ct));
+        Assert.Equal((order.Id, OrderNoticeKind.Placed, OrderNoticeRecipient.Player, 0), (placed.OrderId, placed.Kind, placed.Recipient, placed.Attempts));
+
+        // A failed attempt moves it later, a finished one never comes back; the reminder waits for its time.
+        await notices.RetryAsync(placed.Id, Now.AddMinutes(1), Ct);
+        Assert.Empty(await notices.GetDueAsync(Now, 10, Ct));
+        Assert.Equal(1, Assert.Single(await notices.GetDueAsync(Now.AddMinutes(1), 10, Ct)).Attempts);
+        await notices.CompleteAsync(placed.Id, OrderNoticeResult.Sent, Now.AddMinutes(1), Ct);
+        Assert.Equal(
+            [OrderNoticeKind.AcceptReminder],
+            (await notices.GetDueAsync(Now + AcceptWindow, 10, Ct)).Select(n => n.Kind));
+
+        Order stale = (await orders.GetAsync(order.Id, Ct))!;
+        order.Accept(Now);
+        await orders.SaveTransitionAsync(order, OrderStatus.Pending, null, null, Ct);
+        stale.CancelByCustomer(Now);
+        Assert.Equal(OrderWriteOutcome.StateChanged, await orders.SaveTransitionAsync(stale, OrderStatus.Pending, null, null, Ct));
+        Assert.Equal([OrderNoticeKind.Accepted], (await notices.GetDueAsync(Now, 10, Ct)).Select(n => n.Kind));
     }
 
     [Fact]

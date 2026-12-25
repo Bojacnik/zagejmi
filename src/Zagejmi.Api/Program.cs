@@ -31,6 +31,7 @@ using Zagejmi.Application.Orders;
 using Zagejmi.Application.Orders.ChangeOrder;
 using Zagejmi.Application.Orders.GetDisputedOrders;
 using Zagejmi.Application.Orders.GetOrders;
+using Zagejmi.Application.Orders.Notices;
 using Zagejmi.Application.Orders.PlaceOrder;
 using Zagejmi.Application.Orders.ProcessOrderTimeouts;
 using Zagejmi.Application.Orders.ResolveDispute;
@@ -183,6 +184,7 @@ public static class Program
         builder.Services.AddScoped<ChangeOrderHandler>();
         builder.Services.AddScoped<ResolveDisputeHandler>();
         builder.Services.AddScoped<ProcessOrderTimeoutsHandler>();
+        builder.Services.AddScoped<DeliverOrderNoticesHandler>();
         builder.Services.AddScoped<GetOrdersHandler>();
         builder.Services.AddScoped<GetDisputedOrdersHandler>();
 

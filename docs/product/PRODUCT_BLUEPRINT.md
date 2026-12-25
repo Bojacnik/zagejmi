@@ -419,6 +419,15 @@ Požadavky používají stavy definované v [README](./README.md).
   nebo vyplatí hráče. Role administrátora v databázi zatím neexistuje.
 - Otevřené: lhůta pro rozhodnutí, komunikace se stranami, opakované nahlašování, sankce.
 
+### ORDER-004 – E-maily k objednávkám
+- **Stav:** `EXISTING` (2026-12-25)
+- Hráči přijde nová objednávka, připomínka 12 hodin před koncem lhůty, zrušení zákazníkem, dokončení a nahlášený problém.
+  Zákazníkovi přijde přijetí, odmítnutí, propadnutí a výzva k potvrzení. Rozhodnutí administrátora přijde oběma,
+  zrušení kvůli smazanému účtu té straně, která zůstala. Nahlášený problém přijde i administrátorovi (`Admin:Emails`).
+- E-mail se uloží ve stejné transakci jako změna objednávky (`wallets.OrderNotices`) a odešle na pozadí. Výpadek pošty
+  objednávku nezdrží, odeslání se opakuje asi den a půl. E-maily, které už neplatí, se neposílají.
+- Vypnout nejdou. Neobsahují popis problému ani e-mail druhé strany.
+
 ### REVIEW-001 – Doporučení hráče
 - **Stav:** `EXISTING`
 - Zákazník může každého hráče doporučit jednou (1–5 hvězdiček + nepovinný text do 1000 znaků), až po aspoň jedné

@@ -16,6 +16,7 @@ using Zagejmi.Application.Auth.Users.EmailVerification;
 using Zagejmi.Application.Mail.Abstractions;
 using Zagejmi.Application.Orders;
 using Zagejmi.Application.Orders.Abstractions;
+using Zagejmi.Application.Orders.Notices;
 using Zagejmi.Application.Profiles;
 using Zagejmi.Application.Profiles.Abstractions;
 using Zagejmi.Application.Profiles.Reviews;
@@ -219,6 +220,10 @@ internal sealed class FakeProfileRepository : IProfileRepository
     public List<PlayerProfile> Players { get; } = [];
 
     public List<PlayerService> Services { get; } = [];
+
+    public Task<Guid?> GetOwnerUserIdAsync(Guid profileId, CancellationToken cancellationToken = default) =>
+        Task.FromResult(this.Customers.FirstOrDefault(c => c.Id == profileId)?.UserId
+                        ?? this.Players.FirstOrDefault(p => p.Id == profileId)?.UserId);
 
     public Task<IReadOnlyDictionary<Guid, ProfileCard>> GetProfileCardsAsync(
         IReadOnlyCollection<Guid> profileIds,
@@ -550,7 +555,7 @@ internal sealed class FakeAccessTokenRevocations : IAccessTokenRevocations
 ///     In-memory orders with the database's rules: a transition is saved only from the expected status, and the order
 ///     change and its money (posted through <see cref="FakeWalletRepository" />) succeed or fail together.
 /// </summary>
-internal sealed class FakeOrderRepository : IOrderRepository
+internal sealed class FakeOrderRepository : IOrderRepository, IOrderNoticeRepository
 {
     private readonly FakeWalletRepository wallets;
 
@@ -560,6 +565,32 @@ internal sealed class FakeOrderRepository : IOrderRepository
     }
 
     public Dictionary<Guid, OrderSnapshot> Stored { get; } = [];
+
+    public List<StoredNotice> Notices { get; } = [];
+
+    Task<IReadOnlyList<DueOrderNotice>> IOrderNoticeRepository.GetDueAsync(DateTimeOffset now, int take, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<DueOrderNotice>>(
+        [
+            .. this.Notices
+                .Where(n => n.Result is null && n.SendAfter <= now)
+                .OrderBy(n => n.SendAfter)
+                .Take(take)
+                .Select(n => new DueOrderNotice(n.Id, n.OrderId, n.Kind, n.Recipient, n.Attempts)),
+        ]);
+
+    public Task CompleteAsync(Guid id, OrderNoticeResult result, DateTimeOffset now, CancellationToken cancellationToken = default)
+    {
+        this.Notices.Single(n => n.Id == id).Result = result;
+        return Task.CompletedTask;
+    }
+
+    public Task RetryAsync(Guid id, DateTimeOffset sendAfter, CancellationToken cancellationToken = default)
+    {
+        StoredNotice notice = this.Notices.Single(n => n.Id == id);
+        notice.SendAfter = sendAfter;
+        notice.Attempts++;
+        return Task.CompletedTask;
+    }
 
     public Task<Order?> GetAsync(Guid orderId, CancellationToken cancellationToken = default) =>
         Task.FromResult(this.Stored.TryGetValue(orderId, out OrderSnapshot? s) ? Order.Restore(s) : null);
@@ -584,6 +615,7 @@ internal sealed class FakeOrderRepository : IOrderRepository
         }
 
         this.Stored[order.Id] = order.ToSnapshot();
+        this.Notices.AddRange(OrderNotices.For(order).Select(n => new StoredNotice(order.Id, n.Kind, n.Recipient) { SendAfter = n.SendAfter }));
         return OrderWriteOutcome.Saved;
     }
 
@@ -625,6 +657,7 @@ internal sealed class FakeOrderRepository : IOrderRepository
         }
 
         this.Stored[order.Id] = order.ToSnapshot();
+        this.Notices.AddRange(OrderNotices.For(order).Select(n => new StoredNotice(order.Id, n.Kind, n.Recipient) { SendAfter = n.SendAfter }));
         return OrderWriteOutcome.Saved;
     }
 
@@ -678,6 +711,17 @@ internal sealed class FakeOrderRepository : IOrderRepository
                                                    && s.Status == OrderStatus.Completed
                                                    && s.Outcome == OrderOutcome.Delivered
                                                    && !s.IsBonusOnly));
+
+    internal sealed record StoredNotice(Guid OrderId, OrderNoticeKind Kind, OrderNoticeRecipient Recipient)
+    {
+        public Guid Id { get; } = Guid.CreateVersion7();
+
+        public DateTimeOffset SendAfter { get; set; }
+
+        public int Attempts { get; set; }
+
+        public OrderNoticeResult? Result { get; set; }
+    }
 
     private Task<PagedResult<Order>> List(Func<OrderSnapshot, bool> filter, int skip, int take)
     {

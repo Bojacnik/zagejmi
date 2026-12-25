@@ -10,6 +10,7 @@ using Microsoft.EntityFrameworkCore.Storage;
 using Zagejmi.Application.Abstractions;
 using Zagejmi.Application.Orders;
 using Zagejmi.Application.Orders.Abstractions;
+using Zagejmi.Application.Orders.Notices;
 using Zagejmi.Domain.Orders;
 using Zagejmi.Domain.Wallets;
 using Zagejmi.Infrastructure.Wallets.Ctx;
@@ -18,8 +19,8 @@ using Zagejmi.Infrastructure.Wallets.Records;
 namespace Zagejmi.Infrastructure.Wallets.Repositories;
 
 /// <summary>
-///     PostgreSQL implementation of <see cref="IOrderRepository" />. Every write stores the order and posts its ledger
-///     transaction in one database transaction.
+///     PostgreSQL implementation of <see cref="IOrderRepository" />. Every write stores the order, posts its ledger
+///     transaction and stores the emails it asks for in one database transaction.
 /// </summary>
 public sealed class OrderRepository : IOrderRepository
 {
@@ -99,6 +100,7 @@ public sealed class OrderRepository : IOrderRepository
         await using IDbContextTransaction transaction = await context.Database.BeginTransactionAsync(cancellationToken);
 
         context.Orders.Add(ToRecord(order));
+        AddNotices(context, order);
         return await CommitWithMoneyAsync(context, transaction, payment, null, cancellationToken);
     }
 
@@ -119,6 +121,7 @@ public sealed class OrderRepository : IOrderRepository
         context.Orders.Attach(record);
         context.Entry(record).State = EntityState.Modified;
         context.Entry(record).Property(r => r.Status).OriginalValue = previousStatus;
+        AddNotices(context, order);
 
         try
         {
@@ -228,6 +231,18 @@ public sealed class OrderRepository : IOrderRepository
                  && o.Outcome == OrderOutcome.Delivered
                  && !o.IsBonusOnly,
             cancellationToken);
+    }
+
+    private static void AddNotices(WalletsContext context, Order order)
+    {
+        context.OrderNotices.AddRange(OrderNotices.For(order).Select(n => new OrderNoticeRecord
+        {
+            Id = Guid.CreateVersion7(),
+            OrderId = order.Id,
+            Kind = n.Kind,
+            Recipient = n.Recipient,
+            SendAfter = n.SendAfter,
+        }));
     }
 
     private static OrderRecord ToRecord(Order order)

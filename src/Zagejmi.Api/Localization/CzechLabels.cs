@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 
 using Zagejmi.Api.Models;
+using Zagejmi.Application;
 using Zagejmi.Application.Profiles;
 using Zagejmi.Domain.Auth;
 using Zagejmi.Domain.Games;
@@ -16,9 +17,6 @@ namespace Zagejmi.Api.Localization;
 /// </summary>
 public static class CzechLabels
 {
-    private static readonly TimeZoneInfo? PragueTimeZone =
-        TimeZoneInfo.TryFindSystemTimeZoneById("Europe/Prague", out TimeZoneInfo? zone) ? zone : null;
-
     /// <summary>
     ///     Compares a player's rank with the visitor's own, for example "Diamond, o 2 ranky výš než ty".
     /// </summary>
@@ -97,7 +95,7 @@ public static class CzechLabels
     /// <returns>For example „199 Goinů“.</returns>
     public static string Goins(long amount)
     {
-        return $"{amount:N0} {GoinUnit(amount)}";
+        return CzechText.Goins(amount);
     }
 
     /// <summary>
@@ -117,8 +115,7 @@ public static class CzechLabels
     /// <returns>The word.</returns>
     public static string GoinUnit(long amount)
     {
-        long abs = Math.Abs(amount);
-        return abs == 1 ? "Goin" : abs is >= 2 and <= 4 ? "Goiny" : "Goinů";
+        return CzechText.GoinUnit(amount);
     }
 
     /// <summary>
@@ -208,7 +205,7 @@ public static class CzechLabels
     /// <returns>The same instant in Prague time (or UTC if the time zone database is missing).</returns>
     public static DateTimeOffset InPragueTime(DateTimeOffset value)
     {
-        return PragueTimeZone is null ? value.ToUniversalTime() : TimeZoneInfo.ConvertTime(value, PragueTimeZone);
+        return CzechText.InPragueTime(value);
     }
 
     /// <summary>

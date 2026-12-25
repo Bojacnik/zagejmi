@@ -16,7 +16,7 @@ partial class WalletsContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261224164509_AddBonusOnlyOrders";
+    public override string LastMigrationId => "20261225152538_AddOrderNotices";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -220,6 +220,47 @@ partial class WalletsContextModelSnapshot : ModelSnapshot
                 b.ToTable("LedgerTransactions", "wallets");
             });
 
+        modelBuilder.Entity("Zagejmi.Infrastructure.Wallets.Records.OrderNoticeRecord", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<int>("Attempts")
+                    .HasColumnType("integer");
+
+                b.Property<DateTimeOffset?>("CompletedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("Kind")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
+
+                b.Property<Guid>("OrderId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Recipient")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
+
+                b.Property<string>("Result")
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
+
+                b.Property<DateTimeOffset>("SendAfter")
+                    .HasColumnType("timestamp with time zone");
+
+                b.HasKey("Id");
+
+                b.HasIndex("OrderId");
+
+                b.HasIndex("SendAfter")
+                    .HasFilter("\"CompletedAt\" IS NULL");
+
+                b.ToTable("OrderNotices", "wallets");
+            });
+
         modelBuilder.Entity("Zagejmi.Infrastructure.Wallets.Records.OrderRecord", b =>
             {
                 b.Property<Guid>("Id")
@@ -340,6 +381,15 @@ partial class WalletsContextModelSnapshot : ModelSnapshot
                     .WithMany("Entries")
                     .HasForeignKey("TransactionId")
                     .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Zagejmi.Infrastructure.Wallets.Records.OrderNoticeRecord", b =>
+            {
+                b.HasOne("Zagejmi.Infrastructure.Wallets.Records.OrderRecord", null)
+                    .WithMany()
+                    .HasForeignKey("OrderId")
+                    .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
             });
 

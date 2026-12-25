@@ -57,7 +57,7 @@ internal static class OrderErrors
     /// <returns>The error.</returns>
     public static ErrorDetail InsufficientFunds(long total, long available) => ErrorDetail.Validation(
         "Order.InsufficientFunds",
-        $"Na objednávku potřebuješ {Goins(total)}, ale v peněžence máš {Goins(available)}.");
+        $"Na objednávku potřebuješ {CzechText.Goins(total)}, ale v peněžence máš {CzechText.Goins(available)}.");
 
     /// <summary>
     ///     The player changed the price after the customer opened the order.
@@ -66,12 +66,6 @@ internal static class OrderErrors
     /// <returns>The error.</returns>
     public static ErrorDetail PriceChanged(long price) => new(
         "Order.PriceChanged",
-        $"Cena služby se mezitím změnila na {Goins(price)}. Načti prosím stránku znovu.",
+        $"Cena služby se mezitím změnila na {CzechText.Goins(price)}. Načti prosím stránku znovu.",
         ErrorType.Conflict);
-
-    private static string Goins(long amount)
-    {
-        long abs = Math.Abs(amount);
-        return $"{amount:N0} {(abs == 1 ? "Goin" : abs is >= 2 and <= 4 ? "Goiny" : "Goinů")}";
-    }
 }

@@ -176,6 +176,14 @@ public interface IProfileRepository
     Task DeletePlayerServiceAsync(Guid serviceId, CancellationToken cancellationToken = default);
 
     /// <summary>
+    ///     Gets the user a customer or player profile belongs to.
+    /// </summary>
+    /// <param name="profileId">The customer or player profile ID.</param>
+    /// <param name="cancellationToken">A token to cancel the operation.</param>
+    /// <returns>The user ID, or <see langword="null" /> when the profile does not exist.</returns>
+    Task<Guid?> GetOwnerUserIdAsync(Guid profileId, CancellationToken cancellationToken = default);
+
+    /// <summary>
     ///     Gets the names and pictures of customer or player profiles. Unknown IDs are left out.
     /// </summary>
     /// <param name="profileIds">Customer and/or player profile IDs.</param>
