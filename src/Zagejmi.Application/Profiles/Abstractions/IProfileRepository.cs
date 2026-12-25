@@ -192,4 +192,12 @@ public interface IProfileRepository
     Task<IReadOnlyDictionary<Guid, ProfileCard>> GetProfileCardsAsync(
         IReadOnlyCollection<Guid> profileIds,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    ///     Gets the prices of all services that can be ordered and are priced per the given unit.
+    /// </summary>
+    /// <param name="priceUnit">The price unit, exactly as stored.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The prices in Goins.</returns>
+    Task<IReadOnlyList<long>> GetAvailablePricesAsync(string priceUnit, CancellationToken cancellationToken = default);
 }

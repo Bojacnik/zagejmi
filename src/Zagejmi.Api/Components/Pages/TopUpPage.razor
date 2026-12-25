@@ -1,0 +1,279 @@
+@page "/wallet/top-up"
+@using System.Security.Claims
+@using System.Threading
+@using Microsoft.AspNetCore.Authorization
+@using Zagejmi.Api.Localization
+@using Zagejmi.Application.Wallets.TopUps
+@using Zagejmi.Domain.Wallets
+@using Zagejmi.Shared
+@rendermode InteractiveServer
+@attribute [Authorize]
+@implements IDisposable
+
+@inject GetTopUpOffersHandler GetTopUpOffersHandler
+@inject StartTopUpHandler StartTopUpHandler
+@inject SyncTopUpHandler SyncTopUpHandler
+@inject ActiveProfileService ActiveProfiles
+@inject WalletStateService Wallet
+@inject NavigationManager Navigation
+
+@*
+    Buying Goins (PAY-001): pick a package, pay on Stripe's page, come back here (?paid=). The Goins are credited by the
+    server once Stripe confirms the payment; this page only waits for it. Always the Zákazník wallet.
+*@
+
+<PageTitle>Dobít Goiny – Zagejmi</PageTitle>
+
+<div class="mx-auto max-w-2xl">
+    @if (Paid is not null)
+    {
+        <section class="rounded-[1.625rem] bg-primary-900 p-6 text-center sm:p-10" aria-live="polite">
+            @if (topUp is { Status: TopUpStatus.Paid })
+            {
+                <GoinIcon Class="mx-auto h-16 w-16"/>
+                <h1 class="mt-4 font-display text-4xl font-bold text-text-default">Máš dobito</h1>
+                <p class="mt-2 text-lg text-text-muted">Do zákaznické peněženky ti přibylo @CzechLabels.Goins(topUp.Goins).</p>
+                @if (HasReturn)
+                {
+                    <a href="@Back" class="cta mt-6 min-h-14 w-full px-6 text-xl">Zpět k objednávce</a>
+                }
+                else
+                {
+                    <a href="/" class="cta mt-6 min-h-14 w-full px-6 text-xl">Vybrat hráče</a>
+                }
+                <a href="/wallet" class="mt-2 inline-flex min-h-11 items-center px-4 font-bold hover:underline">Otevřít peněženku</a>
+            }
+            else if (topUp is { Status: TopUpStatus.Expired })
+            {
+                <h1 class="font-display text-3xl font-bold text-text-default">Platba neproběhla</h1>
+                <p class="mt-2 text-text-muted">Platební stránka se zavřela bez zaplacení. Nic jsme ti neúčtovali.</p>
+                <a href="@ReturnLink.To(StartTopUpHandler.PagePath, ReturnUrl)" class="cta mt-6 min-h-14 w-full px-6 text-xl">Zkusit znovu</a>
+            }
+            else if (errorMessage is not null)
+            {
+                <h1 class="font-display text-3xl font-bold text-text-default">Platbu jsme nenašli</h1>
+                <p class="mt-2 text-text-muted">@errorMessage</p>
+                <a href="/wallet" class="cta mt-6 min-h-14 w-full px-6 text-xl">Otevřít peněženku</a>
+            }
+            else if (isWaiting)
+            {
+                <h1 class="font-display text-3xl font-bold text-text-default">Ověřujeme platbu…</h1>
+                <p class="mt-2 text-text-muted">Obvykle to trvá pár sekund.</p>
+            }
+            else
+            {
+                <h1 class="font-display text-3xl font-bold text-text-default">Platba se ještě zpracovává</h1>
+                <p class="mt-2 text-text-muted">Goiny ti připíšeme, jakmile platbu potvrdí banka. Stránku můžeš klidně zavřít.</p>
+                <a href="/wallet" class="cta mt-6 min-h-14 w-full px-6 text-xl">Otevřít peněženku</a>
+            }
+        </section>
+    }
+    else
+    {
+        <h1 class="font-display text-4xl font-bold text-text-default">Dobít Goiny</h1>
+        <p class="mt-1 text-text-muted">1 Goin = 1 Kč. Zaplacené Goiny nikdy nevyprší.</p>
+
+        @if (offers is null)
+        {
+            <p class="mt-6 text-text-muted">Načítáme…</p>
+        }
+        else if (offers.Count == 0)
+        {
+            <p class="mt-6 rounded-2xl bg-primary-900 p-6 text-text-default">Dobíjení Goinů teprve připravujeme. Zatím můžeš utratit bonus z registrace.</p>
+        }
+        else
+        {
+            @if (Cancelled)
+            {
+                <p class="mt-4 rounded-2xl bg-primary-900 px-5 py-3 text-text-default" role="status">Platba se neuskutečnila a nic jsme ti neúčtovali.</p>
+            }
+
+            @if (Need > 0)
+            {
+                <p class="mt-4 text-lg text-text-default">
+                    Na objednávku ti chybí <strong class="text-amber-200">@CzechLabels.Goins(Need.Value)</strong>.
+                    @if (Need > offers[^1].Goins)
+                    {
+                        <span>To je víc než největší balíček, takže budeš dobíjet vícekrát.</span>
+                    }
+                </p>
+            }
+
+            <fieldset class="mt-6">
+                <legend class="sr-only">Kolik Goinů chceš dobít</legend>
+                <div class="grid gap-3 sm:grid-cols-2">
+                    @foreach (TopUpOffer offer in offers)
+                    {
+                        <label class="relative flex min-h-24 cursor-pointer items-center gap-4 rounded-2xl bg-primary-900 p-5 ring-1 ring-white/10 transition-colors hover:bg-primary-800 has-checked:bg-primary-800 has-checked:ring-3 has-checked:ring-amber-300 has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent-400">
+                            <input type="radio" name="package" class="sr-only" value="@offer.Goins" checked="@(selected == offer.Goins)" @onchange="() => selected = offer.Goins"/>
+                            <GoinIcon Class="h-10 w-10 shrink-0"/>
+                            <span>
+                                <span class="block font-display text-2xl font-bold leading-tight text-amber-200">@CzechLabels.Goins(offer.Goins)</span>
+                                <span class="block text-text-default">@offer.PriceCzk.ToString("N0") Kč</span>
+                                @if (offer.Hours is { } hours)
+                                {
+                                    <span class="block text-sm text-text-muted">asi @hours @(hours == 1 ? "hodina" : hours < 5 ? "hodiny" : "hodin") hraní</span>
+                                }
+                            </span>
+                        </label>
+                    }
+                </div>
+            </fieldset>
+
+            @if (errorMessage is not null)
+            {
+                <p class="mt-4 text-red-300" role="alert">@errorMessage</p>
+            }
+
+            <button type="button" class="cta mt-6 min-h-14 w-full px-6 text-xl" disabled="@isStarting" @onclick="PayAsync">
+                @(isStarting ? "Otevíráme platbu…" : $"Zaplatit {selected:N0} Kč")
+            </button>
+            <p class="mt-3 text-center text-sm text-text-muted">
+                Zaplatíš kartou na stránce Stripu. Údaje o kartě se k nám nedostanou.
+                @if (ActiveProfiles.CanSwitch)
+                {
+                    <span>Goiny přijdou do zákaznické peněženky.</span>
+                }
+            </p>
+            <p class="mt-3 text-center text-sm font-semibold text-amber-200">Testovací režim: skutečné peníze se nestrhnou.</p>
+            @if (HasReturn)
+            {
+                <p class="mt-2 text-center"><a href="@Back" class="inline-flex min-h-11 items-center px-4 font-bold hover:underline">Zpět k objednávce</a></p>
+            }
+        }
+    }
+</div>
+
+@code {
+    private const int MaxLookups = 15;
+
+    private static readonly TimeSpan LookupInterval = TimeSpan.FromSeconds(2);
+
+    private readonly CancellationTokenSource disposed = new();
+    private CancellationToken leaving;
+    private Guid userId;
+    private IReadOnlyList<TopUpOffer>? offers;
+    private long selected;
+    private bool isStarting;
+    private bool isWaiting = true;
+    private TopUp? topUp;
+    private string? errorMessage;
+
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthenticationState { get; set; }
+
+    /// <summary>
+    ///     Gets or sets how many Goins an order still needs (?need=).
+    /// </summary>
+    [SupplyParameterFromQuery(Name = "need")]
+    private long? Need { get; set; }
+
+    /// <summary>
+    ///     Gets or sets the top-up the customer comes back from paying (?paid=).
+    /// </summary>
+    [SupplyParameterFromQuery(Name = "paid")]
+    private Guid? Paid { get; set; }
+
+    /// <summary>
+    ///     Gets or sets a value indicating whether the customer left the payment page without paying (?cancelled=).
+    /// </summary>
+    [SupplyParameterFromQuery(Name = "cancelled")]
+    private bool Cancelled { get; set; }
+
+    /// <summary>
+    ///     Gets or sets where the customer came from (?ReturnUrl=).
+    /// </summary>
+    [SupplyParameterFromQuery(Name = "ReturnUrl")]
+    private string? ReturnUrl { get; set; }
+
+    private string Back => ReturnLink.Safe(ReturnUrl);
+
+    private bool HasReturn => Back != "/";
+
+    protected override async Task OnInitializedAsync()
+    {
+        leaving = disposed.Token;
+        if (AuthenticationState is null)
+        {
+            return;
+        }
+
+        ClaimsPrincipal user = (await AuthenticationState).User;
+        string? claim = user.FindFirstValue(ClaimTypes.NameIdentifier) ?? user.FindFirstValue("sub");
+        if (!Guid.TryParse(claim, out userId))
+        {
+            return;
+        }
+
+        try
+        {
+            await ActiveProfiles.LoadAsync(userId);
+            if (Paid is { } id)
+            {
+                await WaitForPaymentAsync(id);
+                return;
+            }
+
+            offers = await GetTopUpOffersHandler.Handle(leaving);
+            selected = GetTopUpOffersHandler.Suggest(Need ?? 0);
+        }
+        catch (OperationCanceledException)
+        {
+            // The page was left while loading.
+        }
+    }
+
+    private async Task WaitForPaymentAsync(Guid id)
+    {
+        for (int i = 0; i < MaxLookups; i++)
+        {
+            Result<TopUp> result = await SyncTopUpHandler.HandleForUserAsync(userId, id, leaving);
+            if (result.IsFailure)
+            {
+                errorMessage = "Tahle platba k tvému účtu nepatří. Podívej se do historie peněženky.";
+                return;
+            }
+
+            topUp = result.Value;
+            if (topUp.Status != TopUpStatus.Open)
+            {
+                await Wallet.RefreshAsync();
+                return;
+            }
+
+            StateHasChanged();
+            await Task.Delay(LookupInterval, leaving);
+        }
+
+        isWaiting = false;
+    }
+
+    private async Task PayAsync()
+    {
+        isStarting = true;
+        errorMessage = null;
+        try
+        {
+            Result<Uri> page = await StartTopUpHandler.Handle(new StartTopUpCommand(userId, selected, HasReturn ? Back : null), leaving);
+            if (page.IsSuccess)
+            {
+                // Stays disabled until the payment page replaces this one.
+                Navigation.NavigateTo(page.Value.ToString(), forceLoad: true);
+                return;
+            }
+
+            errorMessage = page.Error!.Message;
+            isStarting = false;
+        }
+        catch (OperationCanceledException)
+        {
+            // The page was left meanwhile.
+        }
+    }
+
+    public void Dispose()
+    {
+        disposed.Cancel();
+        disposed.Dispose();
+    }
+}

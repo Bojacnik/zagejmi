@@ -56,6 +56,7 @@ using Zagejmi.Application.Wallets.ExpireBonuses;
 using Zagejmi.Application.Wallets.GetWallet;
 using Zagejmi.Application.Wallets.GetWalletHistory;
 using Zagejmi.Application.Wallets.GrantReward;
+using Zagejmi.Application.Wallets.TopUps;
 using Zagejmi.Infrastructure.Extensions;
 
 namespace Zagejmi.Api;
@@ -147,6 +148,7 @@ public static class Program
         builder.Services.AddZagejmiUsers(builder.Configuration, builder.Environment.IsProduction());
         builder.Services.AddZagejmiImages(builder.Configuration);
         builder.Services.AddZagejmiWallets(builder.Configuration);
+        builder.Services.AddZagejmiPayments(builder.Configuration, builder.Environment.IsDevelopment());
         builder.Services.AddSingleton(TimeProvider.System);
 
         // Application use-case handlers
@@ -180,6 +182,10 @@ public static class Program
         builder.Services.AddScoped<ExpireBonusesHandler>();
         builder.Services.AddScoped<GetWalletHandler>();
         builder.Services.AddScoped<GetWalletHistoryHandler>();
+        builder.Services.AddScoped<StartTopUpHandler>();
+        builder.Services.AddScoped<SyncTopUpHandler>();
+        builder.Services.AddScoped<ProcessTopUpsHandler>();
+        builder.Services.AddScoped<GetTopUpOffersHandler>();
         builder.Services.AddScoped<OrderMoney>();
         builder.Services.AddScoped<PlaceOrderHandler>();
         builder.Services.AddScoped<ChangeOrderHandler>();

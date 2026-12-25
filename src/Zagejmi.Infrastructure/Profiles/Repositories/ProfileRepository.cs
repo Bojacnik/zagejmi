@@ -407,6 +407,16 @@ public sealed class ProfileRepository : IProfileRepository
     }
 
     /// <inheritdoc />
+    public async Task<IReadOnlyList<long>> GetAvailablePricesAsync(string priceUnit, CancellationToken cancellationToken = default)
+    {
+        await using ProfilesContext context = await this.contextFactory.CreateDbContextAsync(cancellationToken);
+        return await context.PlayerServices
+            .Where(s => s.IsAvailable && s.PriceUnit == priceUnit)
+            .Select(s => s.Price)
+            .ToListAsync(cancellationToken);
+    }
+
+    /// <inheritdoc />
     public async Task<PlayerService?> GetPlayerServiceAsync(Guid serviceId, CancellationToken cancellationToken = default)
     {
         await using ProfilesContext context = await this.contextFactory.CreateDbContextAsync(cancellationToken);

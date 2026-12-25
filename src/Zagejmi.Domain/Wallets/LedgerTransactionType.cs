@@ -30,4 +30,19 @@ public enum LedgerTransactionType
     ///     A cancelled order's escrow is returned to the customer.
     /// </summary>
     OrderRefund,
+
+    /// <summary>
+    ///     A customer bought Goins with real money.
+    /// </summary>
+    TopUp,
+
+    /// <summary>
+    ///     Goins taken back because the payment for them was refunded or disputed.
+    /// </summary>
+    TopUpReturn,
+
+    /// <summary>
+    ///     Goins given again because the returned payment came back (e.g. a dispute was won).
+    /// </summary>
+    TopUpRestore,
 }

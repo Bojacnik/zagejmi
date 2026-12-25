@@ -93,6 +93,8 @@ internal sealed class TestWorld
 
     public FakeWalletRepository Wallets { get; }
 
+    public FakeTopUpRepository TopUps => this.topUps ??= new FakeTopUpRepository(this.Wallets);
+
     public FakeEmailSender Email { get; } = new();
 
     public FakeTokenService Tokens { get; } = new();
@@ -100,6 +102,8 @@ internal sealed class TestWorld
     public IOptions<WalletOptions> WalletOptions { get; }
 
     private FakeOrderRepository? orders;
+
+    private FakeTopUpRepository? topUps;
 
     public EmailVerificationMailer Mailer { get; }
 
@@ -300,6 +304,9 @@ internal sealed class FakeProfileRepository : IProfileRepository
     public Task AddPlayerServiceAsync(PlayerService service, CancellationToken cancellationToken = default) =>
         throw new NotSupportedException();
 
+    public Task<IReadOnlyList<long>> GetAvailablePricesAsync(string priceUnit, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<long>>([.. this.Services.Where(s => s.IsAvailable && s.PriceUnit == priceUnit).Select(s => s.Price)]);
+
     public Task<PlayerService?> GetPlayerServiceAsync(Guid serviceId, CancellationToken cancellationToken = default) =>
         Task.FromResult(this.Services.FirstOrDefault(x => x.Id == serviceId));
 
@@ -320,6 +327,7 @@ internal sealed class FakeWalletRepository : IWalletRepository
         Account.Restore(SystemAccounts.PromoBudgetId, AccountKind.PromoBudget, null, 0),
         Account.Restore(SystemAccounts.EscrowId, AccountKind.Escrow, null, 0),
         Account.Restore(SystemAccounts.PlatformRevenueId, AccountKind.PlatformRevenue, null, 0),
+        Account.Restore(SystemAccounts.TopUpClearingId, AccountKind.TopUpClearing, null, 0),
     ];
 
     public long Balance(Guid accountId) => this.Accounts.Single(a => a.Id == accountId).Balance;
