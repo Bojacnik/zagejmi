@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 
+using Zagejmi.Application.Profiles.Badges;
 using Zagejmi.Application.Profiles.Reviews;
 
 namespace Zagejmi.Application.Profiles.SearchPlayers;
@@ -15,6 +17,7 @@ namespace Zagejmi.Application.Profiles.SearchPlayers;
 /// <param name="Rating">The average rating, or <see langword="null" /> when nobody has reviewed the player yet.</param>
 /// <param name="Offer">The game, rank and price on the card; <see langword="null" /> without an available service.</param>
 /// <param name="CompletedOrders">How many completed orders the player has provided.</param>
+/// <param name="Badges">The badges the player has earned.</param>
 public sealed record PlayerListItem(
     Guid ProfileId,
     string DisplayName,
@@ -23,4 +26,5 @@ public sealed record PlayerListItem(
     Guid? ProfileImageId,
     RatingSummary? Rating = null,
     PlayerOffer? Offer = null,
-    int CompletedOrders = 0);
+    int CompletedOrders = 0,
+    IReadOnlyList<BadgeKind>? Badges = null);

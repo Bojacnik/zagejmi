@@ -8,8 +8,10 @@ using Microsoft.Extensions.Options;
 
 using Zagejmi.Application.Abstractions;
 using Zagejmi.Application.Auth.Users.Abstractions;
+using Zagejmi.Application.Orders;
 using Zagejmi.Application.Orders.Abstractions;
 using Zagejmi.Application.Profiles.Abstractions;
+using Zagejmi.Application.Profiles.Badges;
 using Zagejmi.Application.Profiles.Reviews;
 using Zagejmi.Application.Profiles.Reviews.Abstractions;
 using Zagejmi.Domain.Auth;
@@ -29,6 +31,7 @@ public sealed class GetPlayerDetailHandler : IHandlerRequest<Guid, Result<Player
     private readonly IPlayerReviewRepository recommendationRepository;
     private readonly IOrderRepository orderRepository;
     private readonly ReviewOptions reviewOptions;
+    private readonly TimeProvider clock;
 
     /// <summary>
     ///     Initializes a new instance of the <see cref="GetPlayerDetailHandler" /> class.
@@ -39,13 +42,15 @@ public sealed class GetPlayerDetailHandler : IHandlerRequest<Guid, Result<Player
     /// <param name="recommendationRepository">The recommendation repository (average of the player).</param>
     /// <param name="orderRepository">The order repository (completed orders).</param>
     /// <param name="reviewOptions">When an average is shown.</param>
+    /// <param name="clock">The clock (recent orders for the badges).</param>
     public GetPlayerDetailHandler(
         IProfileRepository profileRepository,
         IUserRepository userRepository,
         IServiceReviewRepository reviewRepository,
         IPlayerReviewRepository recommendationRepository,
         IOrderRepository orderRepository,
-        IOptions<ReviewOptions> reviewOptions)
+        IOptions<ReviewOptions> reviewOptions,
+        TimeProvider clock)
     {
         this.profileRepository = profileRepository;
         this.userRepository = userRepository;
@@ -53,6 +58,7 @@ public sealed class GetPlayerDetailHandler : IHandlerRequest<Guid, Result<Player
         this.recommendationRepository = recommendationRepository;
         this.orderRepository = orderRepository;
         this.reviewOptions = reviewOptions.Value;
+        this.clock = clock;
     }
 
     /// <summary>
@@ -78,8 +84,11 @@ public sealed class GetPlayerDetailHandler : IHandlerRequest<Guid, Result<Player
 
         IReadOnlyDictionary<Guid, RatingSummary> recommendations =
             await this.recommendationRepository.GetSummariesAsync([player.Id], cancellationToken);
-        IReadOnlyDictionary<Guid, int> orders =
-            await this.orderRepository.CountDeliveredAsync([player.Id], cancellationToken);
+        RatingSummary? rating = this.reviewOptions.Visible(recommendations.GetValueOrDefault(player.Id));
+        PlayerOrderStats orders = (await this.orderRepository.GetPlayerStatsAsync(
+            [player.Id],
+            this.clock.GetUtcNow() - PlayerBadge.RecentPeriod,
+            cancellationToken)).GetValueOrDefault(player.Id, PlayerOrderStats.None);
 
         return new PlayerDetail(
             player.Id,
@@ -104,7 +113,8 @@ public sealed class GetPlayerDetailHandler : IHandlerRequest<Guid, Result<Player
                     s.IsAvailable,
                     this.reviewOptions.Visible(ratings.GetValueOrDefault(s.Id))))
                 .ToList(),
-            orders.GetValueOrDefault(player.Id),
-            this.reviewOptions.Visible(recommendations.GetValueOrDefault(player.Id)));
+            orders.Completed,
+            rating,
+            PlayerBadge.For(orders, rating));
     }
 }

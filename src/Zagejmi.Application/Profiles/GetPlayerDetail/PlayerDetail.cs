@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 
+using Zagejmi.Application.Profiles.Badges;
 using Zagejmi.Application.Profiles.Reviews;
 using Zagejmi.Domain.Auth;
 using Zagejmi.Domain.Games;
@@ -20,6 +21,7 @@ namespace Zagejmi.Application.Profiles.GetPlayerDetail;
 /// <param name="Services">The services the player offers.</param>
 /// <param name="CompletedOrders">How many completed orders the player has provided.</param>
 /// <param name="Rating">The average of the player's recommendations, once there are enough of them to show.</param>
+/// <param name="Badges">All badges and how close the player is to each.</param>
 public sealed record PlayerDetail(
     Guid ProfileId,
     string DisplayName,
@@ -30,7 +32,8 @@ public sealed record PlayerDetail(
     Guid? BannerImageId,
     IReadOnlyList<PlayerServiceItem> Services,
     int CompletedOrders = 0,
-    RatingSummary? Rating = null);
+    RatingSummary? Rating = null,
+    IReadOnlyList<PlayerBadge>? Badges = null);
 
 /// <summary>
 ///     A service offered by a player.

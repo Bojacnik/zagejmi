@@ -9,17 +9,53 @@
 @source not "../node_modules";
 
 /*
+ * The fonts are served from our own site (wwwroot/fonts, SIL Open Font License), so visitors are not reported to a font service.
+ * The browser fetches latin-ext only for pages with letters such as ě, ř or ž.
+ */
+@font-face {
+    font-family: "Onest";
+    font-weight: 100 900;
+    font-display: swap;
+    src: url("fonts/onest-latin-ext.woff2") format("woff2");
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+    font-family: "Onest";
+    font-weight: 100 900;
+    font-display: swap;
+    src: url("fonts/onest-latin.woff2") format("woff2");
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+    font-family: "Baloo 2";
+    font-weight: 400 800;
+    font-display: swap;
+    src: url("fonts/baloo-2-latin-ext.woff2") format("woff2");
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+    font-family: "Baloo 2";
+    font-weight: 400 800;
+    font-display: swap;
+    src: url("fonts/baloo-2-latin.woff2") format("woff2");
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/*
  * Theme colors. Each one becomes both a CSS variable (use it in plain CSS as var(--color-...)) and utility classes
  * such as bg-primary-950, text-text-muted or border-accent-800/50; opacity modifiers (/50) work on any color in v4.
  * "static" keeps every variable in the output even when no class uses it, because plain CSS below relies on them.
  */
 @theme static {
-    /* Main Colors (Dark Gray Gradient) */
-    --color-primary-950: #0a0a0a; /* Near black */
-    --color-primary-900: #171717; /* Very dark gray */
-    --color-primary-800: #262626;
-    --color-primary-700: #404040;
-    --color-primary-600: #525252;
+    /* Main Colors (Night Violet): the closer a surface is, the lighter it is */
+    --color-primary-950: #0d0822; /* The page */
+    --color-primary-900: #170f38;
+    --color-primary-800: #251a55;
+    --color-primary-700: #3d2e7a;
+    --color-primary-600: #57469b;
 
     /* Accent Colors (Magical Violet Palette) */
     --color-accent-50: #f5f3ff;
@@ -36,9 +72,22 @@
 
     /* Text Colors */
     --color-text-default: #fafafa; /* Light text for dark backgrounds */
-    --color-text-muted: #a3a3a3; /* A dimmer, more subtle light text */
+    --color-text-muted: #b9add9; /* A dimmer, more subtle light text */
     --color-text-accent: var(--color-accent-400); /* A magical violet for highlighted text */
-    --color-text-dark: #171717; /* Dark text for light backgrounds (e.g., on default buttons) */
+    --color-text-dark: #170f38; /* Dark text for light backgrounds (e.g., on default buttons) */
+
+    /*
+     * Text; and a rounder face for headlines, names and prices. A replacement must have all Czech letters (Fredoka,
+     * for one, lacks č, ď, ě, ň, ř, ť and ů).
+     */
+    --font-sans: "Onest", system-ui, sans-serif;
+    --font-display: "Baloo 2", "Onest", system-ui, sans-serif;
+}
+
+@layer base {
+    h1, h2, h3 {
+        font-family: var(--font-display);
+    }
 }
 
 /*
@@ -71,8 +120,8 @@
     --color-button-primary-bg-start: var(--color-primary-950);
     --color-button-primary-bg-end: var(--color-primary-900);
     --color-button-primary-text: var(--color-text-default);
-    --color-button-primary-hover-bg-start: #000000;
-    --color-button-primary-hover-bg-end: #0d0d0d;
+    --color-button-primary-hover-bg-start: #080416;
+    --color-button-primary-hover-bg-end: #120b2e;
 
     --color-button-secondary-bg: var(--color-accent-600);
     --color-button-secondary-text: var(--color-text-default);
@@ -115,6 +164,182 @@ html {
 @media (prefers-reduced-motion: reduce) {
     .modal-fade-in,
     .modal-pop-in {
+        animation: none;
+    }
+}
+
+/*
+ * ----- Art: surfaces lit by the color of a game -----
+ * The color comes from --hue, set by GameArt.Style(gameKey) on the element or anywhere above it.
+ */
+.art-aura {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background:
+        radial-gradient(900px 520px at 78% 0, hsl(var(--hue) 90% 45% / 0.5), transparent),
+        radial-gradient(800px 700px at 0 45%, hsl(calc(var(--hue) + 40) 85% 40% / 0.28), transparent),
+        radial-gradient(900px 700px at 100% 100%, hsl(calc(var(--hue) - 30) 85% 40% / 0.25), transparent);
+}
+
+.art-panel {
+    background: linear-gradient(hsl(var(--hue) 68% 32%), hsl(var(--hue) 62% 16%));
+    box-shadow:
+        inset 0 1px 0 rgb(255 255 255 / 0.35),
+        0 0 0 1.5px hsl(var(--hue) 90% 62% / 0.55),
+        0 12px 34px hsl(var(--hue) 90% 45% / 0.35);
+}
+
+.art-soft {
+    color: hsl(var(--hue) 90% 88%);
+}
+
+/* Fades the bottom of a picture into the panel below it. */
+.art-melt {
+    -webkit-mask-image: linear-gradient(#000 55%, transparent);
+    mask-image: linear-gradient(#000 55%, transparent);
+}
+
+.art-fade-side {
+    background: linear-gradient(90deg, transparent, hsl(var(--hue) 62% 15% / 0.92) 60%);
+}
+
+.art-selected {
+    box-shadow: 0 0 0 3px #fff, 0 0 20px 3px hsl(var(--hue) 95% 60% / 0.8);
+    scroll-initial-target: nearest; /* the row of games starts at the chosen one */
+}
+
+/* The one main action of a page. */
+.cta {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    border-radius: 1.125rem;
+    color: #fff;
+    font-family: var(--font-display);
+    font-weight: 700;
+    background: linear-gradient(#e8317f, #c40f60);
+    box-shadow:
+        inset 0 2px 0 rgb(255 255 255 / 0.4),
+        inset 0 -4px 0 rgb(110 0 60 / 0.5),
+        0 8px 28px rgb(255 45 130 / 0.4);
+    transition: transform 0.12s, filter 0.15s;
+}
+
+.cta:hover:not(:disabled) {
+    filter: brightness(1.12);
+}
+
+.cta:active:not(:disabled) {
+    transform: translateY(3px) scale(0.98);
+}
+
+.cta:focus-visible {
+    outline: 3px solid #fff;
+    outline-offset: 3px;
+}
+
+.cta:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+/* Cards and game tiles answer the pointer: the character leans out, light runs over the card. */
+.art-hero,
+.art-scene,
+.art-tile {
+    transition: transform 0.28s cubic-bezier(0.2, 1.5, 0.4, 1);
+}
+
+.art-card:hover .art-hero {
+    transform: scale(1.09);
+}
+
+.art-card:hover .art-scene,
+.art-tile:hover .art-scene {
+    transform: scale(1.1);
+}
+
+.art-tile:hover {
+    transform: translateY(-4px);
+}
+
+.art-shine::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(115deg, transparent 40%, rgb(255 255 255 / 0.26) 50%, transparent 60%);
+    transform: translateX(-110%);
+    pointer-events: none;
+}
+
+.art-card:hover .art-shine::after {
+    transform: translateX(110%);
+    transition: transform 0.6s;
+}
+
+/* A celebration: rays of light turning behind a character. */
+.art-rays {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 1600px;
+    height: 1600px;
+    margin: -800px;
+    opacity: 0.45;
+    pointer-events: none;
+    background: repeating-conic-gradient(hsl(var(--hue) 95% 60%) 0 9deg, transparent 9deg 18deg);
+    -webkit-mask-image: radial-gradient(closest-side, #000 10%, transparent 80%);
+    mask-image: radial-gradient(closest-side, #000 10%, transparent 80%);
+    animation: art-spin 24s linear infinite;
+}
+
+.art-pop {
+    animation: art-pop 0.45s cubic-bezier(0.2, 1.7, 0.4, 1);
+}
+
+/* The draw (PlayerPicker): a reel of players that stops at the last one, then the result shows. */
+.art-reel {
+    transform: translateY(calc(-100% * (var(--count) - 1) / var(--count)));
+    animation: art-reel 1.7s cubic-bezier(0.12, 0.75, 0.2, 1);
+}
+
+.art-after-reel {
+    animation: art-appear 0.35s ease-out 1.5s backwards;
+}
+
+@keyframes art-spin {
+    to { transform: rotate(1turn); }
+}
+
+@keyframes art-pop {
+    from { transform: scale(0.6); }
+}
+
+@keyframes art-reel {
+    from { transform: translateY(0); }
+}
+
+@keyframes art-appear {
+    from { opacity: 0; transform: translateY(8px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .art-hero,
+    .art-scene,
+    .art-tile,
+    .cta,
+    .art-shine::after {
+        transition: none !important;
+        transform: none !important;
+    }
+
+    .art-rays,
+    .art-pop,
+    .art-reel,
+    .art-after-reel {
         animation: none;
     }
 }
