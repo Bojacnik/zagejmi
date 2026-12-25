@@ -4,6 +4,7 @@
 @using Microsoft.Extensions.Options
 @using Zagejmi.Application.Orders
 @using Zagejmi.Application.Orders.PlaceOrder
+@using Zagejmi.Application.Profiles.SearchServices
 @using Zagejmi.Application.Wallets.GetWallet
 @using Zagejmi.Domain.Orders
 @using Zagejmi.Domain.Profiles
@@ -19,26 +20,33 @@
     the player has 48 h to accept. Always paid from the Zákazník wallet, whichever profile is active.
 *@
 
-<div class="fixed inset-0 z-[60] flex items-center justify-center p-4" role="dialog" aria-modal="true"
+<div class="fixed inset-0 z-[60] flex items-center justify-center overflow-hidden p-4" role="dialog" aria-modal="true" style="@GameArt.Style(GameKey ?? SearchServicesQuery.NoGameKey)"
      aria-labelledby="order-dialog-title" @onkeydown="OnKeyDown" @onkeydown:stopPropagation tabindex="-1" @ref="dialog">
-    <div class="absolute inset-0 bg-black/70" @onclick="Close"></div>
+    <div class="absolute inset-0 bg-[#080416]/85" @onclick="Close"></div>
 
-    <div class="relative w-full max-w-md rounded-2xl border border-accent-700/50 bg-primary-950 p-6 shadow-2xl shadow-black/60 modal-pop-in">
-        @if (placedOrderId is not null)
-        {
-            <h2 id="order-dialog-title" class="text-xl font-bold text-text-default">Objednáno!</h2>
-            <p class="mt-3 text-text-default/90">
-                @CzechLabels.Goins(Total) je bezpečně uložených, dokud služba neproběhne. Hráč má
-                @AcceptHours hodin na přijetí, jinak vám vše vrátíme.
-            </p>
-            <div class="mt-6 flex justify-end gap-3">
-                <button type="button" @onclick="Close" class="px-4 py-2 rounded-lg text-text-muted hover:text-text-default">Zavřít</button>
-                <a href="/orders" class="px-4 py-2 rounded-lg bg-accent-600 text-white font-semibold hover:bg-accent-500">Moje objednávky</a>
+    @if (placedOrderId is not null)
+    {
+        <div class="art-rays" aria-hidden="true"></div>
+        <div class="art-pop relative w-full max-w-md text-center">
+            @if (PlayerImage is not null)
+            {
+                <img src="@PlayerImage" alt="" class="mx-auto h-[min(18rem,40dvh)] rounded-3xl object-contain"/>
+            }
+            <div class="art-panel relative -mt-6 rounded-[1.625rem] p-6">
+                <h2 id="order-dialog-title" class="font-display text-4xl font-bold">Objednáno!</h2>
+                <p class="mt-2">
+                    @CzechLabels.Goins(Total) je bezpečně uložených, dokud služba neproběhne. Hráč má
+                    @AcceptHours hodin na přijetí, jinak ti vše vrátíme.
+                </p>
+                <a href="/orders" class="cta mt-5 min-h-14 w-full px-6 text-xl">Moje objednávky</a>
+                <button type="button" @onclick="Close" class="mt-2 min-h-11 px-4 font-bold hover:underline">Zavřít</button>
             </div>
-        }
-        else
-        {
-            <h2 id="order-dialog-title" class="text-xl font-bold text-text-default">Objednat službu</h2>
+        </div>
+    }
+    else
+    {
+    <div class="relative max-h-full w-full max-w-md overflow-y-auto rounded-[1.625rem] bg-primary-900 p-6 shadow-2xl shadow-black/60 ring-1 ring-white/15 modal-pop-in">
+            <h2 id="order-dialog-title" class="font-display text-2xl font-bold text-text-default">Zahrát si</h2>
             <p class="mt-1 text-text-muted">@ServiceName</p>
 
             <div class="mt-5 flex items-center justify-between gap-4">
@@ -47,11 +55,11 @@
                 </label>
                 <div class="flex items-center gap-2">
                     <button type="button" aria-label="Méně" disabled="@(quantity <= 1)" @onclick="() => quantity--"
-                            class="w-9 h-9 rounded-lg border border-accent-800/70 text-text-default disabled:opacity-40">−</button>
+                            class="h-11 w-11 rounded-full bg-primary-700 text-xl font-bold text-text-default disabled:opacity-40">−</button>
                     <input id="order-quantity" type="number" min="1" max="@Order.MaxQuantity" @bind="Quantity"
-                           class="w-14 text-center rounded-lg bg-primary-900 border border-accent-800/70 py-1.5 text-text-default"/>
+                           class="h-11 w-16 rounded-xl border-0 bg-primary-950 text-center text-lg font-bold text-text-default"/>
                     <button type="button" aria-label="Více" disabled="@(quantity >= Order.MaxQuantity)" @onclick="() => quantity++"
-                            class="w-9 h-9 rounded-lg border border-accent-800/70 text-text-default disabled:opacity-40">+</button>
+                            class="h-11 w-11 rounded-full bg-primary-700 text-xl font-bold text-text-default disabled:opacity-40">+</button>
                 </div>
             </div>
 
@@ -66,13 +74,13 @@
                 </div>
                 @if (wallet is not null)
                 {
-                    <div class="flex justify-between pt-2">
-                        <dt class="text-text-muted">V peněžence máte</dt>
-                        <dd class="@(wallet.Balance < Total ? "text-red-300" : "text-text-default")">
+                    <div class="flex justify-between gap-4 pt-2">
+                        <dt class="shrink-0 text-text-muted">V peněžence máš</dt>
+                        <dd class="text-right @(wallet.Balance < Total ? "text-red-300" : "text-text-default")">
                             @CzechLabels.Goins(wallet.Balance)
                             @if (wallet.BonusBalance > 0)
                             {
-                                <span class="text-text-muted">&nbsp;(z toho bonus @CzechLabels.Goins(wallet.BonusBalance), použije se jako první)</span>
+                                <span class="block text-text-muted">z toho bonus @wallet.BonusBalance.ToString("N0"), použije se jako první</span>
                             }
                         </dd>
                     </div>
@@ -80,8 +88,8 @@
             </dl>
 
             <p class="mt-4 text-xs text-text-muted">
-                Goiny se uloží stranou. Hráč dostane zaplaceno, až službu potvrdíte (nebo @ConfirmHours hodin po jejím
-                skončení). Dokud hráč objednávku nepřijme, můžete ji zrušit a dostanete vše zpět.
+                Goiny se uloží stranou. Hráč dostane zaplaceno, až službu potvrdíš (nebo @ConfirmHours hodin po jejím
+                skončení). Dokud hráč objednávku nepřijme, můžeš ji zrušit a dostaneš vše zpět.
             </p>
 
             @if (errorMessage is not null)
@@ -89,19 +97,16 @@
                 <p class="mt-4 text-sm text-red-300" role="alert">@errorMessage</p>
             }
 
-            <div class="mt-6 flex justify-end gap-3">
-                <button type="button" @onclick="Close" class="px-4 py-2 rounded-lg text-text-muted hover:text-text-default">Zpět</button>
-                <button type="button" @onclick="PlaceAsync" disabled="@(isPlacing || wallet is null || wallet.Balance < Total)"
-                        class="px-4 py-2 rounded-lg bg-accent-600 text-white font-semibold hover:bg-accent-500 disabled:opacity-50 disabled:cursor-not-allowed">
-                    @(isPlacing ? "Objednáváme…" : $"Zaplatit {CzechLabels.Goins(Total)}")
-                </button>
-            </div>
+            <button type="button" @onclick="PlaceAsync" disabled="@(isPlacing || wallet is null || wallet.Balance < Total)" class="cta mt-6 min-h-14 w-full px-4 text-xl">
+                @(isPlacing ? "Objednáváme…" : $"Zaplatit {CzechLabels.Goins(Total)}")
+            </button>
             @if (wallet is not null && wallet.Balance < Total)
             {
-                <p class="mt-3 text-right text-sm"><a href="/wallet" class="text-accent-300 hover:underline">Doplnit peněženku</a></p>
+                <p class="mt-3 text-center font-semibold"><a href="/wallet" class="text-accent-300 hover:underline">Doplnit peněženku</a></p>
             }
-        }
+            <button type="button" @onclick="Close" class="mx-auto mt-2 block min-h-11 px-4 font-bold text-text-default hover:underline">Zpět</button>
     </div>
+    }
 </div>
 
 @code {
@@ -133,6 +138,14 @@
     [Parameter]
     public string? PriceUnit { get; set; }
 
+    /// <summary>Gets or sets the game of the service, for the color.</summary>
+    [Parameter]
+    public string? GameKey { get; set; }
+
+    /// <summary>Gets or sets the address of the player's photo or character, shown once the order is placed.</summary>
+    [Parameter]
+    public string? PlayerImage { get; set; }
+
     /// <summary>Gets or sets the callback invoked when the dialog closes.</summary>
     [Parameter]
     public EventCallback OnClose { get; set; }
@@ -160,7 +173,7 @@
         string? claim = user.FindFirstValue(ClaimTypes.NameIdentifier) ?? user.FindFirstValue("sub");
         if (!Guid.TryParse(claim, out Guid id))
         {
-            errorMessage = "Pro objednání se nejdříve přihlaste.";
+            errorMessage = "Pro objednání se nejdřív přihlas.";
             return;
         }
 

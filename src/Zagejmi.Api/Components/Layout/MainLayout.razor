@@ -8,8 +8,9 @@
     App shell: the nav bar and sidebar stay put and only <main> scrolls. Its scrollbar gutter is always reserved
     (scrollbar-gutter: stable) so content doesn't jump sideways when a page becomes long enough to scroll, and because
     the gutter lives inside <main> (below the nav, over the gradient) the nav still spans the full window width.
+    The shell is a stacking context (isolate) so that a page can put its light (.art-aura) behind everything.
 *@
-<div class="h-dvh flex flex-col overflow-hidden bg-linear-to-r from-primary-950 to-primary-900 text-text-default">
+<div class="isolate h-dvh flex flex-col overflow-hidden bg-linear-to-r from-primary-950 to-primary-900 text-text-default">
     <NavMenu/>
 
     <div class="flex flex-1 min-h-0">

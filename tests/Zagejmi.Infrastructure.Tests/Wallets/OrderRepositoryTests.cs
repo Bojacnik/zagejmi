@@ -10,6 +10,7 @@ using Npgsql;
 
 using Xunit;
 
+using Zagejmi.Application.Orders;
 using Zagejmi.Application.Orders.Abstractions;
 using Zagejmi.Application.Wallets.Abstractions;
 using Zagejmi.Domain.Orders;
@@ -219,7 +220,7 @@ public sealed class OrderRepositoryTests : IAsyncLifetime
         delivered.Finish(OrderOutcome.Delivered, Now, ConfirmWindow);
         await orders.SaveTransitionAsync(delivered, OrderStatus.Active, null, null, Ct);
         Assert.False(await orders.HasReviewableOrderAsync(customerId, playerId, Ct)); // not confirmed yet
-        Assert.Empty(await orders.CountDeliveredAsync([playerId], Ct));
+        Assert.Empty(await orders.GetPlayerStatsAsync([playerId], Now, Ct));
 
         delivered.Confirm(Now);
         await orders.SaveTransitionAsync(delivered, OrderStatus.Finished, null, null, Ct);
@@ -228,8 +229,47 @@ public sealed class OrderRepositoryTests : IAsyncLifetime
 
         // The no-show does not count: nothing was provided.
         Assert.Equal(
-            new Dictionary<Guid, int> { [playerId] = 1 },
-            await orders.CountDeliveredAsync([playerId, Guid.CreateVersion7()], Ct));
+            new Dictionary<Guid, PlayerOrderStats> { [playerId] = new(1, 1, 0, 1, 1) },
+            await orders.GetPlayerStatsAsync([playerId, Guid.CreateVersion7()], Now, Ct));
+    }
+
+    [Fact]
+    public async Task Player_stats_know_returning_customers_recent_orders_and_the_streak()
+    {
+        (_, OrderRepository orders) = this.CreateRepositories();
+        Guid playerId = Guid.CreateVersion7();
+        Guid regular = Guid.CreateVersion7();
+        Guid once = Guid.CreateVersion7();
+
+        await DeliverAsync(regular, Now.AddDays(-20));
+        await CancelAsync(o => o.ExpireUnaccepted(Now.AddDays(-10) + AcceptWindow), Now.AddDays(-10)); // left unanswered: breaks the streak
+        await DeliverAsync(regular, Now.AddDays(-7));
+        await CancelAsync(o => o.Decline(Now.AddDays(-2)), Now.AddDays(-2)); // declined in time: does not
+        await DeliverAsync(once, Now.AddDays(-1));
+
+        Assert.Equal(
+            new PlayerOrderStats(Completed: 3, Customers: 2, ReturningCustomers: 1, Recent: 2, Streak: 2),
+            (await orders.GetPlayerStatsAsync([playerId], Now.AddDays(-7), Ct))[playerId]);
+
+        async Task DeliverAsync(Guid customerId, DateTimeOffset at)
+        {
+            Order order = NewOrder(customerId, 0, playerProfileId: playerId, at: at);
+            await orders.PlaceAsync(order, null, Ct);
+            order.Accept(at);
+            await orders.SaveTransitionAsync(order, OrderStatus.Pending, null, null, Ct);
+            order.Finish(OrderOutcome.Delivered, at, ConfirmWindow);
+            await orders.SaveTransitionAsync(order, OrderStatus.Active, null, null, Ct);
+            order.Confirm(at);
+            await orders.SaveTransitionAsync(order, OrderStatus.Finished, null, null, Ct);
+        }
+
+        async Task CancelAsync(Action<Order> cancel, DateTimeOffset at)
+        {
+            Order order = NewOrder(once, 0, playerProfileId: playerId, at: at);
+            await orders.PlaceAsync(order, null, Ct);
+            cancel(order);
+            await orders.SaveTransitionAsync(order, OrderStatus.Pending, null, null, Ct);
+        }
     }
 
     [Fact]

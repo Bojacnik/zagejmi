@@ -44,13 +44,15 @@ public interface IOrderRepository
     Task<Order?> GetAsync(Guid orderId, CancellationToken cancellationToken = default);
 
     /// <summary>
-    ///     Counts the completed orders of players in which the service was actually provided.
+    ///     Sums up the completed orders of players in which the service was actually provided.
     /// </summary>
     /// <param name="playerProfileIds">The player profiles.</param>
+    /// <param name="recentSince">Orders completed at this time or later count as <see cref="PlayerOrderStats.Recent" />.</param>
     /// <param name="cancellationToken">A token to cancel the operation.</param>
-    /// <returns>The counts by player; players without such an order are missing.</returns>
-    Task<IReadOnlyDictionary<Guid, int>> CountDeliveredAsync(
+    /// <returns>The stats by player; players without such an order are missing.</returns>
+    Task<IReadOnlyDictionary<Guid, PlayerOrderStats>> GetPlayerStatsAsync(
         IReadOnlyCollection<Guid> playerProfileIds,
+        DateTimeOffset recentSince,
         CancellationToken cancellationToken = default);
 
     /// <summary>

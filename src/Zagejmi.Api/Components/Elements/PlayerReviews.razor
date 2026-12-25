@@ -24,16 +24,16 @@
 @if (view is { TotalCount: 0 } empty && empty.Eligibility != ReviewEligibility.CanReview)
 {
     @* Nothing to read or write yet: one line for recommendations and reviews together. *@
-    <p class="px-4 sm:px-8 py-5 border-t border-accent-800/40 text-sm text-text-muted">
+    <p class="mt-8 border-t border-white/10 py-5 text-sm text-text-muted">
         @(ServiceReviewCount is 0 or null ? "Zatím bez recenzí a doporučení." : "Zatím bez doporučení.")
         @(empty.Eligibility == ReviewEligibility.OwnProfile ? null : "Napsat je můžeš po dokončené objednávce.")
     </p>
 }
 else
 {
-<section class="px-4 sm:px-8 py-6 border-t border-accent-800/40" aria-labelledby="recommendations-title">
+<section class="mt-8 border-t border-white/10 pt-6" aria-labelledby="recommendations-title">
     <div class="flex flex-wrap items-baseline justify-between gap-3">
-        <h2 id="recommendations-title" class="text-xl font-bold text-text-default">Doporučení</h2>
+        <h2 id="recommendations-title" class="font-display text-2xl font-bold">Doporučení</h2>
         @if (view is { Summary.Count: > 0 } summaryView)
         {
             <div class="flex items-center gap-2" aria-label="@($"Průměrné hodnocení {CzechLabels.Rating(summaryView.Summary.Average)} z 5")">

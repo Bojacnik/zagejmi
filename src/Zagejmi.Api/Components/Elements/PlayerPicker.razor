@@ -1,0 +1,116 @@
+@using Zagejmi.Api.Localization
+@using Zagejmi.Application.Profiles.Badges
+@using Zagejmi.Application.Profiles.SearchPlayers
+@using Zagejmi.Application.Profiles.SearchServices
+
+@* Draws one of the players in the catalog for a visitor who cannot decide. The draw is fair and says nothing about
+   anyone being online; the reel is only CSS (.art-reel), so it costs no round trips and stands still for people who
+   asked for less motion. *@
+<div class="fixed inset-0 z-[60] flex items-center justify-center overflow-hidden bg-[#080416]/90 p-4" role="dialog" aria-modal="true"
+     aria-labelledby="picked-player" tabindex="-1" @ref="dialog" @onkeydown="OnKeyDown" style="@GameArt.Style(picked.Offer?.GameKey ?? SearchServicesQuery.NoGameKey)">
+    <div class="absolute inset-0" @onclick="OnClose"></div>
+    <div class="art-rays" aria-hidden="true"></div>
+
+    <div @key="drawNumber" class="relative w-full max-w-[21rem] text-center">
+        <div class="mx-auto h-[min(20rem,44dvh)] w-full overflow-hidden mask-t-from-85%" aria-hidden="true">
+            <div class="art-reel" style="--count: @reel.Count">
+                @foreach (PlayerListItem player in reel)
+                {
+                    <div class="flex h-[min(20rem,44dvh)] items-end justify-center">
+                        @if (player.ProfileImageId is not null)
+                        {
+                            <img src="@ImageUrls.For(player.ProfileImageId)" alt="" class="mb-10 h-[80%] rounded-3xl object-cover"/>
+                        }
+                        else
+                        {
+                            <img src="@Assets[PlayerArt.Character(player.ProfileId)]" alt="" class="h-full max-w-none"/>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+        <div class="art-panel relative -mt-7 rounded-[1.625rem] px-5 py-6">
+            <div class="art-after-reel">
+                <h2 id="picked-player" class="font-display text-3xl font-bold leading-tight break-words">@picked.DisplayName</h2>
+                @if (picked.Offer is { } offer)
+                {
+                    <p class="art-soft mt-1 font-semibold">@CzechLabels.ServiceGame(offer.GameKey, offer.RankKey, PlayStyles.None)</p>
+                }
+                @if (!string.IsNullOrWhiteSpace(picked.Description))
+                {
+                    <p class="mt-2 line-clamp-2 break-words">@picked.Description</p>
+                }
+                @if (picked.Badges is { Count: > 0 } badges)
+                {
+                    <div class="mt-3 flex justify-center gap-1">
+                        @foreach (BadgeKind badge in badges)
+                        {
+                            BadgeLook look = PlayerArt.Badge(badge);
+                            <img src="@Assets[look.Image]" alt="@look.Name" title="@look.Name: @look.HowTo" class="h-11 w-11"/>
+                        }
+                    </div>
+                }
+                <a href="@HrefFor(picked)" class="cta mt-4 min-h-14 w-full px-4 text-xl">
+                    @if (picked.Offer is { } price)
+                    {
+                        <span>Zahrát si @(price.IsFrom ? "od" : "za") @CzechLabels.Goins(price.Price)</span>
+                    }
+                    else
+                    {
+                        <span>Ukázat profil</span>
+                    }
+                </a>
+                <div class="mt-2 flex justify-center gap-6 font-bold">
+                    @if (Players.Count > 1)
+                    {
+                        <button type="button" @onclick="Draw" class="min-h-11 hover:underline">Zkusit jiného</button>
+                    }
+                    <button type="button" @onclick="OnClose" class="min-h-11 hover:underline">Zavřít</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    /// <summary>How many players run by before the drawn one.</summary>
+    private const int ReelLength = 9;
+
+    private ElementReference dialog;
+    private PlayerListItem picked = null!;
+    private List<PlayerListItem> reel = [];
+    private int drawNumber;
+
+    /// <summary>Gets or sets the players to draw from; at least one.</summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyList<PlayerListItem> Players { get; set; } = [];
+
+    /// <summary>Gets or sets the address of a player's page.</summary>
+    [Parameter, EditorRequired]
+    public Func<PlayerListItem, string> HrefFor { get; set; } = null!;
+
+    /// <summary>Gets or sets the callback invoked when the dialog closes.</summary>
+    [Parameter]
+    public EventCallback OnClose { get; set; }
+
+    protected override void OnInitialized() => Draw();
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await dialog.FocusAsync();
+        }
+    }
+
+    private void Draw()
+    {
+        // Never the same player twice in a row, when there is a choice.
+        PlayerListItem[] others = [.. Players.Where(p => p.ProfileId != picked?.ProfileId)];
+        picked = Random.Shared.GetItems(others.Length > 0 ? others : [.. Players], 1)[0];
+        reel = [.. Random.Shared.GetItems([.. Players], Players.Count > 1 ? ReelLength : 0), picked];
+        drawNumber++;
+    }
+
+    private Task OnKeyDown(KeyboardEventArgs e) => e.Key == "Escape" ? OnClose.InvokeAsync() : Task.CompletedTask;
+}

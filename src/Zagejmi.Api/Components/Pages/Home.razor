@@ -32,69 +32,80 @@ else
 }
 
 @* The home page is the player catalog (docs/superpowers/specs/2026-12-24-player-catalog-home-design.md); what Zagejmi
-   is and how it works is on /about. All filters live in the address (PlayersLink), so
+   is and how it works is on /about. The page is lit by the color of the chosen game (GameArt). All filters live in the address (PlayersLink), so
    they can be shared and Back works; the game, rank and play style must match one service, whose price the card shows.
    A card opens the player's page at /players/{id} in the same component instance and the list is only hidden, so on the
    way back it is still loaded and searched (MainLayout returns to the same place in it). *@
 @if (ProfileId is null || section is not null)
 {
-<div class="py-2 sm:py-4" hidden="@(ProfileId is not null)">
-    <div class="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-        <h1 class="text-2xl font-extrabold tracking-tight sm:text-3xl">Najdi parťáka na další hru</h1>
-        <div class="w-full md:w-72">
-            <label for="player-search" class="sr-only">Hledat hráče nebo službu</label>
-            <input id="player-search" type="search" placeholder="Hledat hráče nebo službu…" autocomplete="off" maxlength="100"
-                   @bind="searchText" @bind:event="oninput" @bind:after="OnSearchChanged"
-                   class="w-full rounded-lg border border-primary-700 bg-primary-950/70 px-4 py-2.5 text-text-default placeholder:text-text-muted focus:border-accent-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"/>
+<div class="pb-4" hidden="@(ProfileId is not null)">
+    <div class="art-aura" style="@GameArt.Style(filter.GameKey)" aria-hidden="true"></div>
+
+    <div class="flex items-end justify-between gap-6">
+        <div class="min-w-0 py-4 lg:py-6">
+            <h1 class="font-display text-4xl font-bold leading-[1.05] tracking-tight sm:text-5xl">Tvoje parta na&nbsp;dnešní večer</h1>
+            <button type="button" @onclick="() => isPicking = true" disabled="@(section is null or { Items.Count: 0 })" class="cta mt-5 min-h-14 px-6 text-lg sm:text-xl">
+                <img src="@Assets["img/badges/star.webp"]" alt="" class="h-8 w-8"/> Vyber mi parťáka
+            </button>
+        </div>
+        <div class="relative hidden h-[230px] w-[500px] shrink-0 lg:block" aria-hidden="true">
+            <img src="@Assets["img/players/frog.webp"]" alt="" class="absolute bottom-0 left-0 h-[190px]"/>
+            <img src="@Assets["img/players/owl.webp"]" alt="" class="absolute bottom-0 right-0 h-[190px]"/>
+            <img src="@Assets["img/players/cat.webp"]" alt="" class="absolute bottom-0 left-1/2 h-[250px] -translate-x-1/2"/>
         </div>
     </div>
 
-    @* One swipeable row on phones, so the cards stay on the first screen. *@
-    <nav aria-label="Hra" class="mt-4 flex gap-2 overflow-x-auto [scrollbar-width:none] sm:flex-wrap sm:overflow-visible">
-        <a href="@PlayersLink.For(filter with { GameKey = null, RankKey = null })" aria-current="@(filter.GameKey is null ? "true" : null)" class="@ChipClass(filter.GameKey is null)">Všechny hry</a>
+    @* One swipeable row; from xl all the games fit next to each other. *@
+    <nav aria-label="Hra" class="-mx-2 flex gap-2.5 overflow-x-auto px-2 pb-7 pt-4 [scrollbar-width:none] sm:-mx-6 sm:px-6">
+        @GameTile("Všechny hry", null, GameArt.AllGames, filter.GameKey is null)
         @foreach (Game game in GameCatalog.All)
         {
-            <a href="@PlayersLink.For(filter with { GameKey = game.Key, RankKey = null })" aria-current="@(Game == game ? "true" : null)" class="@ChipClass(Game == game)">@game.Name</a>
+            @GameTile(game.Name, game.Key, GameArt.Image(game.Key), Game == game)
         }
-        <a href="@PlayersLink.For(filter with { GameKey = SearchServicesQuery.NoGameKey, RankKey = null })" aria-current="@(filter.WithoutGame ? "true" : null)" class="@ChipClass(filter.WithoutGame)">Pokec a ostatní</a>
+        @GameTile("Pokec a ostatní", SearchServicesQuery.NoGameKey, GameArt.Image(null), filter.WithoutGame)
     </nav>
 
-    <div class="mt-4 flex flex-col gap-3 md:flex-row-reverse md:items-end md:justify-between md:border-b md:border-primary-800">
-    <div class="flex gap-2 md:pb-2">
-        @if (Game is { HasRanks: true } ranked)
-        {
-            <select value="@(filter.RankKey ?? string.Empty)" @onchange="e => Apply(filter with { RankKey = Value(e) })" aria-label="Minimální rank" class="@SelectClass">
-                <option value="">Každý rank</option>
-                @foreach (GameRank rank in ranked.Ranks)
-                {
-                    <option value="@rank.Key">@rank.Name a výš</option>
-                }
-            </select>
-        }
+    <div class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         @if (!filter.WithoutGame)
         {
-        <select value="@filter.Style" @onchange="e => Apply(filter with { Style = Enum.Parse<PlayStyles>(Value(e)!) })" aria-label="Styl hraní" class="@SelectClass">
-            <option value="@PlayStyles.None">Každý styl</option>
-            <option value="@PlayStyles.Competitive">Kompetitivně</option>
-            <option value="@PlayStyles.Casual">Pro zábavu</option>
-        </select>
+            <nav aria-label="Styl hraní" class="flex self-start rounded-full bg-white/10 p-1">
+                @foreach ((PlayStyles style, string label) in Styles)
+                {
+                    <a href="@PlayersLink.For(filter with { Style = style })" aria-current="@(filter.Style == style ? "true" : null)" class="@StyleClass(filter.Style == style)">@label</a>
+                }
+            </nav>
         }
-        <select value="@filter.Sort" @onchange="e => Apply(filter with { Sort = Enum.Parse<PlayerSort>(Value(e)!) })" aria-label="Řazení" class="@SelectClass">
-            <option value="@PlayerSort.Recommended">Doporučené</option>
-            <option value="@PlayerSort.Cheapest">Nejlevnější</option>
-            <option value="@PlayerSort.MostExpensive">Nejdražší</option>
-        </select>
-    </div>
-    <nav aria-label="Skupina" class="flex gap-5 border-b border-primary-800 text-sm font-semibold md:border-b-0">
-        <a href="@PlayersLink.For(filter with { Gender = null })" aria-current="@(filter.Gender is null ? "true" : null)" class="@TabClass(filter.Gender is null)">Všichni</a>
-        @foreach (GenderGroup group in Groups)
-        {
-            <a href="@PlayersLink.For(filter with { Gender = group })" aria-current="@(filter.Gender == group ? "true" : null)" class="@TabClass(filter.Gender == group)">@CzechLabels.GenderGroupHeading(group)</a>
-        }
-    </nav>
+        <div class="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap lg:ml-auto">
+            <label for="player-search" class="sr-only">Hledat hráče nebo službu</label>
+            <input id="player-search" type="search" placeholder="Hledat hráče nebo službu…" autocomplete="off" maxlength="100"
+                   @bind="searchText" @bind:event="oninput" @bind:after="OnSearchChanged"
+                   class="col-span-2 placeholder:text-text-muted sm:w-60 @ControlClass"/>
+            <select value="@(filter.Gender?.ToString() ?? string.Empty)" @onchange="e => Apply(filter with { Gender = Enum.TryParse(Value(e), out GenderGroup group) ? group : null })" aria-label="Skupina" class="@ControlClass">
+                <option value="">Všichni</option>
+                @foreach (GenderGroup group in Groups)
+                {
+                    <option value="@group">@CzechLabels.GenderGroupHeading(group)</option>
+                }
+            </select>
+            <select value="@filter.Sort" @onchange="e => Apply(filter with { Sort = Enum.Parse<PlayerSort>(Value(e)!) })" aria-label="Řazení" class="@ControlClass">
+                <option value="@PlayerSort.Recommended">Doporučené</option>
+                <option value="@PlayerSort.Cheapest">Nejlevnější</option>
+                <option value="@PlayerSort.MostExpensive">Nejdražší</option>
+            </select>
+            @if (Game is { HasRanks: true } ranked)
+            {
+                <select value="@(filter.RankKey ?? string.Empty)" @onchange="e => Apply(filter with { RankKey = Value(e) })" aria-label="Minimální rank" class="col-span-2 @ControlClass">
+                    <option value="">Každý rank</option>
+                    @foreach (GameRank rank in ranked.Ranks)
+                    {
+                        <option value="@rank.Key">@rank.Name a výš</option>
+                    }
+                </select>
+            }
+        </div>
     </div>
 
-    <div class="mt-6">
+    <div class="mt-4">
         @if (errorMessage is not null)
         {
             <p class="rounded-lg border border-red-500/40 bg-red-900/20 p-4 text-sm font-medium text-red-300" role="alert">@errorMessage</p>
@@ -104,7 +115,7 @@ else
             <div class="@GridClass" aria-hidden="true">
                 @for (int i = 0; i < 10; i++)
                 {
-                    <div class="aspect-[3/4] animate-pulse rounded-xl bg-primary-800/60 motion-reduce:animate-none"></div>
+                    <div class="pt-[52px]"><div class="h-[340px] animate-pulse rounded-[1.375rem] bg-primary-800/60 motion-reduce:animate-none"></div></div>
                 }
             </div>
         }
@@ -132,8 +143,9 @@ else
                 }
                 @if (!HasSearch && !IsPlayer && section.TotalCount < FewPlayers)
                 {
-                    <li class="flex flex-col items-center justify-center rounded-xl border border-dashed border-accent-700/60 p-4 text-center">
-                        <h2 class="text-lg font-bold">Tady můžeš být ty</h2>
+                    <li class="mt-[52px] flex flex-col items-center justify-center rounded-[1.375rem] border-2 border-dashed border-accent-400/50 bg-primary-900/50 p-4 text-center">
+                        <img src="@Assets["img/badges/veteran.webp"]" alt="" class="h-16 w-16"/>
+                        <h2 class="font-display text-xl font-bold">Tady můžeš být ty</h2>
                         <p class="mt-1 text-sm text-text-muted">Hraj s lidmi a dostávej za to Goiny.</p>
                         <BecomePlayerLink/>
                     </li>
@@ -153,15 +165,23 @@ else
 </div>
 }
 
+@if (isPicking && ProfileId is null && section is { Items.Count: > 0 } drawn)
+{
+    <PlayerPicker Players="drawn.Items" HrefFor="p => PlayersLink.For(filter, p.ProfileId)" OnClose="() => isPicking = false"/>
+}
+
 @code {
     /// <summary>Below this many players the grid invites the visitor to become one.</summary>
     private const int FewPlayers = 8;
 
     private const string SiteDescription = "Vyber si, s kým si zahraješ, kdo tě potrénuje na rank nebo s kým jen pokecáš u hry.";
 
-    private const string SelectClass = "min-w-0 flex-1 rounded-lg border border-primary-700 bg-primary-950 px-1.5 py-2 text-[13px] text-text-default focus:border-accent-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 md:flex-none md:px-3 md:text-sm";
+    private const string ControlClass = "min-h-12 min-w-0 rounded-full border-0 bg-primary-800 px-4 font-semibold text-text-default focus:outline-none focus-visible:ring-2 focus-visible:ring-white";
 
-    private const string GridClass = "grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5";
+    private const string GridClass = "grid grid-cols-2 gap-x-3 gap-y-1 sm:grid-cols-3 sm:gap-x-4 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6";
+
+    private static readonly (PlayStyles Style, string Label)[] Styles =
+        [(PlayStyles.None, "Každý styl"), (PlayStyles.Competitive, "Kompetitivně"), (PlayStyles.Casual, "Pro zábavu")];
 
     private static readonly GenderGroup[] Groups = [GenderGroup.Women, GenderGroup.Men, GenderGroup.Others];
 
@@ -174,6 +194,7 @@ else
     private PlayersFilter? loadedFilter;
     private int loadNumber;
     private bool isLoading;
+    private bool isPicking;
     private string? errorMessage;
     private string searchText = string.Empty;
 
@@ -242,6 +263,7 @@ else
     {
         // Opening or leaving a player changes only ProfileId; reload when a filter changes. A shared link to a player
         // needs no list until the visitor goes to it.
+        isPicking &= ProfileId is null;
         filter = PlayersLink.Parse(GameQuery, RankQuery, StyleQuery, GenderQuery, SortQuery);
         if (ProfileId is null && loadedFilter != filter)
         {
@@ -349,11 +371,15 @@ else
         _ = InvokeAsync(StateHasChanged);
     }
 
-    private static string ChipClass(bool active) => "shrink-0 whitespace-nowrap rounded-full border px-3 py-1.5 text-sm font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-400 "
-        + (active ? "border-accent-600 bg-accent-600 text-white" : "border-primary-700 text-text-muted hover:border-accent-500 hover:text-text-default");
+    private static string StyleClass(bool active) => "flex min-h-11 items-center whitespace-nowrap rounded-full px-3 text-sm font-bold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-white sm:px-4 sm:text-[15px] "
+        + (active ? "bg-white text-primary-950" : "text-text-default hover:bg-white/10");
 
-    private static string TabClass(bool active) => "-mb-px border-b-2 py-2 transition-colors "
-        + (active ? "border-accent-500 text-text-default" : "border-transparent text-text-muted hover:text-text-default");
+    private RenderFragment GameTile(string name, string? gameKey, string image, bool active) =>
+        @<a href="@PlayersLink.For(filter with { GameKey = gameKey, RankKey = null })" aria-current="@(active ? "true" : null)" style="@GameArt.Style(gameKey)"
+            class="art-tile relative h-32 w-[5.75rem] shrink-0 overflow-hidden rounded-2xl bg-primary-900 focus:outline-none focus-visible:ring-3 focus-visible:ring-white xl:w-auto xl:min-w-0 xl:flex-1 @(active ? "art-selected" : null)">
+            <img src="@Assets[image]" alt="" class="art-scene absolute inset-0 h-full w-full object-cover"/>
+            <span class="absolute inset-x-0 bottom-0 bg-linear-to-t from-[#080416] via-[#080416]/80 to-transparent px-1 pb-2 pt-9 text-center font-display text-[13px] font-bold leading-[1.1]">@name</span>
+        </a>;
 
     public void Dispose()
     {

@@ -116,7 +116,7 @@ public sealed class ServiceReviewTests
         Setup s = new();
         s.World.Profiles.Services.Add(new PlayerService { Id = s.ServiceId, PlayerProfileId = s.Player.Id, Name = "Valorant duo" });
         GetPlayerDetailHandler detail = new(
-            s.World.Profiles, s.World.Users, s.World.ServiceReviews, s.World.Reviews, s.World.Orders, Options.Create(new ReviewOptions()));
+            s.World.Profiles, s.World.Users, s.World.ServiceReviews, s.World.Reviews, s.World.Orders, Options.Create(new ReviewOptions()), s.World.Clock);
 
         for (int i = 0; i < 4; i++)
         {
@@ -134,7 +134,7 @@ public sealed class ServiceReviewTests
     {
         Setup s = new();
         GetPlayerDetailHandler detail = new(
-            s.World.Profiles, s.World.Users, s.World.ServiceReviews, s.World.Reviews, s.World.Orders, Options.Create(new ReviewOptions()));
+            s.World.Profiles, s.World.Users, s.World.ServiceReviews, s.World.Reviews, s.World.Orders, Options.Create(new ReviewOptions()), s.World.Clock);
         s.World.AddOrder(s.Customer.Id, s.Player.Id, OrderOutcome.CustomerNoShow);
         s.World.AddOrder(s.Customer.Id, s.Player.Id, complete: false);
         s.World.AddOrder(s.Customer.Id, Guid.CreateVersion7());

@@ -14,6 +14,7 @@ using Zagejmi.Application.Auth.Tokens;
 using Zagejmi.Application.Auth.Users.Abstractions;
 using Zagejmi.Application.Auth.Users.EmailVerification;
 using Zagejmi.Application.Mail.Abstractions;
+using Zagejmi.Application.Orders;
 using Zagejmi.Application.Orders.Abstractions;
 using Zagejmi.Application.Profiles;
 using Zagejmi.Application.Profiles.Abstractions;
@@ -558,15 +559,17 @@ internal sealed class FakeOrderRepository : IOrderRepository
     public Task<Order?> GetAsync(Guid orderId, CancellationToken cancellationToken = default) =>
         Task.FromResult(this.Stored.TryGetValue(orderId, out OrderSnapshot? s) ? Order.Restore(s) : null);
 
-    public Task<IReadOnlyDictionary<Guid, int>> CountDeliveredAsync(
+    // The other numbers come from SQL and are covered by OrderRepositoryTests.
+    public Task<IReadOnlyDictionary<Guid, PlayerOrderStats>> GetPlayerStatsAsync(
         IReadOnlyCollection<Guid> playerProfileIds,
+        DateTimeOffset recentSince,
         CancellationToken cancellationToken = default) =>
-        Task.FromResult<IReadOnlyDictionary<Guid, int>>(this.Stored.Values
+        Task.FromResult<IReadOnlyDictionary<Guid, PlayerOrderStats>>(this.Stored.Values
             .Where(s => playerProfileIds.Contains(s.PlayerProfileId)
                         && s.Status == OrderStatus.Completed
                         && s.Outcome == OrderOutcome.Delivered)
             .CountBy(s => s.PlayerProfileId)
-            .ToDictionary());
+            .ToDictionary(c => c.Key, c => PlayerOrderStats.None with { Completed = c.Value }));
 
     public async Task<OrderWriteOutcome> PlaceAsync(Order order, LedgerTransaction? payment, CancellationToken cancellationToken = default)
     {

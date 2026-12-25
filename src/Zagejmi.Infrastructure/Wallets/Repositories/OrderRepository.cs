@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 
 using Zagejmi.Application.Abstractions;
+using Zagejmi.Application.Orders;
 using Zagejmi.Application.Orders.Abstractions;
 using Zagejmi.Domain.Orders;
 using Zagejmi.Domain.Wallets;
@@ -42,18 +43,48 @@ public sealed class OrderRepository : IOrderRepository
     }
 
     /// <inheritdoc />
-    public async Task<IReadOnlyDictionary<Guid, int>> CountDeliveredAsync(
+    public async Task<IReadOnlyDictionary<Guid, PlayerOrderStats>> GetPlayerStatsAsync(
         IReadOnlyCollection<Guid> playerProfileIds,
+        DateTimeOffset recentSince,
         CancellationToken cancellationToken = default)
     {
         await using WalletsContext context = await this.contextFactory.CreateDbContextAsync(cancellationToken);
-        return await context.Orders
+
+        // One row per player and customer, so the returning customers can be counted.
+        var pairs = await context.Orders
             .Where(o => playerProfileIds.Contains(o.PlayerProfileId)
                         && o.Status == OrderStatus.Completed
                         && o.Outcome == OrderOutcome.Delivered)
-            .GroupBy(o => o.PlayerProfileId)
-            .Select(g => new { PlayerProfileId = g.Key, Count = g.Count() })
-            .ToDictionaryAsync(x => x.PlayerProfileId, x => x.Count, cancellationToken);
+            .Select(o => new
+            {
+                o.PlayerProfileId,
+                o.CustomerProfileId,
+                IsRecent = o.ClosedAt >= recentSince,
+                IsInStreak = !context.Orders.Any(bad => bad.PlayerProfileId == o.PlayerProfileId
+                                                        && (bad.Cancellation == OrderCancellation.AcceptTimeout
+                                                            || bad.Cancellation == OrderCancellation.AdminRefunded)
+                                                        && bad.ClosedAt >= o.ClosedAt),
+            })
+            .GroupBy(o => new { o.PlayerProfileId, o.CustomerProfileId })
+            .Select(g => new
+            {
+                g.Key.PlayerProfileId,
+                Completed = g.Count(),
+                Recent = g.Count(o => o.IsRecent),
+                Streak = g.Count(o => o.IsInStreak),
+            })
+            .ToListAsync(cancellationToken);
+
+        return pairs
+            .GroupBy(p => p.PlayerProfileId)
+            .ToDictionary(
+                g => g.Key,
+                g => new PlayerOrderStats(
+                    g.Sum(p => p.Completed),
+                    g.Count(),
+                    g.Count(p => p.Completed > 1),
+                    g.Sum(p => p.Recent),
+                    g.Sum(p => p.Streak)));
     }
 
     /// <inheritdoc />
