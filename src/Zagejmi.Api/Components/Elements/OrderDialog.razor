@@ -98,6 +98,13 @@
                             }
                         </dd>
                     </div>
+                    @if (wallet.Debt > 0)
+                    {
+                        <div class="flex justify-between gap-4">
+                            <dt class="text-text-muted">Dlužíš za vrácenou platbu</dt>
+                            <dd class="shrink-0 text-red-300">@CzechLabels.Goins(wallet.Debt)</dd>
+                        </div>
+                    }
                 }
             </dl>
 
@@ -120,20 +127,20 @@
                 <p class="mt-4 text-sm text-red-300" role="alert">@errorMessage</p>
             }
 
-            <button type="button" @onclick="PlaceAsync" disabled="@(isPlacing || wallet is null || wallet.Balance < Total)" class="cta mt-6 min-h-14 w-full px-4 text-xl">
-                @(isPlacing ? "Objednáváme…" : $"Zaplatit {CzechLabels.Goins(Total)}")
-            </button>
-            @if (wallet is not null && wallet.Balance < Total)
+            @if (Missing > 0 && Payments.IsAvailable)
             {
-                @if (Payments.IsAvailable)
+                <a href="@TopUpLink(Missing)" class="cta mt-6 min-h-14 w-full px-4 text-center text-xl">
+                    Chybí ti @CzechLabels.Goins(Missing), dobít
+                </a>
+            }
+            else
+            {
+                <button type="button" @onclick="PlaceAsync" disabled="@(isPlacing || wallet is null || Missing > 0)" class="cta mt-6 min-h-14 w-full px-4 text-xl">
+                    @(isPlacing ? "Objednáváme…" : $"Zaplatit {CzechLabels.Goins(Total)}")
+                </button>
+                @if (Missing > 0)
                 {
-                    <a href="@TopUpLink(Total - wallet.Balance)" class="mt-3 flex min-h-11 items-center justify-center rounded-full bg-primary-700 px-4 text-center font-bold text-text-default hover:bg-primary-800">
-                        Chybí ti @CzechLabels.Goins(Total - wallet.Balance), dobít
-                    </a>
-                }
-                else
-                {
-                    <p class="mt-3 text-center text-sm text-text-muted">Chybí ti @CzechLabels.Goins(Total - wallet.Balance). Dobíjení teprve připravujeme.</p>
+                    <p class="mt-3 text-center text-sm text-text-muted">Chybí ti @CzechLabels.Goins(Missing). Dobíjení teprve připravujeme.</p>
                 }
             }
             <button type="button" @onclick="Close" class="mx-auto mt-2 block min-h-11 px-4 font-bold text-text-default hover:underline">Zpět</button>
@@ -260,6 +267,8 @@
             isPlacing = false;
         }
     }
+
+    private long Missing => wallet?.MissingFor(Total) ?? 0;
 
     private string TopUpLink(long missing)
     {

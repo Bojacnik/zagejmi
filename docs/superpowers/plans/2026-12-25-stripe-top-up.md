@@ -21,16 +21,16 @@ A version column makes concurrent calls safe.
 
 ### Task 1: Ledger and storage
 **Files:** `TopUp`, `LedgerTransaction`, `ITopUpRepository`, `TopUpRepository`, `WalletsContext`, migration `AddTopUps`.
-- [ ] Domain and PostgreSQL tests, implementation, green
+- [x] Domain and PostgreSQL tests, implementation, green
 
 ### Task 2: Use cases
 **Files:** `StartTopUpHandler`, `SyncTopUpHandler`, `ProcessTopUpsHandler`, `GetTopUpOffersHandler`, `PlaceOrderHandler`, `AdminContacts`.
-- [ ] Handler tests, implementation, green
+- [x] Handler tests, implementation, green
 
 ### Task 3: Stripe
 **Files:** `StripePaymentGateway`, `StripeSettings`, `TopUpService`, `PaymentsController`.
-- [ ] Tests with a fake HTTP handler and signed webhooks, implementation, green
+- [x] Tests with a fake HTTP handler and signed webhooks, implementation, green
 
 ### Task 4: Pages
 **Files:** `TopUp.razor`, `WalletPage.razor`, `WalletMenu.razor`, `OrderDialog.razor`, `PlayerPage.razor`.
-- [ ] Checked in the running app against a local stand-in for Stripe, desktop and phone; docs; draft PR
+- [x] Checked in the running app against a local stand-in for Stripe, desktop and phone; docs; draft PR

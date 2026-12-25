@@ -11,8 +11,10 @@ using Xunit;
 using Zagejmi.Application.Admin;
 using Zagejmi.Application.Orders;
 using Zagejmi.Application.Orders.PlaceOrder;
+using Zagejmi.Application.Wallets.GetWallet;
 using Zagejmi.Application.Wallets.TopUps;
 using Zagejmi.Domain.Auth;
+using Zagejmi.Domain.Profiles;
 using Zagejmi.Domain.Profiles.Customers;
 using Zagejmi.Domain.Profiles.Players;
 using Zagejmi.Domain.Wallets;
@@ -38,6 +40,9 @@ public sealed class TopUpTests
         Assert.Equal(
             $"https://zagejmi.example.test/wallet/top-up?paid={topUp.Id}&ReturnUrl=%2Fplayers%2F1%3Forder%3D2",
             s.Gateway.Opened.Single().PaidUrl);
+        Assert.Equal(
+            "https://zagejmi.example.test/wallet/top-up?cancelled=true&package=250&ReturnUrl=%2Fplayers%2F1%3Forder%3D2",
+            s.Gateway.Opened.Single().CancelledUrl);
         Assert.Equal(0, s.Balance);
     }
 
@@ -187,6 +192,13 @@ public sealed class TopUpTests
         await s.Sync.Handle(topUp.Id, Ct);
         Assert.Equal(0, s.Balance);
         Assert.Equal(200, s.World.TopUps.Stored[topUp.Id].Debt);
+
+        WalletView wallet = (await new GetWalletHandler(
+            s.World.Users, s.World.Profiles, s.World.Wallets, s.World.TopUps, s.World.Clock)
+            .Handle(new GetWalletQuery(s.User.Id, ProfileType.Customer), Ct)).Value;
+        Assert.Equal(200, wallet.Debt);
+        Assert.Equal(200, wallet.MissingFor(0));
+        Assert.Equal(330, wallet.MissingFor(130));
 
         Result<Guid> blocked = await s.OrderAsync(0);
         Assert.Equal("Order.Debt", blocked.Error!.Code);

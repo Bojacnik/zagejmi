@@ -42,6 +42,14 @@
     }
     else
     {
+        @if (wallet.Debt > 0)
+        {
+            <p class="mb-4 rounded-xl bg-red-950/60 px-5 py-4 text-text-default" role="status">
+                Dlužíš @CzechLabels.Goins(wallet.Debt). Platba za dobití se ti vrátila, ale Goiny z ní už jsou utracené.
+                Strhneme je z příštího dobití, do té doby si nic neobjednáš.
+            </p>
+        }
+
         <section id="balance" class="scroll-mt-20 grid gap-4 sm:grid-cols-3">
             <div class="sm:col-span-1 p-6 rounded-xl bg-primary-900 border border-amber-500/40 shadow-lg shadow-black/30">
                 <p class="text-sm text-text-muted">Zůstatek</p>

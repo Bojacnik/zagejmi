@@ -130,7 +130,7 @@ public sealed partial class StartTopUpHandler : IHandlerRequest<StartTopUpComman
             PaymentPage page = await this.gateway.OpenAsync(
                 topUp,
                 this.links.To($"{PagePath}?paid={topUp.Id}{back}"),
-                this.links.To($"{PagePath}?cancelled=true{back}"),
+                this.links.To($"{PagePath}?cancelled=true&package={topUp.Goins}{back}"),
                 cancellationToken);
             TopUpWriteOutcome saved = await this.topUpRepository.SaveAsync(topUp with { SessionId = page.SessionId }, [], cancellationToken);
             return saved == TopUpWriteOutcome.Saved
