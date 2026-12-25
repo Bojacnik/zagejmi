@@ -35,6 +35,14 @@ internal static class OrderErrors
         ErrorType.Forbidden);
 
     /// <summary>
+    ///     An admin is the customer or the player of the order they want to decide.
+    /// </summary>
+    public static readonly ErrorDetail OwnDispute = new(
+        "Order.OwnDispute",
+        "Spor o vlastní objednávku musí rozhodnout jiný administrátor.",
+        ErrorType.Forbidden);
+
+    /// <summary>
     ///     The order does not exist (or the user may not see it).
     /// </summary>
     /// <param name="orderId">The order.</param>
@@ -50,6 +58,16 @@ internal static class OrderErrors
     public static ErrorDetail InsufficientFunds(long total, long available) => ErrorDetail.Validation(
         "Order.InsufficientFunds",
         $"Na objednávku potřebujete {Goins(total)}, ale v peněžence máte {Goins(available)}.");
+
+    /// <summary>
+    ///     The player changed the price after the customer opened the order.
+    /// </summary>
+    /// <param name="price">The current price of one unit.</param>
+    /// <returns>The error.</returns>
+    public static ErrorDetail PriceChanged(long price) => new(
+        "Order.PriceChanged",
+        $"Cena služby se mezitím změnila na {Goins(price)}. Načtěte prosím stránku znovu.",
+        ErrorType.Conflict);
 
     private static string Goins(long amount)
     {

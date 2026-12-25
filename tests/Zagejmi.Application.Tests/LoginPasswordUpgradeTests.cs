@@ -49,6 +49,24 @@ public sealed class LoginPasswordUpgradeTests
         Assert.Equal(0, world.Users.Updates);
     }
 
+    [Theory]
+    [InlineData("jana")]
+    [InlineData("nikdo")]
+    public async Task Failed_login_costs_one_hash_whether_or_not_the_account_exists(string identifier)
+    {
+        TestWorld world = new();
+        world.AddUser("jana", verified: true);
+        FakePasswordHasher hasher = new();
+        LoginUserHandler handler = new(world.Users, hasher, new FakeAccessTokens(), world.RateLimiter);
+
+        Result<LoginUserResult> result = await handler.Handle(
+            new LoginUserCommand { UserIdentifier = identifier, Password = "spatne" },
+            Ct);
+
+        Assert.Equal("User.InvalidCredentials", result.Error?.Code);
+        Assert.Equal(1, hasher.Computations);
+    }
+
     [Fact]
     public async Task Login_with_a_current_hash_does_not_rewrite_it()
     {

@@ -267,6 +267,55 @@ public sealed class OrderHandlerTests
         Assert.Empty(playerAsCustomer.Items);
     }
 
+    [Fact]
+    public async Task Price_changed_since_the_customer_saw_it_stops_the_order()
+    {
+        Setup s = new();
+        s.GivePaid(500);
+        s.Service.Price = 400;
+
+        Result<Guid> result = await s.PlaceHandler.Handle(
+            new PlaceOrderCommand(s.CustomerUser.Id, s.Service.Id, 1, ExpectedUnitPrice: 50),
+            Ct);
+
+        Assert.Equal("Order.PriceChanged", result.Error?.Code);
+        Assert.Equal(ErrorType.Conflict, result.Error?.Type);
+        Assert.Equal(500, s.CustomerPaidBalance);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Admin_cannot_decide_a_dispute_they_are_part_of(bool adminIsPlayer)
+    {
+        Setup s = new();
+        PlayerService service = s.Service;
+        User customer = s.Admin;
+        User player = s.PlayerUser;
+        if (adminIsPlayer)
+        {
+            PlayerProfile profile = new(Guid.CreateVersion7(), s.Admin.Id, "Hráč admin");
+            s.World.Profiles.Players.Add(profile);
+            service = new PlayerService { Id = Guid.CreateVersion7(), PlayerProfileId = profile.Id, Name = "Duo", Price = 0 };
+            s.World.Profiles.Services.Add(service);
+            (customer, player) = (s.CustomerUser, s.Admin);
+        }
+        else
+        {
+            service.Price = 0;
+        }
+
+        Guid orderId = (await s.PlaceAs(customer, service.Id)).Value;
+        await s.Act(player, orderId, OrderAction.Accept);
+        await s.Act(player, orderId, OrderAction.Finish, OrderOutcome.CustomerNoShow);
+        Assert.True((await s.Act(customer, orderId, OrderAction.Report, reason: "Nesouhlasím.")).IsSuccess);
+
+        Result result = await s.Resolve(s.Admin, orderId, forCustomer: !adminIsPlayer);
+
+        Assert.Equal("Order.OwnDispute", result.Error?.Code);
+        Assert.Equal(OrderStatus.Disputed, (await s.Orders.GetAsync(orderId, Ct))!.Status);
+    }
+
     /// <summary>
     ///     A customer "jana", a player "Hráčka Eva" with a 50-Goin service, an admin, and all order handlers.
     /// </summary>
@@ -303,7 +352,7 @@ public sealed class OrderHandlerTests
                 this.World.Users, this.World.Profiles, this.World.Wallets, this.Orders, this.Money, this.World.Clock, options);
             this.Change = new ChangeOrderHandler(
                 this.World.Users, this.World.Profiles, this.Orders, this.Money, this.World.Clock, options);
-            this.ResolveHandler = new ResolveDisputeHandler(this.World.Users, this.Orders, this.Money, this.World.Clock, admins);
+            this.ResolveHandler = new ResolveDisputeHandler(this.World.Users, this.World.Profiles, this.Orders, this.Money, this.World.Clock, admins);
             this.DisputedHandler = new GetDisputedOrdersHandler(this.World.Users, this.World.Profiles, this.Orders, admins);
             this.Timeouts = new ProcessOrderTimeoutsHandler(
                 this.Orders, this.Money, this.World.Clock, NullLogger<ProcessOrderTimeoutsHandler>.Instance);
@@ -369,7 +418,13 @@ public sealed class OrderHandlerTests
         public Task<Result<Guid>> Place(Guid serviceId, int quantity = 1) => this.PlaceAs(this.CustomerUser, serviceId, quantity);
 
         public Task<Result<Guid>> PlaceAs(User user, Guid serviceId, int quantity = 1) =>
-            this.PlaceHandler.Handle(new PlaceOrderCommand(user.Id, serviceId, quantity), Ct);
+            this.PlaceHandler.Handle(
+                new PlaceOrderCommand(
+                    user.Id,
+                    serviceId,
+                    quantity,
+                    this.World.Profiles.Services.SingleOrDefault(s => s.Id == serviceId)?.Price ?? 0),
+                Ct);
 
         public Task<Result> Act(User user, Guid orderId, OrderAction action, OrderOutcome? outcome = null, string? reason = null) =>
             this.Change.Handle(new ChangeOrderCommand(user.Id, orderId, action, outcome, reason), Ct);

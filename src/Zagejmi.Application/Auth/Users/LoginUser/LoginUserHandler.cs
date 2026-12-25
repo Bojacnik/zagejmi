@@ -79,8 +79,15 @@ public class LoginUserHandler : IHandlerRequest<LoginUserCommand, Result<LoginUs
 
         User? user = await this.userRepository.GetByUserNameOrEmailAsync(identifier, cancellationToken);
 
-        // Same error for an unknown user and a wrong password, so the response does not reveal which accounts exist.
-        if (user is null || !this.passwordHasher.Verify(user.AuthCredentials.PasswordHash, request.Password))
+        // Same error and the same work for an unknown user and a wrong password, so neither the response nor its timing
+        // reveals which accounts exist.
+        if (user is null)
+        {
+            _ = this.passwordHasher.Hash(request.Password);
+            return Result<LoginUserResult>.Failure(InvalidCredentials);
+        }
+
+        if (!this.passwordHasher.Verify(user.AuthCredentials.PasswordHash, request.Password))
         {
             return Result<LoginUserResult>.Failure(InvalidCredentials);
         }
