@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -178,17 +177,7 @@ public sealed partial class DeliverOrderNoticesHandler
     {
         if (recipient == OrderNoticeRecipient.Admin)
         {
-            List<string> addresses = [];
-            foreach (string email in this.admins.Emails.Select(e => e.Trim()).Where(e => e.Length > 0))
-            {
-                if (await this.userRepository.GetByUserNameOrEmailAsync(email, cancellationToken) is { } admin
-                    && this.admins.IsAdmin(admin))
-                {
-                    addresses.Add(admin.AuthCredentials.Email);
-                }
-            }
-
-            return addresses;
+            return await AdminContacts.GetAsync(this.admins, this.userRepository, cancellationToken);
         }
 
         Guid profileId = recipient == OrderNoticeRecipient.Customer ? order.CustomerProfileId : order.PlayerProfileId;

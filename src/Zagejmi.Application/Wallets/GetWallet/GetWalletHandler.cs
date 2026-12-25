@@ -8,6 +8,7 @@ using Zagejmi.Application.Abstractions;
 using Zagejmi.Application.Auth.Users.Abstractions;
 using Zagejmi.Application.Profiles.Abstractions;
 using Zagejmi.Application.Wallets.Abstractions;
+using Zagejmi.Application.Wallets.TopUps;
 using Zagejmi.Domain.Profiles;
 using Zagejmi.Domain.Wallets;
 using Zagejmi.Shared;
@@ -22,6 +23,7 @@ public sealed class GetWalletHandler : IHandlerRequest<GetWalletQuery, Result<Wa
     private readonly IUserRepository userRepository;
     private readonly IProfileRepository profileRepository;
     private readonly IWalletRepository walletRepository;
+    private readonly ITopUpRepository topUpRepository;
     private readonly TimeProvider timeProvider;
 
     /// <summary>
@@ -30,16 +32,19 @@ public sealed class GetWalletHandler : IHandlerRequest<GetWalletQuery, Result<Wa
     /// <param name="userRepository">The user repository.</param>
     /// <param name="profileRepository">The profile repository.</param>
     /// <param name="walletRepository">The wallet repository.</param>
+    /// <param name="topUpRepository">The top-ups, for a debt.</param>
     /// <param name="timeProvider">The clock.</param>
     public GetWalletHandler(
         IUserRepository userRepository,
         IProfileRepository profileRepository,
         IWalletRepository walletRepository,
+        ITopUpRepository topUpRepository,
         TimeProvider timeProvider)
     {
         this.userRepository = userRepository;
         this.profileRepository = profileRepository;
         this.walletRepository = walletRepository;
+        this.topUpRepository = topUpRepository;
         this.timeProvider = timeProvider;
     }
 
@@ -67,7 +72,7 @@ public sealed class GetWalletHandler : IHandlerRequest<GetWalletQuery, Result<Wa
 
         if (request.Profile == ProfileType.Player)
         {
-            return new WalletView(ProfileType.Player, profileId.Value, BalanceOf(accounts, AccountKind.PlayerEarnings), 0, []);
+            return new WalletView(ProfileType.Player, profileId.Value, BalanceOf(accounts, AccountKind.PlayerEarnings), 0, [], 0);
         }
 
         IReadOnlyList<BonusGrant> grants = await this.walletRepository.GetActiveGrantsAsync(
@@ -75,12 +80,15 @@ public sealed class GetWalletHandler : IHandlerRequest<GetWalletQuery, Result<Wa
             this.timeProvider.GetUtcNow(),
             cancellationToken);
 
+        IReadOnlyList<TopUp> debts = await this.topUpRepository.GetWithDebtAsync(profileId.Value, cancellationToken);
+
         return new WalletView(
             ProfileType.Customer,
             profileId.Value,
             BalanceOf(accounts, AccountKind.CustomerPaid),
             BalanceOf(accounts, AccountKind.CustomerBonus),
-            [.. grants.Select(g => new BonusBatchView(g.Reason, g.Remaining.Amount, g.ExpiresAt))]);
+            [.. grants.Select(g => new BonusBatchView(g.Reason, g.Remaining.Amount, g.ExpiresAt))],
+            debts.Sum(t => t.Debt));
     }
 
     private static long BalanceOf(IReadOnlyList<Account> accounts, AccountKind kind)

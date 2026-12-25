@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -11,6 +12,7 @@ using Zagejmi.Application.Orders.Abstractions;
 using Zagejmi.Application.Orders.Messages;
 using Zagejmi.Application.Profiles.Abstractions;
 using Zagejmi.Application.Wallets.Abstractions;
+using Zagejmi.Application.Wallets.TopUps;
 using Zagejmi.Domain.Auth;
 using Zagejmi.Domain.Orders;
 using Zagejmi.Domain.Profiles.Customers;
@@ -30,6 +32,7 @@ public sealed class PlaceOrderHandler : IHandlerRequest<PlaceOrderCommand, Resul
     private readonly IProfileRepository profileRepository;
     private readonly IWalletRepository walletRepository;
     private readonly IOrderRepository orderRepository;
+    private readonly ITopUpRepository topUpRepository;
     private readonly OrderMoney orderMoney;
     private readonly TimeProvider clock;
     private readonly OrderOptions options;
@@ -41,6 +44,7 @@ public sealed class PlaceOrderHandler : IHandlerRequest<PlaceOrderCommand, Resul
     /// <param name="profileRepository">The profile repository.</param>
     /// <param name="walletRepository">The wallet repository.</param>
     /// <param name="orderRepository">The order repository.</param>
+    /// <param name="topUpRepository">The top-up repository.</param>
     /// <param name="orderMoney">Opens the customer's wallet.</param>
     /// <param name="clock">The clock.</param>
     /// <param name="options">The order settings.</param>
@@ -49,6 +53,7 @@ public sealed class PlaceOrderHandler : IHandlerRequest<PlaceOrderCommand, Resul
         IProfileRepository profileRepository,
         IWalletRepository walletRepository,
         IOrderRepository orderRepository,
+        ITopUpRepository topUpRepository,
         OrderMoney orderMoney,
         TimeProvider clock,
         IOptions<OrderOptions> options)
@@ -57,6 +62,7 @@ public sealed class PlaceOrderHandler : IHandlerRequest<PlaceOrderCommand, Resul
         this.profileRepository = profileRepository;
         this.walletRepository = walletRepository;
         this.orderRepository = orderRepository;
+        this.topUpRepository = topUpRepository;
         this.orderMoney = orderMoney;
         this.clock = clock;
         this.options = options.Value;
@@ -118,6 +124,12 @@ public sealed class PlaceOrderHandler : IHandlerRequest<PlaceOrderCommand, Resul
         if (service.Price != request.ExpectedUnitPrice)
         {
             return Result<Guid>.Failure(OrderErrors.PriceChanged(service.Price));
+        }
+
+        long debt = (await this.topUpRepository.GetWithDebtAsync(customer.Id, cancellationToken)).Sum(t => t.Debt);
+        if (debt > 0)
+        {
+            return Result<Guid>.Failure(OrderErrors.Debt(debt));
         }
 
         DateTimeOffset now = this.clock.GetUtcNow();

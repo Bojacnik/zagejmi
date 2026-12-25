@@ -88,6 +88,16 @@ internal static class OrderErrors
         $"Na objednávku potřebuješ {CzechText.Goins(total)}, ale v peněžence máš {CzechText.Goins(available)}.");
 
     /// <summary>
+    ///     A payment for Goins went back to the customer after they had spent the Goins.
+    /// </summary>
+    /// <param name="debt">How many Goins are missing.</param>
+    /// <returns>The error.</returns>
+    public static ErrorDetail Debt(long debt) => new(
+        "Order.Debt",
+        $"Platba za dobití se ti vrátila, ale Goiny z ní už jsou utracené. Než si něco objednáš, dobij si {CzechText.Goins(debt)}.",
+        ErrorType.Conflict);
+
+    /// <summary>
     ///     The player changed the price after the customer opened the order.
     /// </summary>
     /// <param name="price">The current price of one unit.</param>

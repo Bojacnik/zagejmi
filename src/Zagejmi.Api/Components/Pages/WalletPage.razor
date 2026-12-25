@@ -5,6 +5,7 @@
 @using Zagejmi.Application.Wallets.Abstractions
 @using Zagejmi.Application.Wallets.GetWallet
 @using Zagejmi.Application.Wallets.GetWalletHistory
+@using Zagejmi.Application.Wallets.TopUps
 @using Zagejmi.Shared
 @rendermode InteractiveServer
 @attribute [Authorize]
@@ -13,6 +14,7 @@
 @inject ActiveProfileService ActiveProfiles
 @inject WalletStateService Wallet
 @inject GetWalletHistoryHandler GetWalletHistoryHandler
+@inject IPaymentGateway Payments
 
 <PageTitle>Peněženka – Zagejmi</PageTitle>
 
@@ -28,6 +30,10 @@
                 }
             </p>
         </div>
+        @if (Payments.IsAvailable)
+        {
+            <a href="@StartTopUpHandler.PagePath" class="inline-flex min-h-11 items-center rounded-full bg-amber-300 px-6 font-bold text-primary-950 transition-colors hover:bg-amber-200">Dobít Goiny</a>
+        }
     </header>
 
     @if (Wallet.Current is not { } wallet)
@@ -36,6 +42,14 @@
     }
     else
     {
+        @if (wallet.Debt > 0)
+        {
+            <p class="mb-4 rounded-xl bg-red-950/60 px-5 py-4 text-text-default" role="status">
+                Dlužíš @CzechLabels.Goins(wallet.Debt). Platba za dobití se ti vrátila, ale Goiny z ní už jsou utracené.
+                Strhneme je z příštího dobití, do té doby si nic neobjednáš.
+            </p>
+        }
+
         <section id="balance" class="scroll-mt-20 grid gap-4 sm:grid-cols-3">
             <div class="sm:col-span-1 p-6 rounded-xl bg-primary-900 border border-amber-500/40 shadow-lg shadow-black/30">
                 <p class="text-sm text-text-muted">Zůstatek</p>

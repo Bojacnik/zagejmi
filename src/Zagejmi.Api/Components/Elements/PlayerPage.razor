@@ -235,12 +235,15 @@ else if (player is not null)
 @if (orderService is { } ordering)
 {
     <OrderDialog ServiceId="ordering.ServiceId" ServiceName="@ordering.Name" UnitPrice="ordering.Price"
-                 PriceUnit="@ordering.PriceUnit" GameKey="@ordering.GameKey" PlayerImage="@PlayerImage" OnClose="CloseOrder"/>
+                 PriceUnit="@ordering.PriceUnit" InitialQuantity="QuantityQuery ?? 1" GameKey="@ordering.GameKey" PlayerImage="@PlayerImage" OnClose="CloseOrder"/>
 }
 
 @code {
-    /// <summary>The query parameter that opens the order dialog of a service, used to come back after signing in.</summary>
-    private const string OrderParameter = "order";
+    /// <summary>The query parameter that opens the order dialog of a service, used to come back after signing in or topping up.</summary>
+    public const string OrderParameter = "order";
+
+    /// <summary>The query parameter with the quantity in that dialog.</summary>
+    public const string QuantityParameter = "quantity";
 
     private const string OrderButtonClass = "inline-flex min-h-11 items-center rounded-full bg-white px-5 font-bold text-primary-950 transition-transform hover:scale-105 focus:outline-none focus-visible:ring-3 focus-visible:ring-accent-400 motion-reduce:transform-none";
 
@@ -275,6 +278,12 @@ else if (player is not null)
     /// </summary>
     [SupplyParameterFromQuery(Name = OrderParameter)]
     private Guid? OrderQuery { get; set; }
+
+    /// <summary>
+    ///     Gets or sets how many to order (?quantity=), together with <see cref="OrderQuery" />.
+    /// </summary>
+    [SupplyParameterFromQuery(Name = QuantityParameter)]
+    private int? QuantityQuery { get; set; }
 
     /// <summary>
     ///     Gets or sets the catalog filters to go back to; a service of the wanted game is offered first.
@@ -395,7 +404,9 @@ else if (player is not null)
         if (OrderQuery is not null)
         {
             // Otherwise a reload would open the dialog of an order that is already placed.
-            Navigation.NavigateTo(Navigation.GetUriWithQueryParameter(OrderParameter, (Guid?)null), replace: true);
+            Navigation.NavigateTo(
+                Navigation.GetUriWithQueryParameters(new Dictionary<string, object?> { [OrderParameter] = null, [QuantityParameter] = null }),
+                replace: true);
         }
     }
 

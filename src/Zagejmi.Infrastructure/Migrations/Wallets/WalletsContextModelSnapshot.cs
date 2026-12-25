@@ -16,7 +16,7 @@ partial class WalletsContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261225153444_AddOrderMessages";
+    public override string LastMigrationId => "20261225191530_AddTopUps";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -392,6 +392,71 @@ partial class WalletsContextModelSnapshot : ModelSnapshot
                         t.HasCheckConstraint("CK_Orders_Amounts", "\"Total\" >= 0 AND \"Fee\" >= 0 AND \"Fee\" <= \"Total\"");
 
                         t.HasCheckConstraint("CK_Orders_Quantity", "\"Quantity\" BETWEEN 1 AND 10");
+                    });
+            });
+
+        modelBuilder.Entity("Zagejmi.Infrastructure.Wallets.Records.TopUpRecord", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset?>("CheckedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("CustomerProfileId")
+                    .HasColumnType("uuid");
+
+                b.Property<long>("Goins")
+                    .HasColumnType("bigint");
+
+                b.Property<DateTimeOffset?>("PaidAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("PaymentId")
+                    .HasMaxLength(255)
+                    .HasColumnType("character varying(255)");
+
+                b.Property<long>("Recovered")
+                    .HasColumnType("bigint");
+
+                b.Property<long>("ReportedDebt")
+                    .HasColumnType("bigint");
+
+                b.Property<long>("Returned")
+                    .HasColumnType("bigint");
+
+                b.Property<string>("SessionId")
+                    .HasMaxLength(255)
+                    .HasColumnType("character varying(255)");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
+
+                b.Property<int>("Version")
+                    .IsConcurrencyToken()
+                    .HasColumnType("integer");
+
+                b.HasKey("Id");
+
+                b.HasIndex("PaymentId")
+                    .IsUnique();
+
+                b.HasIndex("CustomerProfileId", "CreatedAt");
+
+                b.HasIndex(new[] { "CreatedAt" }, "IX_TopUps_Debt")
+                    .HasFilter("\"Returned\" > \"Recovered\"");
+
+                b.HasIndex(new[] { "CreatedAt" }, "IX_TopUps_Open")
+                    .HasFilter("\"Status\" = 'Open'");
+
+                b.ToTable("TopUps", "wallets", t =>
+                    {
+                        t.HasCheckConstraint("CK_TopUps_Amounts", "\"Goins\" > 0 AND \"Returned\" BETWEEN 0 AND \"Goins\" AND \"Recovered\" BETWEEN 0 AND \"Goins\"");
                     });
             });
 
