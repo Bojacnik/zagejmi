@@ -54,7 +54,8 @@ public sealed class OrderRepository : IOrderRepository
         var pairs = await context.Orders
             .Where(o => playerProfileIds.Contains(o.PlayerProfileId)
                         && o.Status == OrderStatus.Completed
-                        && o.Outcome == OrderOutcome.Delivered)
+                        && o.Outcome == OrderOutcome.Delivered
+                        && !o.IsBonusOnly)
             .Select(o => new
             {
                 o.PlayerProfileId,

@@ -1,7 +1,8 @@
 namespace Zagejmi.Application.Orders;
 
 /// <summary>
-///     What a player's orders say about them. Only orders that were completed with the service provided count.
+///     What a player's orders say about them. Only orders that were completed with the service provided
+///     count, and not those paid only with bonus Goins: they cost the customer nothing, so badges could be had for free.
 /// </summary>
 /// <param name="Completed">How many such orders the player has.</param>
 /// <param name="Customers">How many different customers ordered them.</param>

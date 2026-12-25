@@ -273,7 +273,7 @@ public sealed class OrderRepositoryTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Bonus_only_order_unlocks_no_recommendation()
+    public async Task Bonus_only_order_unlocks_no_recommendation_and_no_badge()
     {
         (_, OrderRepository orders) = this.CreateRepositories();
         Guid customerId = Guid.CreateVersion7();
@@ -290,6 +290,7 @@ public sealed class OrderRepositoryTests : IAsyncLifetime
 
         Assert.True((await orders.GetAsync(order.Id, Ct))!.IsBonusOnly);
         Assert.False(await orders.HasReviewableOrderAsync(customerId, playerId, Ct));
+        Assert.Empty(await orders.GetPlayerStatsAsync([playerId], Now, Ct));
     }
 
     [Fact]
