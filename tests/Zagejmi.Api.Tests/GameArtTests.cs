@@ -36,9 +36,10 @@ public sealed class GameArtTests
         Guid player = Guid.CreateVersion7();
         Assert.Equal(PlayerArt.Character(player), PlayerArt.Character(player));
 
-        string[] characters = [.. Enumerable.Range(0, 256)
+        string[] characters = Enumerable.Range(0, 256)
             .Select(last => PlayerArt.Character(new Guid([.. new byte[15], (byte)last])))
-            .Distinct(StringComparer.Ordinal)];
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
         Assert.Equal(10, characters.Length);
         Assert.All(characters, AssertExists);
     }

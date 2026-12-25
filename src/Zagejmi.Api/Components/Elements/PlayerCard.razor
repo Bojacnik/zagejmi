@@ -2,9 +2,11 @@
 @using Zagejmi.Application.Profiles.Badges
 @using Zagejmi.Application.Profiles.SearchPlayers
 @using Zagejmi.Application.Profiles.SearchServices
+@using Zagejmi.Domain.Games
 
 @* One player in the catalog: who, which game and rank, how good and proven, and the price, lit by the color of the game.
    A character (players without a photo) leans out of the card, a photo fills its top. The whole card opens the player. *@
+<div class="relative h-full">
 <a href="@Href" style="@GameArt.Style(Player.Offer?.GameKey ?? SearchServicesQuery.NoGameKey)"
    class="art-card relative block h-full rounded-[1.375rem] pt-[52px] focus:outline-none focus-visible:ring-3 focus-visible:ring-white">
     <div class="art-panel art-shine absolute inset-x-0 bottom-0 top-[52px] overflow-hidden rounded-[1.375rem]">
@@ -31,7 +33,7 @@
             }
         </div>
         <p class="art-soft mt-0.5 min-h-10 text-sm font-semibold leading-5 line-clamp-2">
-            @(Player.Offer is { } offer ? CzechLabels.ServiceGame(offer.GameKey, offer.RankKey, PlayStyles.None) ?? "Pokec a ostatní" : null)
+            @GameLine
         </p>
         <div class="mt-1 flex h-9 items-center gap-1">
             @foreach (BadgeKind badge in Player.Badges ?? [])
@@ -56,6 +58,8 @@
         }
     </div>
 </a>
+<PartyHeart ProfileId="Player.ProfileId" PlayerName="@Player.DisplayName" Class="absolute right-2 top-[60px]"/>
+</div>
 
 @code {
     /// <summary>
@@ -71,4 +75,14 @@
     [Parameter]
     [EditorRequired]
     public string Href { get; set; } = null!;
+
+    /// <summary>
+    ///     Gets or sets the visitor's own rank in the chosen game; the card then compares the player with it.
+    /// </summary>
+    [Parameter]
+    public GameRank? MyRank { get; set; }
+
+    private string? GameLine => Player.Offer is not { } offer ? null
+        : MyRank is { } mine && GameCatalog.Find(offer.GameKey)?.FindRank(offer.RankKey) is { } rank ? CzechLabels.RankAgainstMine(rank, mine)
+        : CzechLabels.ServiceGame(offer.GameKey, offer.RankKey, PlayStyles.None) ?? "Pokec a ostatní";
 }

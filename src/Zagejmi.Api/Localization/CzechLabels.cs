@@ -20,6 +20,23 @@ public static class CzechLabels
         TimeZoneInfo.TryFindSystemTimeZoneById("Europe/Prague", out TimeZoneInfo? zone) ? zone : null;
 
     /// <summary>
+    ///     Compares a player's rank with the visitor's own, for example "Diamond, o 2 ranky výš než ty".
+    /// </summary>
+    /// <param name="rank">The player's rank.</param>
+    /// <param name="mine">The visitor's rank in the same game.</param>
+    /// <returns>The text.</returns>
+    public static string RankAgainstMine(GameRank rank, GameRank mine)
+    {
+        ArgumentNullException.ThrowIfNull(rank);
+        ArgumentNullException.ThrowIfNull(mine);
+        int steps = Math.Abs(rank.Order - mine.Order);
+        string unit = steps switch { 1 => "rank", <= 4 => "ranky", _ => "ranků" };
+        return steps == 0
+            ? $"{rank.Name}, stejně jako ty"
+            : $"{rank.Name}, o {steps} {unit} {(rank.Order > mine.Order ? "výš" : "níž")} než ty";
+    }
+
+    /// <summary>
     ///     Gets the role name, e.g. "Hráč" / "Hráčka" or "Zákazník" / "Zákaznice".
     /// </summary>
     /// <param name="type">The profile type.</param>

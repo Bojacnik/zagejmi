@@ -94,6 +94,11 @@ public sealed class ProfileRepository : IProfileRepository
             .AsNoTracking()
             .Where(x => context.ProfileOwners.Any(o => o.Id == x.UserId));
 
+        if (filter.PlayerIds is { } playerIds)
+        {
+            query = query.Where(x => playerIds.Contains(x.Id));
+        }
+
         // The services the visitor is looking for; the price order below uses the same ones.
         IQueryable<PlayerServiceRecord> matching = context.PlayerServices.Where(s => s.IsAvailable);
         if (filter.WithoutGame)

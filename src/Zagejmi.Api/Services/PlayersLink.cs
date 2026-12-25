@@ -19,12 +19,14 @@ namespace Zagejmi.Api.Services;
 /// <param name="Style">The play style, or <see cref="PlayStyles.None" /> for any.</param>
 /// <param name="Gender">The gender group, or <see langword="null" /> for everyone.</param>
 /// <param name="Sort">The order.</param>
+/// <param name="Party">Only the players in the visitor's party (<see cref="VisitorMemory" />).</param>
 public sealed record PlayersFilter(
     string? GameKey = null,
     string? RankKey = null,
     PlayStyles Style = PlayStyles.None,
     GenderGroup? Gender = null,
-    PlayerSort Sort = PlayerSort.Recommended)
+    PlayerSort Sort = PlayerSort.Recommended,
+    bool Party = false)
 {
     /// <summary>
     ///     Gets a value indicating whether only services without a game are wanted.
@@ -46,8 +48,9 @@ public static class PlayersLink
     /// <param name="style">The play style.</param>
     /// <param name="gender">The gender group.</param>
     /// <param name="sort">The order.</param>
+    /// <param name="party"><c>1</c> for the visitor's party only.</param>
     /// <returns>The filters.</returns>
-    public static PlayersFilter Parse(string? game, string? rank = null, string? style = null, string? gender = null, string? sort = null)
+    public static PlayersFilter Parse(string? game, string? rank = null, string? style = null, string? gender = null, string? sort = null, string? party = null)
     {
         Game? known = GameCatalog.Find(game);
         bool withoutGame = game == SearchServicesQuery.NoGameKey;
@@ -59,7 +62,8 @@ public static class PlayersLink
             known?.FindRank(rank)?.Key,
             playStyle is PlayStyles.Competitive or PlayStyles.Casual ? playStyle : PlayStyles.None,
             Known<GenderGroup>(gender),
-            Known<PlayerSort>(sort) ?? PlayerSort.Recommended);
+            Known<PlayerSort>(sort) ?? PlayerSort.Recommended,
+            party == "1");
     }
 
     /// <summary>
@@ -99,6 +103,11 @@ public static class PlayersLink
         if (filter.Sort != PlayerSort.Recommended)
         {
             parts.Add($"sort={filter.Sort.ToString().ToLowerInvariant()}");
+        }
+
+        if (filter.Party)
+        {
+            parts.Add("party=1");
         }
 
         if (!string.IsNullOrWhiteSpace(search))

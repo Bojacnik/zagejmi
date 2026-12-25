@@ -81,7 +81,7 @@ public sealed class SearchPlayersHandler : IHandlerRequest<SearchPlayersQuery, R
             return Result<PagedResult<PlayerListItem>>.Failure(validated.Error!);
         }
 
-        ServiceSearchFilter filter = validated.Value;
+        ServiceSearchFilter filter = validated.Value with { PlayerIds = request.ProfileIds };
         int page = Math.Max(1, request.Page);
         int pageSize = Math.Clamp(request.PageSize, 1, SearchPlayersQuery.MaxPageSize);
 
