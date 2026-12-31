@@ -41,7 +41,7 @@ Požadavky používají stavy definované v [README](./README.md).
 | Marketplace | Jeden katalog hráčů na úvodní stránce, hledá i ve službách; služby jdou objednat z profilu hráče. |
 | Wallet | Ledger s oddělenými Paid/Bonus Goins, bonus po registraci, Escrow pro objednávky (viz WALLET-002, ORDER-001). |
 | Orders & reviews | Objednávky s Escrow, lhůtami a řešením problémů; recenze služeb a doporučení hráčů (sekce 12). |
-| Payments | Nákup Goinů přes Stripe je hotový jen v testovacím režimu ve vývoji (PAY-001); cashout hráčů zatím není. |
+| Payments | Nákup Goinů přes Stripe je hotový jen v testovacím režimu ve vývoji (PAY-001); výplaty hráčům ručním převodem také jen ve vývoji (PAY-002). |
 | Analytics | Rozšířené Player Analytics jsou plánované později. |
 | UI | Web má fungovat při jakékoli šířce okna; horní lišta je opravená, ostatní stránky zbývá projít (UI-001). |
 | Provoz | Produkce na Hetzneru (zagejmi.cz); e-maily přes SMTP relay, vlastní mail server připravený (OPS-001). **Produkce zatím neběží na aktuálním `master`**, viz audit (sekce 17). |
@@ -356,7 +356,7 @@ Požadavky používají stavy definované v [README](./README.md).
   - Hráč dostává výplatu vždy v Paid Goins; část objednávky zaplacenou bonusem pokryje `PromoBudget`
     (kromě objednávek zaplacených jen bonusem, viz ORDER-001).
   - Refund vrací každou část tam, odkud přišla (bonus do stejného bonusu); bonus, který mezitím vypršel, dostane 7 dní navíc.
-- Cashout a převod výdělků hráče do vlastní zákaznické peněženky zůstávají otevřené (PAY-002).
+- Výplaty hráčům řeší PAY-002. Převod výdělků hráče do vlastní zákaznické peněženky zůstává otevřený.
 
 ### WALLET-003 – Centrální Bonus CAP
 - **Stav:** `CONFIRMED` (koncept), `OPEN` (účetní model a limity)
@@ -374,11 +374,17 @@ Požadavky používají stavy definované v [README](./README.md).
   povolí, a vyřešit právní stránku.
 
 ### PAY-002 – Cashout pro Player
-- **Stav:** `CONFIRMED` jako požadavek
-- Player má mít možnost vyplatit způsobilý zůstatek mimo platformu na svůj bankovní účet.
-- Podle současného popisu cashout zatím není implementovaný.
-- Způsobilost zůstatku, čekací lhůty, poplatky, minimální částka, ověření identity, výplaty a řešení sporů jsou otevřené.
-- Není rozhodnuto, zda mohou být vypláceny pouze Paid Goins, nebo jiný typ zůstatku. Bonus Goins jsou zatím zamýšlené jako odměnová měna; možnost cashoutu není schválena.
+- **Stav:** `CONFIRMED`, implementováno ručním převodem ve vývoji; ostrý provoz je `OPEN`
+- Hráč požádá v peněžence o výplatu výdělku na český bankovní účet. Peníze posílá administrátor ručně ze své banky.
+- **Rozhodnuto (2026-12-30):**
+  - 1 Goin = 1 Kč bez poplatku, nejméně 500 Goinů, nejvýš jedna otevřená žádost.
+  - Výdělek jde vybrat 14 dní po dokončení objednávky.
+  - Vyplácí se i výdělek krytý bonusem; administrátor u žádosti vidí, kolik to nejvýš je.
+  - Goiny odejdou z peněženky při žádosti, zrušení a zamítnutí je vrátí. Zrušit jde, jen než začne vyplácení.
+  - Žádost vyžaduje heslo a potvrzení věku 18 let. Údaje o účtu jsou v databázi zašifrované.
+- Mimo vývoj jsou výplaty vypnuté. Před ostrým provozem je potřeba vyřešit LEGAL-001 až LEGAL-004 (hlavně dobu uchování
+  údajů a DAC7) a zálohovat databázi i šifrovací klíče.
+- Návrh: [player-payouts-design](../superpowers/specs/2026-12-30-player-payouts-design.md).
 
 ### PAY-003 – Central Wallet pro zprostředkované transakce
 - **Stav:** `CONFIRMED` jako záměr pro Ghost Mode, `OPEN` pro obecné platby
@@ -565,7 +571,7 @@ nastavit `ADMIN_EMAIL` na serveru (deploy/README.md), jinak nahlášené objedn�
 | REWARD-001 Signup bonus | Hotovo: 50 Bonus Goins po ověření e-mailu (konfigurovatelné). |
 | WALLET-002 Paid vs. Bonus | Hotovo: každý zápis v ledgeru je označen Paid/Bonus. |
 | WALLET-003 Bonus CAP | Částečně: systémový účet `PromoBudget`; bonusy expirují po 90 dnech a zbytek se vrací do rozpočtu. |
-| PAY-003 Central Wallet | Částečně: `Escrow` drží Goins otevřených objednávek; `TopUpClearing` drží nákupy v testovacím režimu, `PayoutClearing` čeká na cashout. |
+| PAY-003 Central Wallet | Částečně: `Escrow` drží Goins otevřených objednávek; `TopUpClearing` drží nákupy v testovacím režimu, `PayoutClearing` eviduje Goins odeslané hráčům výplatou (PAY-002, jen ve vývoji). |
 | ORDER-001–003 Objednávky | Hotovo (2026-11-14): Escrow, lhůty 48 h / 72 h, poplatek 10 %, nahlášení a rozhodnutí administrátora. |
 | REVIEW-001/002 Recenze | Hotovo (2026-11-14): recenze každé dokončené objednávky, doporučení po první objednávce, průměr od 5 recenzí. |
 | PRIVACY-001 Ghost Mode | Částečně: přepínač a serverový filtr blokující akce v Ghost Mode. |
@@ -576,7 +582,7 @@ nastavit `ADMIN_EMAIL` na serveru (deploy/README.md), jinak nahlášené objedn�
 | OPS-001 E-maily | Relay v provozu; vlastní mail server (Stalwart) připravený a vypnutý, čeká na Hetzner (deploy/MAIL.md). |
 | UI-001 | Horní lišta opravená (včetně přepínače profilu, issue #27); ostatní stránky zbývá projít. |
 
-Zatím chybí: ostrý provoz nákupu Goinů (PAY-001), takže zákazníci zatím utrácí jen bonus z registrace; cashout a převod výdělků hráče;
+Zatím chybí: ostrý provoz nákupu Goinů (PAY-001), takže zákazníci zatím utrácí jen bonus z registrace; ostrý provoz výplat (PAY-002); převod výdělků hráče do zákaznické peněženky;
 filtry hra/rank/styl na stránce Hráči; role administrátora v databázi; vliv hodnocení na řazení; odpověď hráče na
 recenzi a nahlašování recenzí; kategorie služeb; leaderboard; plný profil hráče (PROFILE-004); Analytics.
 Otevřené GitHub issues: #1 (ikona webu ve správné velikosti).
@@ -597,7 +603,7 @@ Následující body vyžadují další produktový brainstorming nebo technickou
 10. Jak se nastaví, čerpá a doplňuje Bonus CAP?
 11. Jak se budou řešit chargebacky a záporné zůstatky? (Refundy objednávek a spory: ORDER-001, ORDER-003.)
 12. Jaký právní a účetní model bude mít Central Wallet?
-13. Jaké Goins lze vyplatit hráči a za jakých podmínek?
+13. ~~Jaké Goins lze vyplatit hráči a za jakých podmínek?~~ Celý výdělek 14 dní po dokončení objednávky, od 500 Goinů (viz PAY-002).
 14. Jaké budou částky signup bonusů a bude druhá úroveň doplatkem rozdílu?
 15. Jaký minimální věk bude vyžadován u Customer účtů?
 16. Které metody ověření věku/identity budou dostupné při spuštění?

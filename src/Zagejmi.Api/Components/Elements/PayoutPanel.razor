@@ -1,0 +1,238 @@
+@using System.Threading
+@using Zagejmi.Api.Localization
+@using Zagejmi.Application.Wallets.Payouts
+@using Zagejmi.Domain.Wallets
+@using Zagejmi.Shared
+@implements IDisposable
+
+@inject GetPayoutsHandler GetPayoutsHandler
+@inject RequestPayoutHandler RequestPayoutHandler
+@inject CancelPayoutHandler CancelPayoutHandler
+@inject PayoutAccess Access
+
+@*
+    Bank payouts of a player's earnings (PAY-002): what can be paid out, the open request, the form and finished payouts.
+    An admin sends the money by hand on /admin/payouts.
+*@
+
+<section class="p-6 rounded-xl bg-primary-900 border border-accent-700/50" aria-labelledby="payouts-title">
+    <h2 id="payouts-title" class="text-lg font-semibold text-text-default">Výplata na účet</h2>
+    <p class="mt-1 text-sm text-text-muted">
+        Sem přicházejí Goiny za tvoje dokončené služby (po odečtení poplatku platformy). 1 Goin = 1 Kč, za výplatu nic neplatíš.
+    </p>
+
+    @if (view is null)
+    {
+        <p class="mt-4 text-text-muted">@(loadError ?? "Načítáme…")</p>
+    }
+    else
+    {
+        <dl class="mt-4 flex flex-wrap gap-x-10 gap-y-3">
+            <div>
+                <dt class="text-sm text-text-muted">K výplatě</dt>
+                <dd class="text-2xl font-bold text-text-default">@CzechLabels.Goins(view.Available)</dd>
+            </div>
+            @if (view.Balance > view.Available)
+            {
+                <div>
+                    <dt class="text-sm text-text-muted">Čeká na uvolnění</dt>
+                    <dd class="text-2xl font-bold text-text-default">@CzechLabels.Goins(view.Balance - view.Available)</dd>
+                    <dd class="text-xs text-text-muted">Výdělek jde vybrat @Payout.Hold.Days dní po dokončení objednávky.</dd>
+                </div>
+            }
+        </dl>
+
+        @if (view.Open is { } open)
+        {
+            <div class="mt-5 rounded-xl bg-primary-950 px-5 py-4" role="status">
+                <p class="font-semibold text-text-default">@CzechLabels.Goins(open.Goins) na účet končící @open.AccountEnding</p>
+                @if (open.Status == PayoutStatus.Requested)
+                {
+                    <p class="mt-1 text-sm text-text-muted">Požádáno @Day(open.CreatedAt). Čeká na vyřízení, zatím ji můžeš zrušit.</p>
+                    <div class="mt-3">
+                        <Secondary Disabled="isBusy" OnClick="() => CancelAsync(open.Id)">Zrušit výplatu</Secondary>
+                    </div>
+                }
+                else
+                {
+                    <p class="mt-1 text-sm text-text-muted">Peníze právě posíláme. Zrušit už ji nejde.</p>
+                }
+            </div>
+        }
+        else if (!Access.IsAvailable)
+        {
+            <p class="mt-5 text-text-default">Výplaty na účet teprve připravujeme. Výdělek ti zatím zůstává v peněžence.</p>
+        }
+        else if (view.Available < Payout.MinGoins)
+        {
+            <p class="mt-5 text-text-default">Požádat můžeš, až budeš mít k výplatě aspoň @CzechLabels.Goins(Payout.MinGoins).</p>
+        }
+        else
+        {
+            <form class="mt-5 grid gap-4 sm:grid-cols-2" @onsubmit="RequestAsync">
+                <div>
+                    <label for="payout-goins" class="text-sm font-semibold text-text-default">Částka v Goinech</label>
+                    <input id="payout-goins" type="number" min="@Payout.MinGoins" max="@view.Available" step="1" required @bind="goins"
+                           aria-describedby="payout-goins-hint" class="@InputClass"/>
+                    <p id="payout-goins-hint" class="mt-1 text-xs text-text-muted">Nejméně @Payout.MinGoins, nejvýš @view.Available.</p>
+                </div>
+                <div>
+                    <label for="payout-account" class="text-sm font-semibold text-text-default">Číslo účtu</label>
+                    <input id="payout-account" type="text" required maxlength="30" autocomplete="off" placeholder="19-2000145399/0800"
+                           @bind="accountNumber" class="@InputClass"/>
+                </div>
+                <div>
+                    <label for="payout-holder" class="text-sm font-semibold text-text-default">Jméno majitele účtu</label>
+                    <input id="payout-holder" type="text" required maxlength="@RequestPayoutHandler.HolderMaxLength" autocomplete="name"
+                           @bind="holder" class="@InputClass"/>
+                </div>
+                <div>
+                    <label for="payout-password" class="text-sm font-semibold text-text-default">Heslo k Zagejmi</label>
+                    <input id="payout-password" type="password" required autocomplete="current-password"
+                           @bind="password" class="@InputClass"/>
+                </div>
+                <label class="flex min-h-11 items-center gap-3 text-text-default sm:col-span-2">
+                    <input type="checkbox" required @bind="isAdult" class="h-5 w-5"/>
+                    Je mi aspoň 18 let
+                </label>
+                <div class="sm:col-span-2">
+                    <button type="submit" disabled="@isBusy"
+                            class="inline-flex min-h-11 items-center rounded-full bg-amber-300 px-6 font-bold text-primary-950 transition-colors hover:bg-amber-200 disabled:opacity-50">
+                        @(isBusy ? "Odesíláme…" : "Požádat o výplatu")
+                    </button>
+                </div>
+            </form>
+        }
+
+        @if (actionError is not null)
+        {
+            <p class="mt-4 text-sm text-red-400" role="alert">@actionError</p>
+        }
+
+        @if (view.Closed.Count > 0)
+        {
+            <h3 class="mt-6 font-semibold text-text-default">Předchozí výplaty</h3>
+            <ul class="mt-2 divide-y divide-accent-800/40">
+                @foreach (Payout payout in view.Closed)
+                {
+                    <li class="flex items-start justify-between gap-4 py-3">
+                        <div class="min-w-0">
+                            <p class="text-text-default">@Describe(payout)</p>
+                            @if (payout.RejectReason is not null)
+                            {
+                                <p class="text-sm text-text-muted break-words">Důvod: @payout.RejectReason</p>
+                            }
+                            <p class="text-xs text-text-muted">@Day(payout.ClosedAt ?? payout.CreatedAt)</p>
+                        </div>
+                        <p class="whitespace-nowrap font-semibold text-text-default">@CzechLabels.Goins(payout.Goins)</p>
+                    </li>
+                }
+            </ul>
+        }
+    }
+</section>
+
+@code {
+    private const string InputClass =
+        "mt-1 h-11 w-full rounded-xl border border-accent-800/70 bg-primary-950 px-3 text-text-default placeholder:text-text-muted/60";
+
+    private readonly CancellationTokenSource disposed = new();
+    private PayoutsView? view;
+    private string? loadError;
+    private string? actionError;
+    private bool isBusy;
+    private long goins;
+    private string accountNumber = string.Empty;
+    private string holder = string.Empty;
+    private string password = string.Empty;
+    private bool isAdult;
+
+    /// <summary>Gets or sets the signed-in user.</summary>
+    [Parameter]
+    [EditorRequired]
+    public Guid UserId { get; set; }
+
+    /// <summary>Gets or sets what runs after Goins left or came back to the wallet.</summary>
+    [Parameter]
+    public EventCallback OnChanged { get; set; }
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            Result<PayoutsView> result = await GetPayoutsHandler.Handle(UserId, disposed.Token);
+            view = result.IsSuccess ? result.Value : null;
+            loadError = result.Error?.Message;
+            goins = view?.Available ?? 0;
+        }
+        catch (OperationCanceledException)
+        {
+            // The page was left while loading.
+        }
+    }
+
+    private Task RequestAsync() => RunAsync(async () =>
+    {
+        Result result = await RequestPayoutHandler.Handle(
+            new RequestPayoutCommand(UserId, goins, holder, accountNumber, password, isAdult), disposed.Token);
+        if (result.IsSuccess)
+        {
+            password = string.Empty;
+            accountNumber = string.Empty;
+            holder = string.Empty;
+            isAdult = false;
+        }
+
+        return result;
+    });
+
+    private Task CancelAsync(Guid payoutId) =>
+        RunAsync(() => CancelPayoutHandler.Handle(new CancelPayoutCommand(UserId, payoutId), disposed.Token));
+
+    private async Task RunAsync(Func<Task<Result>> action)
+    {
+        if (isBusy)
+        {
+            return;
+        }
+
+        isBusy = true;
+        actionError = null;
+        try
+        {
+            Result result = await action();
+            if (result.IsSuccess || result.Error!.Type == ErrorType.Conflict)
+            {
+                await LoadAsync();
+                await OnChanged.InvokeAsync();
+            }
+
+            actionError = result.Error?.Message;
+        }
+        catch (OperationCanceledException)
+        {
+            // The page was left while saving.
+        }
+        finally
+        {
+            isBusy = false;
+        }
+    }
+
+    private static string Day(DateTimeOffset time) => CzechLabels.InPragueTime(time).ToString("d. M. yyyy");
+
+    private static string Describe(Payout payout) => payout.Status switch
+    {
+        PayoutStatus.Paid => $"Odesláno na účet končící {payout.AccountEnding}",
+        PayoutStatus.Rejected => "Zamítnuto, Goiny jsou zpátky",
+        _ => "Zrušeno, Goiny jsou zpátky",
+    };
+
+    public void Dispose()
+    {
+        disposed.Cancel();
+        disposed.Dispose();
+    }
+}

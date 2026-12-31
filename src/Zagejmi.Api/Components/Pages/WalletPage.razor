@@ -72,17 +72,12 @@
                     <p class="mt-1 text-xs text-text-muted">Utrácejí se jako první. Každý bonus má vlastní platnost.</p>
                 </div>
             }
-            else
-            {
-                <div class="sm:col-span-2 p-6 rounded-xl bg-primary-900 border border-accent-700/50">
-                    <p class="text-sm text-text-muted">Výdělky</p>
-                    <p class="mt-2 text-text-default">
-                        Sem přicházejí Goiny za tvoje dokončené služby (po odečtení poplatku platformy).
-                        Výběr na účet a převod do tvé zákaznické peněženky připravujeme.
-                    </p>
-                </div>
-            }
         </section>
+
+        @if (wallet.Profile == ProfileType.Player)
+        {
+            <PayoutPanel UserId="userId" OnChanged="OnPayoutChangedAsync"/>
+        }
 
         @if (wallet.ActiveBonuses.Count > 0)
         {
@@ -244,6 +239,12 @@
                 isLoadingHistory = false;
             }
         }
+    }
+
+    private async Task OnPayoutChangedAsync()
+    {
+        await Wallet.RefreshAsync();
+        await ReloadHistoryAsync();
     }
 
     private void OnProfilesChanged()
