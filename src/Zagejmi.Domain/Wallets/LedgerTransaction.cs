@@ -306,6 +306,53 @@ public sealed class LedgerTransaction
     public static LedgerTransaction TopUpRestore(Guid topUpId, int step, long goins, Account customerPaid, DateTimeOffset now) =>
         ClearingMove(LedgerTransactionType.TopUpRestore, "Obnovená platba za dobití", $"top-up:{topUpId}:{step}", goins, true, customerPaid, now);
 
+    /// <summary>
+    ///     Takes earnings out of a player's wallet for a bank payout.
+    /// </summary>
+    /// <param name="payoutId">The payout.</param>
+    /// <param name="goins">The number of Goins.</param>
+    /// <param name="playerEarnings">The player's <see cref="AccountKind.PlayerEarnings" /> account.</param>
+    /// <param name="now">The current time.</param>
+    /// <returns>The transaction.</returns>
+    public static LedgerTransaction Payout(Guid payoutId, long goins, Account playerEarnings, DateTimeOffset now) =>
+        PayoutMove(LedgerTransactionType.Payout, "Výplata na účet", payoutId, goins, false, playerEarnings, now);
+
+    /// <summary>
+    ///     Returns the Goins of a payout that was cancelled or refused.
+    /// </summary>
+    /// <param name="payoutId">The payout.</param>
+    /// <param name="goins">The number of Goins.</param>
+    /// <param name="playerEarnings">The player's <see cref="AccountKind.PlayerEarnings" /> account.</param>
+    /// <param name="now">The current time.</param>
+    /// <returns>The transaction.</returns>
+    public static LedgerTransaction PayoutReturn(Guid payoutId, long goins, Account playerEarnings, DateTimeOffset now) =>
+        PayoutMove(LedgerTransactionType.PayoutReturn, "Vrácená výplata", payoutId, goins, true, playerEarnings, now);
+
+    private static LedgerTransaction PayoutMove(
+        LedgerTransactionType type,
+        string description,
+        Guid payoutId,
+        long goins,
+        bool toPlayer,
+        Account playerEarnings,
+        DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(playerEarnings);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(goins);
+        if (playerEarnings.Kind != AccountKind.PlayerEarnings)
+        {
+            throw new ArgumentException("The account is not a player earnings account.", nameof(playerEarnings));
+        }
+
+        long change = toPlayer ? goins : -goins;
+        LedgerEntry[] entries =
+        [
+            new(SystemAccounts.PayoutClearingId, AccountKind.PayoutClearing, -change, Funding.Paid, null),
+            new(playerEarnings.Id, AccountKind.PlayerEarnings, change, Funding.Paid, null),
+        ];
+        return new LedgerTransaction(type, now, description, $"payout:{payoutId}", entries);
+    }
+
     private static LedgerTransaction ClearingMove(
         LedgerTransactionType type,
         string description,
