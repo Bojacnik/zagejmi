@@ -63,7 +63,11 @@
 
                 @if (payout.Status == PayoutStatus.Sending)
                 {
-                    @if (item.Account is { } account)
+                    @if (item.OtherAdmin is not null)
+                    {
+                        <p class="break-words text-amber-200">Vyplácí @item.OtherAdmin. Peníze už mohly odejít, neposílej je podruhé.</p>
+                    }
+                    else if (item.Account is { } account)
                     {
                         <dl class="grid gap-4 rounded-xl bg-primary-950 p-4 sm:grid-cols-3">
                             <div>
@@ -100,13 +104,17 @@
                             }
                         </div>
                     }
+                    else if (c.Decision == PayoutDecision.TakeOver)
+                    {
+                        <p class="text-text-default">Ověř si u administrátora @item.OtherAdmin, jestli peníze už neodešly. Po převzetí výplatu dokončíš ty.</p>
+                    }
                     else
                     {
                         <p class="text-text-default">Odešlo z tvé banky @Czk(payout.Goins)? Potvrzení nejde vrátit.</p>
                     }
                     <div class="flex flex-wrap gap-2">
                         <Primary Disabled="@(isBusy || (c.Decision == PayoutDecision.Reject && string.IsNullOrWhiteSpace(reason)))"
-                                 OnClick="() => DecideAsync(payout.Id, c.Decision)">@(c.Decision == PayoutDecision.Reject ? "Zamítnout výplatu" : "Ano, odesláno")</Primary>
+                                 OnClick="() => DecideAsync(payout.Id, c.Decision)">@ConfirmLabel(c.Decision)</Primary>
                         <Secondary Disabled="isBusy" OnClick="() => confirming = null">Zpět</Secondary>
                     </div>
                 }
@@ -117,11 +125,18 @@
                         {
                             <Primary Disabled="isBusy" OnClick="() => DecideAsync(payout.Id, PayoutDecision.StartSending)">Začít vyplácet</Primary>
                         }
+                        else if (item.OtherAdmin is not null)
+                        {
+                            <Secondary Disabled="isBusy" OnClick="() => Confirm(payout.Id, PayoutDecision.TakeOver)">Převzít výplatu</Secondary>
+                        }
                         else if (item.Account is not null)
                         {
                             <Primary Disabled="isBusy" OnClick="() => Confirm(payout.Id, PayoutDecision.MarkPaid)">Odesláno</Primary>
                         }
-                        <Secondary Disabled="isBusy" OnClick="() => Confirm(payout.Id, PayoutDecision.Reject)">Zamítnout</Secondary>
+                        @if (item.OtherAdmin is null)
+                        {
+                            <Secondary Disabled="isBusy" OnClick="() => Confirm(payout.Id, PayoutDecision.Reject)">Zamítnout</Secondary>
+                        }
                     </div>
                 }
             </article>
@@ -214,6 +229,13 @@
             isBusy = false;
         }
     }
+
+    private static string ConfirmLabel(PayoutDecision decision) => decision switch
+    {
+        PayoutDecision.Reject => "Zamítnout výplatu",
+        PayoutDecision.TakeOver => "Převzít výplatu",
+        _ => "Ano, odesláno",
+    };
 
     private static string Czk(long goins) => $"{goins:N0} Kč";
 

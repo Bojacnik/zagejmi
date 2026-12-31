@@ -27,6 +27,11 @@ public enum PayoutDecision
     StartSending,
 
     /// <summary>
+    ///     Continues instead of the admin who started; only then the account is shown.
+    /// </summary>
+    TakeOver,
+
+    /// <summary>
     ///     Confirms that the money was sent.
     /// </summary>
     MarkPaid,
@@ -47,7 +52,7 @@ public enum PayoutDecision
 public sealed record DecidePayoutCommand(Guid AdminUserId, Guid PayoutId, PayoutDecision Decision, string? Reason = null);
 
 /// <summary>
-///     Moves a payout on: started, sent or refused.
+///     Moves a payout on: started, taken over, sent or refused.
 /// </summary>
 public sealed class DecidePayoutHandler : IHandlerRequest<DecidePayoutCommand, Result>
 {
@@ -107,12 +112,20 @@ public sealed class DecidePayoutHandler : IHandlerRequest<DecidePayoutCommand, R
         bool possible = request.Decision switch
         {
             PayoutDecision.StartSending => payout.Status == PayoutStatus.Requested,
-            PayoutDecision.MarkPaid => payout.Status == PayoutStatus.Sending,
+            PayoutDecision.TakeOver or PayoutDecision.MarkPaid => payout.Status == PayoutStatus.Sending,
             _ => payout.IsOpen,
         };
         if (!possible)
         {
             return Result.Failure(PayoutErrors.Changed);
+        }
+
+        // The other admin may have sent the money already, so nobody else closes the payout without taking it over first.
+        if (payout.Status == PayoutStatus.Sending
+            && payout.HandledByUserId != admin.Id
+            && request.Decision != PayoutDecision.TakeOver)
+        {
+            return Result.Failure(PayoutErrors.OtherAdmin);
         }
 
         DateTimeOffset now = this.clock.GetUtcNow();
@@ -121,6 +134,9 @@ public sealed class DecidePayoutHandler : IHandlerRequest<DecidePayoutCommand, R
         {
             case PayoutDecision.StartSending:
                 payout = payout.StartSending(admin.Id);
+                break;
+            case PayoutDecision.TakeOver:
+                payout = payout.TakeOver(admin.Id);
                 break;
             case PayoutDecision.MarkPaid:
                 payout = payout.MarkPaid(admin.Id, now);

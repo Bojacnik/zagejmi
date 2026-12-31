@@ -146,6 +146,17 @@ public sealed record Payout
     }
 
     /// <summary>
+    ///     Another admin continues instead of the one who started.
+    /// </summary>
+    /// <param name="adminUserId">The admin who continues.</param>
+    /// <returns>The changed payout.</returns>
+    public Payout TakeOver(Guid adminUserId)
+    {
+        this.Ensure(this.Status == PayoutStatus.Sending);
+        return this with { HandledByUserId = adminUserId };
+    }
+
+    /// <summary>
     ///     The admin sent the money.
     /// </summary>
     /// <param name="adminUserId">The admin.</param>

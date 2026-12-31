@@ -34,6 +34,8 @@ po kliknutí: jméno, účet, částka, variabilní symbol   [Odesláno] [Zamít
 - Hráč smí žádost zrušit, jen dokud administrátor nezačal vyplácet.
 - Zamítnutí vyžaduje důvod, který hráč uvidí. Zamítnout jde i rozpracovanou výplatu.
 - Administrátor nesmí vyřizovat vlastní žádost.
+- Rozpracovanou výplatu dokončí nebo zamítne jen ten, kdo ji začal. Jiný administrátor vidí jeho jméno, ne účet, a může ji
+  po potvrzení převzít.
 - Vyplácí se i výdělek krytý bonusem. Administrátor u žádosti vidí, kolik to je. Počítá se od nejstarších výdělků a
   v rámci objednávky se bere bonusová část první, takže číslo je horní odhad.
 - Žádost vyžaduje heslo (se stejným omezením pokusů jako přihlášení) a potvrzení věku. V režimu ducha požádat nejde.
@@ -41,7 +43,8 @@ po kliknutí: jméno, účet, částka, variabilní symbol   [Odesláno] [Zamít
 - Číslo účtu a jméno jsou v databázi šifrované. Hráč vidí poslední 4 číslice, administrátor celé číslo, až když začne
   vyplácet. U zrušené a zamítnuté žádosti se údaje smažou. U odeslané zůstanou jako doklad.
 - E-maily: administrátorům nová žádost, hráči odesláno nebo zamítnuto. Číslo účtu v nich není.
-- Účet s otevřenou žádostí nejde smazat. Účet s nevybraným výdělkem jde smazat, jen když to volající výslovně potvrdí.
+- Účet s otevřenou žádostí nejde smazat. Účet s nevybraným výdělkem, nebo s dokončenou objednávkou, za
+  kterou výdělek teprve přijde, jde smazat, jen když to volající výslovně potvrdí.
 - **Zapnuté jen v prostředí Development**, stejně jako dobíjení. Jinde stránka napíše, že výplaty připravujeme.
 
 ## Přístupy

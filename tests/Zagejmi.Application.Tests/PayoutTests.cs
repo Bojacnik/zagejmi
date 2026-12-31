@@ -13,6 +13,7 @@ using Zagejmi.Application.Auth.Users.DeleteUser;
 using Zagejmi.Application.Orders;
 using Zagejmi.Application.Wallets.Payouts;
 using Zagejmi.Domain.Auth;
+using Zagejmi.Domain.Orders;
 using Zagejmi.Domain.Profiles.Players;
 using Zagejmi.Domain.Wallets;
 using Zagejmi.Shared;
@@ -186,6 +187,36 @@ public sealed class PayoutTests
     }
 
     [Fact]
+    public async Task Another_admin_has_to_take_over_before_touching_a_started_payout()
+    {
+        Setup s = await Setup.WithRequestAsync();
+        User second = s.AddAdmin("druhy");
+        await s.Decide(PayoutDecision.StartSending);
+
+        AdminPayoutView seen = Assert.Single((await s.Open.Handle(second.Id, Ct)).Value);
+        Assert.Equal("admin", seen.OtherAdmin);
+        Assert.Null(seen.Account);
+        Assert.Null(Assert.Single((await s.Open.Handle(s.Admin.Id, Ct)).Value).OtherAdmin);
+        Assert.Equal("Payout.OtherAdmin", (await s.Decide(PayoutDecision.MarkPaid, admin: second)).Error!.Code);
+        Assert.Equal("Payout.OtherAdmin", (await s.Decide(PayoutDecision.Reject, "Ne.", second)).Error!.Code);
+        Assert.Equal(PayoutStatus.Sending, s.Payout.Status);
+
+        Assert.True((await s.Decide(PayoutDecision.TakeOver, admin: second)).IsSuccess);
+        Assert.Equal(AccountNumber, Assert.Single((await s.Open.Handle(second.Id, Ct)).Value).Account!.Number);
+        Assert.Equal("druhy", Assert.Single((await s.Open.Handle(s.Admin.Id, Ct)).Value).OtherAdmin);
+        Assert.Equal("Payout.OtherAdmin", (await s.Decide(PayoutDecision.MarkPaid)).Error!.Code);
+        Assert.True((await s.Decide(PayoutDecision.MarkPaid, admin: second)).IsSuccess);
+    }
+
+    [Fact]
+    public async Task Only_a_started_payout_can_be_taken_over()
+    {
+        Setup s = await Setup.WithRequestAsync();
+        Assert.Equal("Payout.Changed", (await s.Decide(PayoutDecision.TakeOver)).Error!.Code);
+        Assert.Equal(PayoutStatus.Requested, s.Payout.Status);
+    }
+
+    [Fact]
     public async Task Admin_rejects_with_a_reason()
     {
         Setup s = await Setup.WithRequestAsync();
@@ -255,6 +286,22 @@ public sealed class PayoutTests
 
         Assert.True((await s.Delete(forfeit: true)).IsSuccess);
         Assert.DoesNotContain(s.PlayerUser, s.World.Users.Items);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Deleting_an_account_with_an_unconfirmed_order_has_to_be_confirmed(bool disputed)
+    {
+        Setup s = new();
+        await s.FinishOrderAsync(1000, disputed);
+
+        ErrorDetail error = (await s.Delete(forfeit: false)).Error!;
+        Assert.Equal("User.UnpaidEarnings", error.Code);
+        Assert.Contains("900", error.Message, StringComparison.Ordinal);
+        Assert.Contains(s.PlayerUser, s.World.Users.Items);
+
+        Assert.True((await s.Delete(forfeit: true)).IsSuccess);
     }
 
     private sealed class Setup
@@ -345,6 +392,46 @@ public sealed class PayoutTests
                 LedgerTransaction.OrderPayment(order, "Duo", funding, customerPaid, customerBonus, now), null, Ct);
             await this.World.Wallets.PostAsync(
                 LedgerTransaction.OrderPayout(order, "Duo", funding, funding.Total / 10, earnings, now), null, Ct);
+        }
+
+        public User AddAdmin(string userName)
+        {
+            User user = this.World.AddUser(userName, verified: true).User;
+            this.AdminOptions.Emails = [.. this.AdminOptions.Emails, user.AuthCredentials.Email];
+            return user;
+        }
+
+        /// <summary>
+        ///     Stores an order the player ended and the customer has not confirmed; the fee is 10 %.
+        /// </summary>
+        public async Task FinishOrderAsync(long total, bool disputed)
+        {
+            DateTimeOffset now = this.World.Clock.GetUtcNow();
+            OrderSnapshot order = new(
+                Guid.CreateVersion7(),
+                Guid.CreateVersion7(),
+                this.player.Id,
+                Guid.CreateVersion7(),
+                "Duo",
+                null,
+                total,
+                1,
+                total,
+                total / 10,
+                false,
+                disputed ? OrderStatus.Disputed : OrderStatus.Finished,
+                OrderOutcome.Delivered,
+                null,
+                now,
+                now,
+                now,
+                now,
+                now.AddDays(3),
+                disputed ? now : null,
+                disputed ? "Nic neproběhlo." : null,
+                null,
+                null);
+            await this.World.Orders.PlaceAsync(Order.Restore(order), null, null, Ct);
         }
 
         public Task<Result> Request(long goins, string password = "heslo123", string holder = "Eva Nováková") =>

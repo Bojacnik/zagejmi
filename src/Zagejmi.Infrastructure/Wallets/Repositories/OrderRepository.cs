@@ -211,6 +211,21 @@ public sealed class OrderRepository : IOrderRepository
     }
 
     /// <inheritdoc />
+    public async Task<IReadOnlyList<Order>> GetUnpaidAsync(
+        Guid playerProfileId,
+        CancellationToken cancellationToken = default)
+    {
+        await using WalletsContext context = await this.contextFactory.CreateDbContextAsync(cancellationToken);
+        List<OrderRecord> records = await context.Orders
+            .AsNoTracking()
+            .Where(o => (o.Status == OrderStatus.Finished || o.Status == OrderStatus.Disputed)
+                        && o.PlayerProfileId == playerProfileId)
+            .OrderBy(o => o.CreatedAt)
+            .ToListAsync(cancellationToken);
+        return [.. records.Select(ToDomain)];
+    }
+
+    /// <inheritdoc />
     public async Task<IReadOnlyList<Order>> GetOpenAsync(
         IReadOnlyCollection<Guid> profileIds,
         CancellationToken cancellationToken = default)

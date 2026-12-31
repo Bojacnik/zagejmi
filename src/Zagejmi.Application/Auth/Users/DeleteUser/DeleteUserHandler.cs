@@ -24,8 +24,8 @@ namespace Zagejmi.Application.Auth.Users.DeleteUser;
 /// <summary>
 ///     Deletes a user account after checking the password again. Orders whose service has not been provided yet are
 ///     cancelled and refunded first. Finished orders keep running without the account: the customer confirms or the
-///     deadline passes, and an admin decides reported ones. An open payout blocks the deletion, and a player with earnings
-///     has to confirm losing them.
+///     deadline passes, and an admin decides reported ones. An open payout blocks the deletion, and a player with earnings,
+///     or with finished orders that may still pay, has to confirm losing them.
 /// </summary>
 public sealed class DeleteUserHandler : IHandlerRequest<DeleteUserCommand, Result>
 {
@@ -142,12 +142,21 @@ public sealed class DeleteUserHandler : IHandlerRequest<DeleteUserCommand, Resul
 
         IReadOnlyList<Account> accounts = await this.walletRepository.GetAccountsAsync(player.Id, cancellationToken);
         long earnings = accounts.FirstOrDefault(a => a.Kind == AccountKind.PlayerEarnings)?.Balance ?? 0;
-        return earnings == 0 || forfeit
-            ? null
-            : new ErrorDetail(
-                "User.UnpaidEarnings",
-                $"V peněžence máš výdělek {CzechText.Goins(earnings)}. Smazáním účtu o něj přijdeš, potvrď to prosím.",
-                ErrorType.Conflict);
+        long unconfirmed = (await this.orderRepository.GetUnpaidAsync(player.Id, cancellationToken)).Sum(o => o.PlayerShare);
+        if (forfeit || (earnings == 0 && unconfirmed == 0))
+        {
+            return null;
+        }
+
+        string lost = unconfirmed == 0
+            ? $"V peněžence máš výdělek {CzechText.Goins(earnings)}."
+            : earnings == 0
+                ? $"Za služby, které čekají na potvrzení, můžeš ještě dostat {CzechText.Goins(unconfirmed)}."
+                : $"V peněžence máš výdělek {CzechText.Goins(earnings)} a za služby, které čekají na potvrzení, můžeš ještě dostat {CzechText.Goins(unconfirmed)}.";
+        return new ErrorDetail(
+            "User.UnpaidEarnings",
+            $"{lost} Smazáním účtu o to přijdeš, potvrď to prosím.",
+            ErrorType.Conflict);
     }
 
     private async Task<Result> CancelOpenOrdersAsync(Guid userId, CancellationToken cancellationToken)

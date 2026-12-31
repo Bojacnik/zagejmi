@@ -85,6 +85,14 @@ internal static class PayoutErrors
         ErrorType.Forbidden);
 
     /// <summary>
+    ///     Another admin is sending the money.
+    /// </summary>
+    public static readonly ErrorDetail OtherAdmin = new(
+        "Payout.OtherAdmin",
+        "Tuhle výplatu posílá jiný administrátor. Domluv se s ním, a pokud ji máš dokončit ty, nejdřív ji převezmi.",
+        ErrorType.Conflict);
+
+    /// <summary>
     ///     The user is not an admin.
     /// </summary>
     public static readonly ErrorDetail AdminRequired = new(

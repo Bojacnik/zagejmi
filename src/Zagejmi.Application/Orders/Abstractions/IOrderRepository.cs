@@ -142,6 +142,14 @@ public interface IOrderRepository
     Task<IReadOnlyList<Order>> GetDisputedAsync(CancellationToken cancellationToken = default);
 
     /// <summary>
+    ///     Gets the finished orders that may still pay the player: waiting for the customer or for an admin decision.
+    /// </summary>
+    /// <param name="playerProfileId">The player profile.</param>
+    /// <param name="cancellationToken">A token to cancel the operation.</param>
+    /// <returns>The orders.</returns>
+    Task<IReadOnlyList<Order>> GetUnpaidAsync(Guid playerProfileId, CancellationToken cancellationToken = default);
+
+    /// <summary>
     ///     Gets the orders whose service has not been provided yet (pending or active), on either side of the profiles.
     /// </summary>
     /// <param name="profileIds">Customer or player profiles.</param>

@@ -22,8 +22,11 @@ namespace Zagejmi.Application.Wallets.Payouts;
 /// </summary>
 /// <param name="Payout">The payout.</param>
 /// <param name="PlayerName">The player's display name.</param>
-/// <param name="Account">Where to send the money; only while sending, <see langword="null" /> also when it cannot be read.</param>
-public sealed record AdminPayoutView(Payout Payout, string PlayerName, PayoutAccount? Account);
+/// <param name="Account">
+///     Where to send the money; only for the admin who is sending it, <see langword="null" /> also when it cannot be read.
+/// </param>
+/// <param name="OtherAdmin">The name of another admin who is sending it, or <see langword="null" />.</param>
+public sealed record AdminPayoutView(Payout Payout, string PlayerName, PayoutAccount? Account, string? OtherAdmin = null);
 
 /// <summary>
 ///     Lists the payouts waiting for an admin.
@@ -75,12 +78,33 @@ public sealed class GetOpenPayoutsHandler : IHandlerRequest<Guid, Result<IReadOn
         IReadOnlyList<Payout> payouts = await this.payoutRepository.GetOpenAsync(cancellationToken);
         IReadOnlyDictionary<Guid, ProfileCard> cards = await this.profileRepository.GetProfileCardsAsync(
             [.. payouts.Select(p => p.PlayerProfileId).Distinct()], cancellationToken);
-        return Result<IReadOnlyList<AdminPayoutView>>.Success(
-        [
-            .. payouts.Select(p => new AdminPayoutView(
-                p,
-                (cards.GetValueOrDefault(p.PlayerProfileId) ?? ProfileCard.Deleted(p.PlayerProfileId)).DisplayName,
-                p is { Status: PayoutStatus.Sending, ProtectedAccount: { } account } ? this.protector.Unprotect(account) : null)),
-        ]);
+        Dictionary<Guid, string> otherAdmins = [];
+        foreach (Guid id in payouts
+                     .Where(p => p.Status == PayoutStatus.Sending && p.HandledByUserId != user.Id)
+                     .Select(p => p.HandledByUserId.GetValueOrDefault())
+                     .Distinct())
+        {
+            otherAdmins[id] = (await this.userRepository.GetByIdAsync(id, cancellationToken))?.AuthCredentials.UserName
+                              ?? "jiný administrátor";
+        }
+
+        return Result<IReadOnlyList<AdminPayoutView>>.Success([.. payouts.Select(View)]);
+
+        AdminPayoutView View(Payout payout)
+        {
+            string player = (cards.GetValueOrDefault(payout.PlayerProfileId) ?? ProfileCard.Deleted(payout.PlayerProfileId)).DisplayName;
+            if (payout.Status != PayoutStatus.Sending)
+            {
+                return new AdminPayoutView(payout, player, null);
+            }
+
+            if (payout.HandledByUserId != user.Id)
+            {
+                return new AdminPayoutView(payout, player, null, otherAdmins[payout.HandledByUserId.GetValueOrDefault()]);
+            }
+
+            PayoutAccount? account = payout.ProtectedAccount is { } stored ? this.protector.Unprotect(stored) : null;
+            return new AdminPayoutView(payout, player, account);
+        }
     }
 }

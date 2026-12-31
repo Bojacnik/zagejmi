@@ -382,7 +382,7 @@ public sealed class OrderHandlerTests
         await s.Act(s.PlayerUser, finished, OrderAction.Finish, OrderOutcome.Delivered);
         User leaving = customerLeaves ? s.CustomerUser : s.PlayerUser;
 
-        Assert.True((await s.Delete(leaving, "heslo123")).IsSuccess);
+        Assert.True((await s.Delete(leaving, "heslo123", forfeit: !customerLeaves)).IsSuccess);
 
         Assert.DoesNotContain(leaving, s.World.Users.Items);
         foreach (Guid id in new[] { pending, active })
@@ -595,7 +595,7 @@ public sealed class OrderHandlerTests
             new SendOrderMessageHandler(this.World.Users, this.World.Profiles, this.Orders, this.Orders, this.World.Clock)
                 .Handle(new SendOrderMessageCommand(user.Id, orderId, from, text), Ct);
 
-        public Task<Result> Delete(User user, string password) =>
+        public Task<Result> Delete(User user, string password, bool forfeit = false) =>
             new DeleteUserHandler(
                     this.World.Users,
                     this.World.Profiles,
@@ -607,7 +607,7 @@ public sealed class OrderHandlerTests
                     new FakePasswordHasher(),
                     this.World.RateLimiter,
                     this.World.Clock)
-                .Handle(new DeleteUserCommand { Id = user.Id, Password = password }, Ct);
+                .Handle(new DeleteUserCommand { Id = user.Id, Password = password, ForfeitEarnings = forfeit }, Ct);
 
         public Task<Result> Resolve(User user, Guid orderId, bool forCustomer) =>
             this.ResolveHandler.Handle(new ResolveDisputeCommand(user.Id, orderId, forCustomer), Ct);

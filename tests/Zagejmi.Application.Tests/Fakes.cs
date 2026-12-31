@@ -767,6 +767,14 @@ internal sealed class FakeOrderRepository : IOrderRepository, IOrderNoticeReposi
         Task.FromResult<IReadOnlyList<Order>>(
             [.. this.Stored.Values.Where(s => s.Status == OrderStatus.Disputed).OrderBy(s => s.DisputedAt).Select(Order.Restore)]);
 
+    public Task<IReadOnlyList<Order>> GetUnpaidAsync(Guid playerProfileId, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<Order>>(
+        [
+            .. this.Stored.Values
+                .Where(s => s.PlayerProfileId == playerProfileId && s.Status is (OrderStatus.Finished or OrderStatus.Disputed))
+                .Select(Order.Restore),
+        ]);
+
     public Task<IReadOnlyList<Order>> GetOpenAsync(IReadOnlyCollection<Guid> profileIds, CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<Order>>(
         [
