@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -10,8 +11,12 @@ using Zagejmi.Application.Auth.Users.Abstractions;
 using Zagejmi.Application.Orders;
 using Zagejmi.Application.Orders.Abstractions;
 using Zagejmi.Application.Profiles.Abstractions;
+using Zagejmi.Application.Wallets.Abstractions;
+using Zagejmi.Application.Wallets.Payouts;
 using Zagejmi.Domain.Auth;
 using Zagejmi.Domain.Orders;
+using Zagejmi.Domain.Profiles.Players;
+using Zagejmi.Domain.Wallets;
 using Zagejmi.Shared;
 
 namespace Zagejmi.Application.Auth.Users.DeleteUser;
@@ -19,7 +24,8 @@ namespace Zagejmi.Application.Auth.Users.DeleteUser;
 /// <summary>
 ///     Deletes a user account after checking the password again. Orders whose service has not been provided yet are
 ///     cancelled and refunded first. Finished orders keep running without the account: the customer confirms or the
-///     deadline passes, and an admin decides reported ones, so deleting an account never takes a player's earned pay.
+///     deadline passes, and an admin decides reported ones. An open payout blocks the deletion, and a player with earnings
+///     has to confirm losing them.
 /// </summary>
 public sealed class DeleteUserHandler : IHandlerRequest<DeleteUserCommand, Result>
 {
@@ -32,11 +38,18 @@ public sealed class DeleteUserHandler : IHandlerRequest<DeleteUserCommand, Resul
         "Některá z tvých objednávek se právě změnila. Zkus účet smazat znovu.",
         ErrorType.Conflict);
 
+    private static readonly ErrorDetail OpenPayout = new(
+        "User.OpenPayout",
+        "Čeká ti výplata na účet. Zruš ji, nebo počkej, až bude vyřízená, a pak účet smaž.",
+        ErrorType.Conflict);
+
     private readonly IUserRepository userRepository;
     private readonly IProfileRepository profileRepository;
     private readonly IOrderRepository orderRepository;
     private readonly IOrderMessageRepository messageRepository;
     private readonly OrderMoney orderMoney;
+    private readonly IWalletRepository walletRepository;
+    private readonly IPayoutRepository payoutRepository;
     private readonly IPasswordHasher passwordHasher;
     private readonly AuthRateLimiter rateLimiter;
     private readonly TimeProvider clock;
@@ -49,6 +62,8 @@ public sealed class DeleteUserHandler : IHandlerRequest<DeleteUserCommand, Resul
     /// <param name="orderRepository">The order repository.</param>
     /// <param name="messageRepository">The message repository.</param>
     /// <param name="orderMoney">Stores the cancellations with their refunds.</param>
+    /// <param name="walletRepository">The wallet repository.</param>
+    /// <param name="payoutRepository">The payout repository.</param>
     /// <param name="passwordHasher">The password hasher.</param>
     /// <param name="rateLimiter">Limits password guesses, together with sign-in attempts.</param>
     /// <param name="clock">The clock.</param>
@@ -58,6 +73,8 @@ public sealed class DeleteUserHandler : IHandlerRequest<DeleteUserCommand, Resul
         IOrderRepository orderRepository,
         IOrderMessageRepository messageRepository,
         OrderMoney orderMoney,
+        IWalletRepository walletRepository,
+        IPayoutRepository payoutRepository,
         IPasswordHasher passwordHasher,
         AuthRateLimiter rateLimiter,
         TimeProvider clock)
@@ -67,6 +84,8 @@ public sealed class DeleteUserHandler : IHandlerRequest<DeleteUserCommand, Resul
         this.orderRepository = orderRepository;
         this.messageRepository = messageRepository;
         this.orderMoney = orderMoney;
+        this.walletRepository = walletRepository;
+        this.payoutRepository = payoutRepository;
         this.passwordHasher = passwordHasher;
         this.rateLimiter = rateLimiter;
         this.clock = clock;
@@ -92,6 +111,11 @@ public sealed class DeleteUserHandler : IHandlerRequest<DeleteUserCommand, Resul
             return Result.Failure(InvalidPassword);
         }
 
+        if (await this.CheckEarningsAsync(user.Id, request.ForfeitEarnings, cancellationToken) is { } unpaid)
+        {
+            return Result.Failure(unpaid);
+        }
+
         Result refunded = await this.CancelOpenOrdersAsync(user.Id, cancellationToken);
         if (refunded.IsFailure)
         {
@@ -100,6 +124,30 @@ public sealed class DeleteUserHandler : IHandlerRequest<DeleteUserCommand, Resul
 
         await this.userRepository.RemoveAsync(user.Id, cancellationToken);
         return Result.Success();
+    }
+
+    private async Task<ErrorDetail?> CheckEarningsAsync(Guid userId, bool forfeit, CancellationToken cancellationToken)
+    {
+        if (await this.profileRepository.GetPlayerByUserIdAsync(userId, cancellationToken) is not PlayerProfile player)
+        {
+            return null;
+        }
+
+        // A new payout needs the previous one closed, so an open one is always the newest.
+        IReadOnlyList<Payout> newest = await this.payoutRepository.GetForPlayerAsync(player.Id, 1, cancellationToken);
+        if (newest.Any(p => p.IsOpen))
+        {
+            return OpenPayout;
+        }
+
+        IReadOnlyList<Account> accounts = await this.walletRepository.GetAccountsAsync(player.Id, cancellationToken);
+        long earnings = accounts.FirstOrDefault(a => a.Kind == AccountKind.PlayerEarnings)?.Balance ?? 0;
+        return earnings == 0 || forfeit
+            ? null
+            : new ErrorDetail(
+                "User.UnpaidEarnings",
+                $"V peněžence máš výdělek {CzechText.Goins(earnings)}. Smazáním účtu o něj přijdeš, potvrď to prosím.",
+                ErrorType.Conflict);
     }
 
     private async Task<Result> CancelOpenOrdersAsync(Guid userId, CancellationToken cancellationToken)

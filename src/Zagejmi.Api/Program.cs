@@ -56,6 +56,7 @@ using Zagejmi.Application.Wallets.ExpireBonuses;
 using Zagejmi.Application.Wallets.GetWallet;
 using Zagejmi.Application.Wallets.GetWalletHistory;
 using Zagejmi.Application.Wallets.GrantReward;
+using Zagejmi.Application.Wallets.Payouts;
 using Zagejmi.Application.Wallets.TopUps;
 using Zagejmi.Infrastructure.Extensions;
 
@@ -186,6 +187,13 @@ public static class Program
         builder.Services.AddScoped<SyncTopUpHandler>();
         builder.Services.AddScoped<ProcessTopUpsHandler>();
         builder.Services.AddScoped<GetTopUpOffersHandler>();
+        builder.Services.AddSingleton(new PayoutAccess(builder.Environment.IsDevelopment()));
+        builder.Services.AddSingleton<IPayoutAccountProtector, PayoutAccountProtector>();
+        builder.Services.AddScoped<RequestPayoutHandler>();
+        builder.Services.AddScoped<CancelPayoutHandler>();
+        builder.Services.AddScoped<GetPayoutsHandler>();
+        builder.Services.AddScoped<GetOpenPayoutsHandler>();
+        builder.Services.AddScoped<DecidePayoutHandler>();
         builder.Services.AddScoped<OrderMoney>();
         builder.Services.AddScoped<PlaceOrderHandler>();
         builder.Services.AddScoped<ChangeOrderHandler>();

@@ -602,6 +602,8 @@ public sealed class OrderHandlerTests
                     this.Orders,
                     this.Orders,
                     this.Money,
+                    this.World.Wallets,
+                    this.World.Payouts,
                     new FakePasswordHasher(),
                     this.World.RateLimiter,
                     this.World.Clock)

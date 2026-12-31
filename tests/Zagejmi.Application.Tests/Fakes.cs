@@ -95,6 +95,8 @@ internal sealed class TestWorld
 
     public FakeTopUpRepository TopUps => this.topUps ??= new FakeTopUpRepository(this.Wallets);
 
+    public FakePayoutRepository Payouts => this.payouts ??= new FakePayoutRepository(this.Wallets);
+
     public FakeEmailSender Email { get; } = new();
 
     public FakeTokenService Tokens { get; } = new();
@@ -104,6 +106,8 @@ internal sealed class TestWorld
     private FakeOrderRepository? orders;
 
     private FakeTopUpRepository? topUps;
+
+    private FakePayoutRepository? payouts;
 
     public EmailVerificationMailer Mailer { get; }
 
@@ -328,6 +332,7 @@ internal sealed class FakeWalletRepository : IWalletRepository
         Account.Restore(SystemAccounts.EscrowId, AccountKind.Escrow, null, 0),
         Account.Restore(SystemAccounts.PlatformRevenueId, AccountKind.PlatformRevenue, null, 0),
         Account.Restore(SystemAccounts.TopUpClearingId, AccountKind.TopUpClearing, null, 0),
+        Account.Restore(SystemAccounts.PayoutClearingId, AccountKind.PayoutClearing, null, 0),
     ];
 
     public long Balance(Guid accountId) => this.Accounts.Single(a => a.Id == accountId).Balance;
