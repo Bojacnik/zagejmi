@@ -21,6 +21,7 @@ using Zagejmi.Application.Profiles.Reviews;
 using Zagejmi.Application.Profiles.Reviews.Abstractions;
 using Zagejmi.Application.Wallets;
 using Zagejmi.Application.Wallets.Abstractions;
+using Zagejmi.Application.Wallets.Payouts;
 using Zagejmi.Application.Wallets.TopUps;
 using Zagejmi.Infrastructure.Auth.AccessTokens.Repositories;
 using Zagejmi.Infrastructure.Auth.Passwords;
@@ -135,6 +136,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddScoped<IOrderNoticeRepository, OrderNoticeRepository>();
         services.AddScoped<IOrderMessageRepository, OrderMessageRepository>();
         services.AddHostedService<OrderNoticeService>();
+        services.AddScoped<IPayoutRepository, PayoutRepository>();
 
         return services;
     }
