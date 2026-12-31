@@ -194,6 +194,7 @@ public static class Program
         builder.Services.AddScoped<GetPayoutsHandler>();
         builder.Services.AddScoped<GetOpenPayoutsHandler>();
         builder.Services.AddScoped<DecidePayoutHandler>();
+        builder.Services.AddScoped<NotifyPayoutsHandler>();
         builder.Services.AddScoped<OrderMoney>();
         builder.Services.AddScoped<PlaceOrderHandler>();
         builder.Services.AddScoped<ChangeOrderHandler>();
