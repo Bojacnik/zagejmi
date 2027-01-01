@@ -1,0 +1,42 @@
+@*
+    One part of a page: a thin line, a heading and the content. Sections have no frame of their own; only single items
+    (a service, an order, a balance) and standalone windows do. So frames never end up inside each other.
+*@
+<section id="@Id" class="scroll-mt-20 border-t border-white/10 pt-6">
+    <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+        <div class="min-w-0 sm:flex-1">
+            <h2 class="font-display text-2xl font-bold text-text-default">@Title</h2>
+            @if (Description is not null)
+            {
+                <p class="mt-1 text-sm text-text-muted">@Description</p>
+            }
+        </div>
+        @Actions
+    </div>
+    @if (ChildContent is not null)
+    {
+        <div class="mt-4">@ChildContent</div>
+    }
+</section>
+
+@code {
+    /// <summary>Gets or sets the anchor the sidebar jumps to.</summary>
+    [Parameter]
+    public string? Id { get; set; }
+
+    /// <summary>Gets or sets the heading.</summary>
+    [Parameter, EditorRequired]
+    public string Title { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets one sentence under the heading.</summary>
+    [Parameter]
+    public string? Description { get; set; }
+
+    /// <summary>Gets or sets what belongs next to the heading.</summary>
+    [Parameter]
+    public RenderFragment? Actions { get; set; }
+
+    /// <summary>Gets or sets the content.</summary>
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+}

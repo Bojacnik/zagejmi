@@ -43,7 +43,7 @@ else
     <div class="art-aura" style="@GameArt.Style(filter.GameKey)" aria-hidden="true"></div>
 
     <div class="flex items-end justify-between gap-6">
-        <div class="min-w-0 py-4 lg:py-6">
+        <div class="min-w-0 pb-4 lg:py-6">
             <h1 class="font-display text-balance text-4xl font-bold leading-[1.05] tracking-tight sm:text-5xl">Tvoje parta na&nbsp;dnešní večer</h1>
             <div class="mt-5 flex flex-wrap gap-3">
             <button type="button" @onclick="() => isPicking = true" disabled="@(section is null or { Items.Count: 0 })" class="cta min-h-14 px-6 text-lg sm:text-xl">
@@ -63,7 +63,7 @@ else
     </div>
 
     @* One swipeable row; from xl all the games fit next to each other. *@
-    <nav aria-label="Hra" class="-mx-2 flex gap-2.5 overflow-x-auto px-2 pb-7 pt-4 [scrollbar-width:none] scroll-px-2 sm:-mx-6 sm:scroll-px-6 sm:px-6">
+    <nav aria-label="Hra" class="-mx-4 flex gap-2.5 overflow-x-auto px-4 pb-7 pt-4 [scrollbar-width:none] scroll-px-4 sm:-mx-6 sm:scroll-px-6 sm:px-6">
         @GameTile("Všechny hry", null, GameArt.AllGames, filter.GameKey is null)
         @foreach (Game game in GameCatalog.All)
         {
@@ -417,7 +417,7 @@ else
         _ = InvokeAsync(StateHasChanged);
     }
 
-    private static string StyleClass(bool active) => "flex min-h-11 items-center whitespace-nowrap rounded-full px-3 text-sm font-bold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-white sm:px-4 sm:text-[15px] "
+    private static string StyleClass(bool active) => "flex min-h-11 items-center whitespace-nowrap rounded-full px-3 max-[359px]:px-1.5 text-sm font-bold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-white sm:px-4 sm:text-[15px] "
         + (active ? "bg-white text-primary-950" : "text-text-default hover:bg-white/10");
 
     private RenderFragment GameTile(string name, string? gameKey, string image, bool active) =>
