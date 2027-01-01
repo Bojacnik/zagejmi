@@ -489,12 +489,12 @@ public sealed class ProfileRepository : IProfileRepository
         List<ProfileCard> customers = await context.Customers
             .AsNoTracking()
             .Where(c => profileIds.Contains(c.Id))
-            .Select(c => new ProfileCard(c.Id, c.DisplayName, c.ProfilePictureId))
+            .Select(c => new ProfileCard(c.Id, c.ErasedAt == null ? c.DisplayName : ProfileCard.DeletedName, c.ProfilePictureId))
             .ToListAsync(cancellationToken);
         List<ProfileCard> players = await context.Players
             .AsNoTracking()
             .Where(p => profileIds.Contains(p.Id))
-            .Select(p => new ProfileCard(p.Id, p.DisplayName, p.CardProfilePictureId))
+            .Select(p => new ProfileCard(p.Id, p.ErasedAt == null ? p.DisplayName : ProfileCard.DeletedName, p.CardProfilePictureId))
             .ToListAsync(cancellationToken);
 
         return customers.Concat(players).ToDictionary(c => c.ProfileId);

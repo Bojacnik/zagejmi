@@ -89,6 +89,44 @@ public sealed class AccountDeletionTests
         Assert.Equal(ErrorType.NotFound, result.Error?.Type);
     }
 
+    [Fact]
+    public async Task Deleting_erases_the_profiles_and_their_pictures()
+    {
+        Setup s = new();
+        Guid picture = s.World.Pictures.Add();
+        Guid foreign = s.World.Pictures.Add();
+        s.World.ProfileEraser.Left[s.User.Id] = [picture];
+
+        Assert.True((await s.Delete(forfeit: false)).IsSuccess);
+
+        Assert.Equal([s.User.Id], s.World.ProfileEraser.Erased);
+        Assert.Equal([foreign], s.World.Pictures.Rows.Keys);
+        Assert.Single(s.World.Pictures.Files);
+    }
+
+    [Fact]
+    public async Task Storage_outage_does_not_stop_the_deletion()
+    {
+        Setup s = new();
+        s.World.ProfileEraser.Left[s.User.Id] = [s.World.Pictures.Add()];
+        s.World.Pictures.Fail = true;
+
+        Assert.True((await s.Delete(forfeit: false)).IsSuccess);
+
+        // The row still says where the file is.
+        Assert.Single(s.World.Pictures.Rows);
+    }
+
+    [Fact]
+    public async Task Failed_erasing_does_not_fail_the_deletion()
+    {
+        Setup s = new();
+        s.World.ProfileEraser.Failing.Add(s.User.Id);
+
+        Assert.True((await s.Delete(forfeit: false)).IsSuccess);
+        Assert.DoesNotContain(s.User, s.World.Users.Items);
+    }
+
     private sealed class Setup
     {
         public Setup()

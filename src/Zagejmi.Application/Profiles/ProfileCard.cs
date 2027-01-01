@@ -11,9 +11,14 @@ namespace Zagejmi.Application.Profiles;
 public sealed record ProfileCard(Guid ProfileId, string DisplayName, Guid? ImageId)
 {
     /// <summary>
+    ///     The name shown instead of a deleted account's.
+    /// </summary>
+    public const string DeletedName = "Smazaný účet";
+
+    /// <summary>
     ///     Gets a placeholder for a profile that no longer exists.
     /// </summary>
     /// <param name="profileId">The missing profile.</param>
     /// <returns>The placeholder.</returns>
-    public static ProfileCard Deleted(Guid profileId) => new(profileId, "Smazaný profil", null);
+    public static ProfileCard Deleted(Guid profileId) => new(profileId, DeletedName, null);
 }

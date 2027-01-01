@@ -60,6 +60,7 @@ public static class InfrastructureServiceCollectionExtensions
 
         services.AddScoped<IUserRepository, UserRepository>();
         services.AddScoped<IProfileRepository, ProfileRepository>();
+        services.AddScoped<IProfileEraser, ProfileEraser>();
         services.AddScoped<IPlayerReviewRepository, PlayerReviewRepository>();
         services.AddScoped<IServiceReviewRepository, ServiceReviewRepository>();
         services.AddScoped<IAccessTokenRevocations, AccessTokenRevocations>();

@@ -4,6 +4,8 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
+using Microsoft.Extensions.Logging;
+
 using Zagejmi.Application.Abstractions;
 using Zagejmi.Application.Auth.Passwords;
 using Zagejmi.Application.Auth.RateLimiting;
@@ -11,12 +13,8 @@ using Zagejmi.Application.Auth.Users.Abstractions;
 using Zagejmi.Application.Orders;
 using Zagejmi.Application.Orders.Abstractions;
 using Zagejmi.Application.Profiles.Abstractions;
-using Zagejmi.Application.Wallets.Abstractions;
-using Zagejmi.Application.Wallets.Payouts;
 using Zagejmi.Domain.Auth;
 using Zagejmi.Domain.Orders;
-using Zagejmi.Domain.Profiles.Players;
-using Zagejmi.Domain.Wallets;
 using Zagejmi.Shared;
 
 namespace Zagejmi.Application.Auth.Users.DeleteUser;
@@ -27,7 +25,7 @@ namespace Zagejmi.Application.Auth.Users.DeleteUser;
 ///     deadline passes, and an admin decides reported ones. An open payout blocks the deletion, and a user with bought
 ///     or earned Goins, or with Goins that may still arrive, has to confirm losing them.
 /// </summary>
-public sealed class DeleteUserHandler : IHandlerRequest<DeleteUserCommand, Result>
+public sealed partial class DeleteUserHandler : IHandlerRequest<DeleteUserCommand, Result>
 {
     private static readonly ErrorDetail InvalidPassword = ErrorDetail.Validation(
         "User.InvalidPassword",
@@ -46,14 +44,13 @@ public sealed class DeleteUserHandler : IHandlerRequest<DeleteUserCommand, Resul
     private readonly IUserRepository userRepository;
     private readonly IProfileRepository profileRepository;
     private readonly IOrderRepository orderRepository;
-    private readonly IOrderMessageRepository messageRepository;
     private readonly OrderMoney orderMoney;
-    private readonly IWalletRepository walletRepository;
-    private readonly IPayoutRepository payoutRepository;
     private readonly AccountDeletionCheck deletionCheck;
+    private readonly AccountEraser eraser;
     private readonly IPasswordHasher passwordHasher;
     private readonly AuthRateLimiter rateLimiter;
     private readonly TimeProvider clock;
+    private readonly ILogger<DeleteUserHandler> logger;
 
     /// <summary>
     ///     Initializes a new instance of the <see cref="DeleteUserHandler" /> class.
@@ -61,38 +58,35 @@ public sealed class DeleteUserHandler : IHandlerRequest<DeleteUserCommand, Resul
     /// <param name="userRepository">The user repository.</param>
     /// <param name="profileRepository">The profile repository.</param>
     /// <param name="orderRepository">The order repository.</param>
-    /// <param name="messageRepository">The message repository.</param>
     /// <param name="orderMoney">Stores the cancellations with their refunds.</param>
-    /// <param name="walletRepository">The wallet repository.</param>
-    /// <param name="payoutRepository">The payout repository.</param>
     /// <param name="deletionCheck">Counts what the user loses.</param>
+    /// <param name="eraser">Removes what the user leaves behind.</param>
     /// <param name="passwordHasher">The password hasher.</param>
     /// <param name="rateLimiter">Limits password guesses, together with sign-in attempts.</param>
     /// <param name="clock">The clock.</param>
+    /// <param name="logger">The logger.</param>
     public DeleteUserHandler(
         IUserRepository userRepository,
         IProfileRepository profileRepository,
         IOrderRepository orderRepository,
-        IOrderMessageRepository messageRepository,
         OrderMoney orderMoney,
-        IWalletRepository walletRepository,
-        IPayoutRepository payoutRepository,
         AccountDeletionCheck deletionCheck,
+        AccountEraser eraser,
         IPasswordHasher passwordHasher,
         AuthRateLimiter rateLimiter,
-        TimeProvider clock)
+        TimeProvider clock,
+        ILogger<DeleteUserHandler> logger)
     {
         this.userRepository = userRepository;
         this.profileRepository = profileRepository;
         this.orderRepository = orderRepository;
-        this.messageRepository = messageRepository;
         this.orderMoney = orderMoney;
-        this.walletRepository = walletRepository;
-        this.payoutRepository = payoutRepository;
         this.deletionCheck = deletionCheck;
+        this.eraser = eraser;
         this.passwordHasher = passwordHasher;
         this.rateLimiter = rateLimiter;
         this.clock = clock;
+        this.logger = logger;
     }
 
     /// <inheritdoc />
@@ -126,11 +120,15 @@ public sealed class DeleteUserHandler : IHandlerRequest<DeleteUserCommand, Resul
             return refunded;
         }
 
-        PlayerProfile? player = await this.profileRepository.GetPlayerByUserIdAsync(user.Id, cancellationToken);
         await this.userRepository.RemoveAsync(user.Id, cancellationToken);
-        if (player is not null)
+        try
         {
-            await OrphanedPayouts.CancelAsync(player.Id, this.walletRepository, this.payoutRepository, this.clock.GetUtcNow());
+            // Not cancellable: the account is already gone, so the user cannot come back to finish this.
+            await this.eraser.EraseAsync(user.Id, CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            this.LogEraseFailed(ex, user.Id);
         }
 
         return Result.Success();
@@ -196,8 +194,9 @@ public sealed class DeleteUserHandler : IHandlerRequest<DeleteUserCommand, Resul
             }
         }
 
-        await this.messageRepository.RemoveFromClosedAsync(profileIds, cancellationToken);
-
         return Result.Success();
     }
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Erasing the data of deleted user {UserId} failed.")]
+    private partial void LogEraseFailed(Exception exception, Guid userId);
 }
