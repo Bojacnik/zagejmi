@@ -15,19 +15,15 @@
     An admin sends the money by hand on /admin/payouts.
 *@
 
-<section class="p-6 rounded-xl bg-primary-900 border border-accent-700/50" aria-labelledby="payouts-title">
-    <h2 id="payouts-title" class="text-lg font-semibold text-text-default">Výplata na účet</h2>
-    <p class="mt-1 text-sm text-text-muted">
-        Sem přicházejí Goiny za tvoje dokončené služby (po odečtení poplatku platformy). 1 Goin = 1 Kč, za výplatu nic neplatíš.
-    </p>
-
+<PageSection Title="Výplata na účet"
+             Description="Sem přicházejí Goiny za tvoje dokončené služby (po odečtení poplatku platformy). 1 Goin = 1 Kč, za výplatu nic neplatíš.">
     @if (view is null)
     {
-        <p class="mt-4 text-text-muted">@(loadError ?? "Načítáme…")</p>
+        <p class="text-text-muted">@(loadError ?? "Načítáme…")</p>
     }
     else
     {
-        <dl class="mt-4 flex flex-wrap gap-x-10 gap-y-3">
+        <dl class="flex flex-wrap gap-x-10 gap-y-3">
             <div>
                 <dt class="text-sm text-text-muted">K výplatě</dt>
                 <dd class="text-2xl font-bold text-text-default">@CzechLabels.Goins(view.Available)</dd>
@@ -44,7 +40,7 @@
 
         @if (view.Open is { } open)
         {
-            <div class="mt-5 rounded-xl bg-primary-950 px-5 py-4" role="status">
+            <div class="mt-5 rounded-xl border border-accent-700/50 bg-primary-900 px-5 py-4" role="status">
                 <p class="font-semibold text-text-default">@CzechLabels.Goins(open.Goins) na účet končící @open.AccountEnding</p>
                 @if (open.Status == PayoutStatus.Requested)
                 {
@@ -130,7 +126,7 @@
             </ul>
         }
     }
-</section>
+</PageSection>
 
 @code {
     private const string InputClass =
