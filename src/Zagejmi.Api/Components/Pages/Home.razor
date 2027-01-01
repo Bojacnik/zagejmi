@@ -417,7 +417,7 @@ else
         _ = InvokeAsync(StateHasChanged);
     }
 
-    private static string StyleClass(bool active) => "flex min-h-11 items-center whitespace-nowrap rounded-full px-3 text-sm font-bold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-white sm:px-4 sm:text-[15px] "
+    private static string StyleClass(bool active) => "flex min-h-11 items-center whitespace-nowrap rounded-full px-3 max-[359px]:px-1.5 text-sm font-bold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-white sm:px-4 sm:text-[15px] "
         + (active ? "bg-white text-primary-950" : "text-text-default hover:bg-white/10");
 
     private RenderFragment GameTile(string name, string? gameKey, string image, bool active) =>
