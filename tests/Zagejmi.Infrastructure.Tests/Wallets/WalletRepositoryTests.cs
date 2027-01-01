@@ -11,6 +11,7 @@ using Npgsql;
 using Xunit;
 
 using Zagejmi.Application.Wallets.Abstractions;
+using Zagejmi.Application.Wallets.TopUps;
 using Zagejmi.Domain.Wallets;
 using Zagejmi.Infrastructure.Wallets.Ctx;
 using Zagejmi.Infrastructure.Wallets.Repositories;
@@ -159,6 +160,71 @@ public sealed class WalletRepositoryTests : IAsyncLifetime
                 Assert.Equal(50, oldest.BonusChange);
             });
         await this.AssertLedgerConsistentAsync();
+    }
+
+    [Fact]
+    public async Task Simultaneous_saves_of_a_paid_top_up_credit_it_once()
+    {
+        WalletRepository wallets = this.CreateRepository();
+        TopUpRepository topUps = new(this.factory!);
+        Guid profileId = Guid.CreateVersion7();
+        Account paid = await wallets.GetOrOpenAccountAsync(profileId, AccountKind.CustomerPaid, Ct);
+        TopUp open = new() { Id = Guid.CreateVersion7(), CustomerProfileId = profileId, Goins = 250, CreatedAt = Now };
+        await topUps.AddAsync(open, Ct);
+
+        TopUp bought = open.Pay("pi_1", Now);
+        TopUpWriteOutcome[] outcomes = await Task.WhenAll(Enumerable.Range(0, 8).Select(
+            _ => topUps.SaveAsync(bought, [LedgerTransaction.TopUp(open.Id, 250, paid, Now)], Ct)));
+
+        Assert.Single(outcomes, o => o == TopUpWriteOutcome.Saved);
+        Assert.Equal(250, (await wallets.GetAccountsAsync(profileId, Ct)).Single().Balance);
+        Assert.Equal(open.Id, await topUps.FindByPaymentAsync("pi_1", Ct));
+        Assert.Equal(bought with { Version = 1 }, await topUps.GetAsync(open.Id, Ct));
+        Assert.Equal(1, await topUps.CountStartedAsync(profileId, Now, Ct));
+        await this.AssertLedgerConsistentAsync();
+    }
+
+    [Fact]
+    public async Task A_top_up_change_that_would_overdraw_the_wallet_stores_nothing()
+    {
+        WalletRepository wallets = this.CreateRepository();
+        TopUpRepository topUps = new(this.factory!);
+        Guid profileId = Guid.CreateVersion7();
+        Account paid = await wallets.GetOrOpenAccountAsync(profileId, AccountKind.CustomerPaid, Ct);
+        TopUp open = new() { Id = Guid.CreateVersion7(), CustomerProfileId = profileId, Goins = 100, CreatedAt = Now };
+        await topUps.AddAsync(open, Ct);
+        await topUps.SaveAsync(open.Pay("pi_2", Now), [LedgerTransaction.TopUp(open.Id, 100, paid, Now)], Ct);
+        TopUp bought = (await topUps.GetAsync(open.Id, Ct))!;
+
+        // Believes 200 Goins are there.
+        TopUpWriteOutcome outcome = await topUps.SaveAsync(
+            bought.WithReturned(10_000) with { Recovered = 100 },
+            [LedgerTransaction.TopUpReturn(open.Id, 1, 200, paid, Now)],
+            Ct);
+
+        Assert.Equal(TopUpWriteOutcome.Changed, outcome);
+        Assert.Equal(bought, await topUps.GetAsync(open.Id, Ct));
+
+        await topUps.SaveAsync(bought.WithReturned(10_000), [], Ct);
+        Assert.Equal(100, Assert.Single(await topUps.GetWithDebtAsync(profileId, Ct)).Debt);
+        Assert.Empty(await topUps.GetWithDebtAsync(Guid.CreateVersion7(), Ct));
+        await this.AssertLedgerConsistentAsync();
+    }
+
+    [Fact]
+    public async Task Unfinished_top_ups_wait_for_their_turn()
+    {
+        this.CreateRepository();
+        TopUpRepository topUps = new(this.factory!);
+        TopUp old = new() { Id = Guid.CreateVersion7(), CustomerProfileId = Guid.CreateVersion7(), Goins = 100, CreatedAt = Now.AddHours(-1) };
+        TopUp looked = old with { Id = Guid.CreateVersion7(), CheckedAt = Now };
+        TopUp expired = old with { Id = Guid.CreateVersion7(), Status = TopUpStatus.Expired };
+        foreach (TopUp topUp in new[] { old, looked, expired })
+        {
+            await topUps.AddAsync(topUp, Ct);
+        }
+
+        Assert.Equal([old], await topUps.GetUnfinishedAsync(Now.AddMinutes(-5), 10, Ct));
     }
 
     private static BonusGrant NewGrant(Guid profileId, long amount)

@@ -63,6 +63,11 @@ public class WalletsContext : DbContext
     public DbSet<OrderMessageRecord> OrderMessages { get; set; }
 
     /// <summary>
+    ///     Gets or sets the purchases of Goins.
+    /// </summary>
+    public DbSet<TopUpRecord> TopUps { get; set; }
+
+    /// <summary>
     ///     Configures the model.
     /// </summary>
     /// <param name="modelBuilder">The model builder.</param>
@@ -214,6 +219,26 @@ public class WalletsContext : DbContext
                 .OnDelete(DeleteBehavior.Cascade);
 
             entity.HasIndex(e => new { e.OrderId, e.SentAt });
+        });
+
+        modelBuilder.Entity<TopUpRecord>(entity =>
+        {
+            entity.ToTable("TopUps", table => table.HasCheckConstraint(
+                "CK_TopUps_Amounts",
+                "\"Goins\" > 0 AND \"Returned\" BETWEEN 0 AND \"Goins\" AND \"Recovered\" BETWEEN 0 AND \"Goins\""));
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Id).ValueGeneratedNever();
+            entity.Property(e => e.Status).HasConversion<string>().HasMaxLength(20);
+            entity.Property(e => e.SessionId).HasMaxLength(255);
+            entity.Property(e => e.PaymentId).HasMaxLength(255);
+
+            // The webhook, the return page and the background job may look at the same payment at once.
+            entity.Property(e => e.Version).IsConcurrencyToken();
+
+            entity.HasIndex(e => new { e.CustomerProfileId, e.CreatedAt });
+            entity.HasIndex(e => e.PaymentId).IsUnique();
+            entity.HasIndex(e => e.CreatedAt, "IX_TopUps_Open").HasFilter("\"Status\" = 'Open'");
+            entity.HasIndex(e => e.CreatedAt, "IX_TopUps_Debt").HasFilter("\"Returned\" > \"Recovered\"");
         });
 
         base.OnModelCreating(modelBuilder);

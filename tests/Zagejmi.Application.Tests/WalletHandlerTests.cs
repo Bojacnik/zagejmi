@@ -32,7 +32,7 @@ public sealed class WalletHandlerTests
         world.Clock.Advance(TimeSpan.FromDays(1));
         await Grant(world, customer, 20, "second");
 
-        Result<WalletView> wallet = await new GetWalletHandler(world.Users, world.Profiles, world.Wallets, world.Clock)
+        Result<WalletView> wallet = await new GetWalletHandler(world.Users, world.Profiles, world.Wallets, world.TopUps, world.Clock)
             .Handle(new GetWalletQuery(user.Id, ProfileType.Customer), Ct);
 
         Assert.Equal(0, wallet.Value.PaidBalance);
@@ -52,7 +52,7 @@ public sealed class WalletHandlerTests
         world.Profiles.Players.Add(new PlayerProfile(Guid.CreateVersion7(), user.Id, "Jana hraje"));
         await Grant(world, customer, 50, "first");
 
-        GetWalletHandler wallets = new(world.Users, world.Profiles, world.Wallets, world.Clock);
+        GetWalletHandler wallets = new(world.Users, world.Profiles, world.Wallets, world.TopUps, world.Clock);
         GetWalletHistoryHandler history = new(world.Users, world.Profiles, world.Wallets);
 
         Result<WalletView> player = await wallets.Handle(new GetWalletQuery(user.Id, ProfileType.Player), Ct);
@@ -70,7 +70,7 @@ public sealed class WalletHandlerTests
         TestWorld world = new();
         (User user, _) = world.AddUser("jana", verified: true);
 
-        Result<WalletView> result = await new GetWalletHandler(world.Users, world.Profiles, world.Wallets, world.Clock)
+        Result<WalletView> result = await new GetWalletHandler(world.Users, world.Profiles, world.Wallets, world.TopUps, world.Clock)
             .Handle(new GetWalletQuery(user.Id, ProfileType.Player), Ct);
 
         Assert.Equal("Player.Missing", result.Error!.Code);

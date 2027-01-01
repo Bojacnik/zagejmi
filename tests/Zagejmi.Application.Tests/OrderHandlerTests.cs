@@ -510,7 +510,7 @@ public sealed class OrderHandlerTests
             IOptions<AdminOptions> admins = Options.Create(new AdminOptions { Emails = ["ADMIN@example.test"] });
             this.Money = new OrderMoney(this.Orders, this.World.Wallets, options);
             this.PlaceHandler = new PlaceOrderHandler(
-                this.World.Users, this.World.Profiles, this.World.Wallets, this.Orders, this.Money, this.World.Clock, options);
+                this.World.Users, this.World.Profiles, this.World.Wallets, this.Orders, this.World.TopUps, this.Money, this.World.Clock, options);
             this.Change = new ChangeOrderHandler(
                 this.World.Users, this.World.Profiles, this.Orders, this.Money, this.World.Clock, options);
             this.ResolveHandler = new ResolveDisputeHandler(this.World.Users, this.World.Profiles, this.Orders, this.Money, this.World.Clock, admins);

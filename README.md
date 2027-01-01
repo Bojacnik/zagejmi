@@ -52,7 +52,7 @@ Každý DbContext má vlastní schéma a vlastní migrace; aplikace je při star
 |---|---|---|---|
 | `ZagejmiUsersContext` | `users` | `Migrations/Users` | uživatelé, ověření e-mailu, Ghost Mode, nárok na registrační bonus (jeden na e-mailovou schránku) |
 | `ProfilesContext` | `profiles` | `Migrations/Profiles` | profily, služby, doporučení (`PlayerReviews`), recenze služeb (`ServiceReviews`) |
-| `WalletsContext` | `wallets` | `Migrations/Wallets` | účty, ledger, bonusy, objednávky, vzkazy a e-maily k nim (objednávka, její pohyb Goinů a e-maily se ukládají v jedné transakci) |
+| `WalletsContext` | `wallets` | `Migrations/Wallets` | účty, ledger, bonusy, dobití (`TopUps`), objednávky, vzkazy a e-maily k nim (objednávka, její pohyb Goinů a e-maily se ukládají v jedné transakci) |
 | `AccessTokensContext`, `BlobImagesContext` | `access_tokens`, `image_blobs` | `Migrations/AccessTokens`, `Migrations/BlobImages` | odvolané přístupové tokeny (odhlášení), metadata obrázků |
 
 ```bash
@@ -74,8 +74,26 @@ Výchozí hodnoty jsou v kódu, přepsat je jde v `appsettings*.json` nebo prom�
 | `Orders` | `RefundedBonusGrace`, `TimeoutInterval` | 7 dní, 5 min | jak dlouho je vrácený bonus ještě použitelný; jak často běží kontrola lhůt |
 | `Reviews` | `MinReviewsToShowRating` | 5 | od kolika recenzí se průměr ukáže na kartách |
 | `Admin` | `Emails` | prázdné | e-maily administrátorů (ověřené), kteří rozhodují nahlášené objednávky na `/admin/orders` |
+| `Stripe` | `SecretKey`, `WebhookSecret` | prázdné | dobíjení Goinů; zapne se jen s testovacím klíčem a jen ve vývoji (viz níže) |
 | `Smtp` | `Security` | `Auto` | zabezpečení spojení: `Auto` (port 465 = TLS hned, jinak STARTTLS podle `EnableSsl`), `StartTls`, `SslOnConnect`, `None` |
 | `Smtp` | `Timeout` | 30 s | jak dlouho smí trvat jeden krok SMTP (spojení, přihlášení, odeslání) |
+
+### Dobíjení Goinů (Stripe, testovací režim)
+
+Goiny se kupují v balíčcích (1 Goin = 1 Kč) na platební stránce Stripu. Zatím to funguje jen ve vývoji
+(`ASPNETCORE_ENVIRONMENT=Development`) s testovacím klíčem. Jinde aplikace klíč odmítne, zapíše to do logu a běží dál
+s vypnutým dobíjením: na veřejném webu by si s testovací kartou mohl kdokoli připsat Goiny zadarmo.
+
+```bash
+cd src/Zagejmi.Api
+dotnet user-secrets set "Stripe:SecretKey" "sk_test_..."
+dotnet user-secrets set "Stripe:WebhookSecret" "whsec_..."
+stripe listen --forward-to <adresa aplikace>/api/v1/payments/stripe
+```
+
+`whsec_...` vypíše `stripe listen`. Bez něj dobití funguje taky, jen se o platbě aplikace dozví až po návratu
+zákazníka na web nebo při pravidelné kontrole. Návrat míří na `EmailVerification:PublicBaseUrl`. Zaplatit jde testovací
+kartou `4242 4242 4242 4242` s libovolným budoucím datem a CVC.
 
 ## Konvence
 

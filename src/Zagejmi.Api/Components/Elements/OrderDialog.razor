@@ -7,6 +7,7 @@
 @using Zagejmi.Application.Orders.PlaceOrder
 @using Zagejmi.Application.Profiles.SearchServices
 @using Zagejmi.Application.Wallets.GetWallet
+@using Zagejmi.Application.Wallets.TopUps
 @using Zagejmi.Domain.Orders
 @using Zagejmi.Domain.Profiles
 @using Zagejmi.Shared
@@ -15,6 +16,8 @@
 @inject GetWalletHandler GetWalletHandler
 @inject WalletStateService Wallet
 @inject IOptions<OrderOptions> OrderSettings
+@inject NavigationManager Navigation
+@inject IPaymentGateway Payments
 
 @*
     Order confirmation (ORDER-001): quantity 1–10, total, the customer's balance. Paying moves the total into escrow;
@@ -95,6 +98,13 @@
                             }
                         </dd>
                     </div>
+                    @if (wallet.Debt > 0)
+                    {
+                        <div class="flex justify-between gap-4">
+                            <dt class="text-text-muted">Dlužíš za vrácenou platbu</dt>
+                            <dd class="shrink-0 text-red-300">@CzechLabels.Goins(wallet.Debt)</dd>
+                        </div>
+                    }
                 }
             </dl>
 
@@ -117,12 +127,21 @@
                 <p class="mt-4 text-sm text-red-300" role="alert">@errorMessage</p>
             }
 
-            <button type="button" @onclick="PlaceAsync" disabled="@(isPlacing || wallet is null || wallet.Balance < Total)" class="cta mt-6 min-h-14 w-full px-4 text-xl">
-                @(isPlacing ? "Objednáváme…" : $"Zaplatit {CzechLabels.Goins(Total)}")
-            </button>
-            @if (wallet is not null && wallet.Balance < Total)
+            @if (Missing > 0 && Payments.IsAvailable)
             {
-                <p class="mt-3 text-center font-semibold"><a href="/wallet" class="text-accent-300 hover:underline">Doplnit peněženku</a></p>
+                <a href="@TopUpLink(Missing)" class="cta mt-6 min-h-14 w-full px-4 text-center text-xl">
+                    Chybí ti @CzechLabels.Goins(Missing), dobít
+                </a>
+            }
+            else
+            {
+                <button type="button" @onclick="PlaceAsync" disabled="@(isPlacing || wallet is null || Missing > 0)" class="cta mt-6 min-h-14 w-full px-4 text-xl">
+                    @(isPlacing ? "Objednáváme…" : $"Zaplatit {CzechLabels.Goins(Total)}")
+                </button>
+                @if (Missing > 0)
+                {
+                    <p class="mt-3 text-center text-sm text-text-muted">Chybí ti @CzechLabels.Goins(Missing). Dobíjení teprve připravujeme.</p>
+                }
             }
             <button type="button" @onclick="Close" class="mx-auto mt-2 block min-h-11 px-4 font-bold text-text-default hover:underline">Zpět</button>
     </div>
@@ -159,6 +178,10 @@
     [Parameter]
     public string? PriceUnit { get; set; }
 
+    /// <summary>Gets or sets the quantity to start with, used to come back after topping up.</summary>
+    [Parameter]
+    public int InitialQuantity { get; set; } = 1;
+
     /// <summary>Gets or sets the game of the service, for the color.</summary>
     [Parameter]
     public string? GameKey { get; set; }
@@ -187,6 +210,7 @@
 
     protected override async Task OnInitializedAsync()
     {
+        Quantity = InitialQuantity;
         if (AuthenticationState is null)
         {
             return;
@@ -242,6 +266,18 @@
         {
             isPlacing = false;
         }
+    }
+
+    private long Missing => wallet?.MissingFor(Total) ?? 0;
+
+    private string TopUpLink(long missing)
+    {
+        string back = Navigation.GetUriWithQueryParameters(new Dictionary<string, object?>
+        {
+            [PlayerPage.OrderParameter] = ServiceId,
+            [PlayerPage.QuantityParameter] = quantity,
+        });
+        return ReturnLink.To($"{StartTopUpHandler.PagePath}?need={missing}", "/" + Navigation.ToBaseRelativePath(back));
     }
 
     private Task Close() => OnClose.InvokeAsync();

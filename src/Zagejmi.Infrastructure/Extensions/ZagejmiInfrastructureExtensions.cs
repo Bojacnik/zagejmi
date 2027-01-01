@@ -1,7 +1,9 @@
 using System;
+using System.Net.Http;
 
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 using Minio;
 
@@ -19,6 +21,7 @@ using Zagejmi.Application.Profiles.Reviews;
 using Zagejmi.Application.Profiles.Reviews.Abstractions;
 using Zagejmi.Application.Wallets;
 using Zagejmi.Application.Wallets.Abstractions;
+using Zagejmi.Application.Wallets.TopUps;
 using Zagejmi.Infrastructure.Auth.AccessTokens.Repositories;
 using Zagejmi.Infrastructure.Auth.Passwords;
 using Zagejmi.Infrastructure.Auth.RateLimiting;
@@ -26,6 +29,7 @@ using Zagejmi.Infrastructure.Auth.Users.Repositories;
 using Zagejmi.Infrastructure.Images.Processing;
 using Zagejmi.Infrastructure.Images.Repositories;
 using Zagejmi.Infrastructure.Images.Storage;
+using Zagejmi.Infrastructure.Payments;
 using Zagejmi.Infrastructure.Profiles.Repositories;
 using Zagejmi.Infrastructure.Wallets;
 using Zagejmi.Infrastructure.Wallets.Repositories;
@@ -131,6 +135,43 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddScoped<IOrderNoticeRepository, OrderNoticeRepository>();
         services.AddScoped<IOrderMessageRepository, OrderMessageRepository>();
         services.AddHostedService<OrderNoticeService>();
+
+        return services;
+    }
+
+    /// <summary>
+    ///     Adds buying Goins through Stripe (configuration section <c>Stripe</c>). Without a key it stays turned off.
+    /// </summary>
+    /// <param name="services">The service collection.</param>
+    /// <param name="configuration">The application configuration.</param>
+    /// <param name="isDevelopment">Whether the application runs on a developer's computer; nowhere else is it allowed yet.</param>
+    /// <returns>The updated service collection.</returns>
+    public static IServiceCollection AddZagejmiPayments(
+        this IServiceCollection services,
+        IConfiguration configuration,
+        bool isDevelopment)
+    {
+        IConfigurationSection section = configuration.GetSection(StripeOptions.SectionName);
+        services.Configure<StripeOptions>(section);
+        services.AddSingleton(StripeAccess.Check(section[nameof(StripeOptions.SecretKey)], isDevelopment));
+
+        // One client for the whole application; it opens new connections now and then to notice DNS changes.
+        services.AddSingleton<IPaymentGateway>(provider =>
+        {
+            IOptions<StripeOptions> options = provider.GetRequiredService<IOptions<StripeOptions>>();
+            HttpClient client = new(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) })
+            {
+                BaseAddress = options.Value.ApiBaseUrl,
+                Timeout = TimeSpan.FromSeconds(20),
+            };
+            return new StripePaymentGateway(
+                client,
+                options,
+                provider.GetRequiredService<StripeAccess>(),
+                provider.GetRequiredService<TimeProvider>());
+        });
+        services.AddScoped<ITopUpRepository, TopUpRepository>();
+        services.AddHostedService<TopUpService>();
 
         return services;
     }

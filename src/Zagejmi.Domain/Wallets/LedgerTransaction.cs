@@ -271,6 +271,66 @@ public sealed class LedgerTransaction
             entries);
     }
 
+    /// <summary>
+    ///     Credits Goins bought with real money.
+    /// </summary>
+    /// <param name="topUpId">The top-up.</param>
+    /// <param name="goins">The number of Goins.</param>
+    /// <param name="customerPaid">The customer's <see cref="AccountKind.CustomerPaid" /> account.</param>
+    /// <param name="now">The current time.</param>
+    /// <returns>The transaction.</returns>
+    public static LedgerTransaction TopUp(Guid topUpId, long goins, Account customerPaid, DateTimeOffset now) =>
+        ClearingMove(LedgerTransactionType.TopUp, "Dobití peněženky", $"top-up:{topUpId}", goins, true, customerPaid, now);
+
+    /// <summary>
+    ///     Takes Goins back because the payment for them was returned.
+    /// </summary>
+    /// <param name="topUpId">The top-up.</param>
+    /// <param name="step">A number that is different for every movement of this top-up.</param>
+    /// <param name="goins">The number of Goins.</param>
+    /// <param name="customerPaid">The customer's <see cref="AccountKind.CustomerPaid" /> account.</param>
+    /// <param name="now">The current time.</param>
+    /// <returns>The transaction.</returns>
+    public static LedgerTransaction TopUpReturn(Guid topUpId, int step, long goins, Account customerPaid, DateTimeOffset now) =>
+        ClearingMove(LedgerTransactionType.TopUpReturn, "Vrácená platba za dobití", $"top-up:{topUpId}:{step}", goins, false, customerPaid, now);
+
+    /// <summary>
+    ///     Gives Goins again because a returned payment came back.
+    /// </summary>
+    /// <param name="topUpId">The top-up.</param>
+    /// <param name="step">A number that is different for every movement of this top-up.</param>
+    /// <param name="goins">The number of Goins.</param>
+    /// <param name="customerPaid">The customer's <see cref="AccountKind.CustomerPaid" /> account.</param>
+    /// <param name="now">The current time.</param>
+    /// <returns>The transaction.</returns>
+    public static LedgerTransaction TopUpRestore(Guid topUpId, int step, long goins, Account customerPaid, DateTimeOffset now) =>
+        ClearingMove(LedgerTransactionType.TopUpRestore, "Obnovená platba za dobití", $"top-up:{topUpId}:{step}", goins, true, customerPaid, now);
+
+    private static LedgerTransaction ClearingMove(
+        LedgerTransactionType type,
+        string description,
+        string idempotencyKey,
+        long goins,
+        bool toCustomer,
+        Account customerPaid,
+        DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(customerPaid);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(goins);
+        if (customerPaid.Kind != AccountKind.CustomerPaid)
+        {
+            throw new ArgumentException("The account is not a customer's paid account.", nameof(customerPaid));
+        }
+
+        long change = toCustomer ? goins : -goins;
+        LedgerEntry[] entries =
+        [
+            new(SystemAccounts.TopUpClearingId, AccountKind.TopUpClearing, -change, Funding.Paid, null),
+            new(customerPaid.Id, AccountKind.CustomerPaid, change, Funding.Paid, null),
+        ];
+        return new LedgerTransaction(type, now, description, idempotencyKey, entries);
+    }
+
     private static string OrderKey(Guid orderId) => $"order:{orderId}";
 
     private static void AddIfNotZero(List<LedgerEntry> entries, LedgerEntry entry)

@@ -41,7 +41,7 @@ Požadavky používají stavy definované v [README](./README.md).
 | Marketplace | Jeden katalog hráčů na úvodní stránce, hledá i ve službách; služby jdou objednat z profilu hráče. |
 | Wallet | Ledger s oddělenými Paid/Bonus Goins, bonus po registraci, Escrow pro objednávky (viz WALLET-002, ORDER-001). |
 | Orders & reviews | Objednávky s Escrow, lhůtami a řešením problémů; recenze služeb a doporučení hráčů (sekce 12). |
-| Payments | Nákup Goinů přes Stripe a cashout hráčů podle vlastníka produktu zatím nejsou k dispozici. |
+| Payments | Nákup Goinů přes Stripe je hotový jen v testovacím režimu ve vývoji (PAY-001); cashout hráčů zatím není. |
 | Analytics | Rozšířené Player Analytics jsou plánované později. |
 | UI | Web má fungovat při jakékoli šířce okna; horní lišta je opravená, ostatní stránky zbývá projít (UI-001). |
 | Provoz | Produkce na Hetzneru (zagejmi.cz); e-maily přes SMTP relay, vlastní mail server připravený (OPS-001). **Produkce zatím neběží na aktuálním `master`**, viz audit (sekce 17). |
@@ -365,11 +365,13 @@ Požadavky používají stavy definované v [README](./README.md).
 - Bonus CAP je odlišný od Central Wallet používaného pro zprostředkované platby.
 
 ### PAY-001 – Nákup Goins přes Stripe
-- **Stav:** `CONFIRMED` jako požadavek, `OPEN` jako návrh řešení
+- **Stav:** `CONFIRMED`, implementováno v testovacím režimu; ostrý provoz je `OPEN`
 - Uživatel má mít možnost koupit Goins přes Stripe.
-- Podle současného popisu tato možnost ještě není implementována.
-- Je potřeba navrhnout potvrzení platby, bezpečné webhooky, idempotenci, refundy, chargebacky a vazbu platby na připsané Paid Goins.
-- Konkrétní Stripe produkt/služba (např. Stripe Connect) není rozhodnutá.
+- Kurz je 1 Goin = 1 Kč, balíčky 100, 250, 500 a 1000 Goinů. Platí se kartou na stránce Stripu (Checkout).
+- Goiny se připíšou jednou, až platbu potvrdí Stripe. Vrácená nebo reklamovaná platba je zase odečte; co už je utracené,
+  je dluh, který blokuje nové objednávky a strhne se z dalšího dobití.
+- Mimo vývoj je dobíjení vypnuté. Před ostrým provozem je potřeba ověřit u Stripu, že kredity a zprostředkované platby
+  povolí, a vyřešit právní stránku.
 
 ### PAY-002 – Cashout pro Player
 - **Stav:** `CONFIRMED` jako požadavek
@@ -563,7 +565,7 @@ nastavit `ADMIN_EMAIL` na serveru (deploy/README.md), jinak nahlášené objedn�
 | REWARD-001 Signup bonus | Hotovo: 50 Bonus Goins po ověření e-mailu (konfigurovatelné). |
 | WALLET-002 Paid vs. Bonus | Hotovo: každý zápis v ledgeru je označen Paid/Bonus. |
 | WALLET-003 Bonus CAP | Částečně: systémový účet `PromoBudget`; bonusy expirují po 90 dnech a zbytek se vrací do rozpočtu. |
-| PAY-003 Central Wallet | Částečně: `Escrow` drží Goins otevřených objednávek; `TopUpClearing` a `PayoutClearing` čekají na nákup a cashout. |
+| PAY-003 Central Wallet | Částečně: `Escrow` drží Goins otevřených objednávek; `TopUpClearing` drží nákupy v testovacím režimu, `PayoutClearing` čeká na cashout. |
 | ORDER-001–003 Objednávky | Hotovo (2026-11-14): Escrow, lhůty 48 h / 72 h, poplatek 10 %, nahlášení a rozhodnutí administrátora. |
 | REVIEW-001/002 Recenze | Hotovo (2026-11-14): recenze každé dokončené objednávky, doporučení po první objednávce, průměr od 5 recenzí. |
 | PRIVACY-001 Ghost Mode | Částečně: přepínač a serverový filtr blokující akce v Ghost Mode. |
@@ -574,7 +576,7 @@ nastavit `ADMIN_EMAIL` na serveru (deploy/README.md), jinak nahlášené objedn�
 | OPS-001 E-maily | Relay v provozu; vlastní mail server (Stalwart) připravený a vypnutý, čeká na Hetzner (deploy/MAIL.md). |
 | UI-001 | Horní lišta opravená (včetně přepínače profilu, issue #27); ostatní stránky zbývá projít. |
 
-Zatím chybí: nákup Goinů (Stripe), takže zákazníci zatím utrácí jen bonus z registrace; cashout a převod výdělků hráče;
+Zatím chybí: ostrý provoz nákupu Goinů (PAY-001), takže zákazníci zatím utrácí jen bonus z registrace; cashout a převod výdělků hráče;
 filtry hra/rank/styl na stránce Hráči; role administrátora v databázi; vliv hodnocení na řazení; odpověď hráče na
 recenzi a nahlašování recenzí; kategorie služeb; leaderboard; plný profil hráče (PROFILE-004); Analytics.
 Otevřené GitHub issues: #1 (ikona webu ve správné velikosti).
