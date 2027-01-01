@@ -475,3 +475,11 @@ html {
         display: inline-flex;
     }
 }
+
+/*
+ * FocusOnNavigate (Routes.razor) moves the focus to the page heading so that screen readers announce the new page.
+ * The heading cannot be reached with Tab or activated, so it needs no visible focus ring.
+ */
+h1[tabindex="-1"]:focus {
+    outline: none;
+}
