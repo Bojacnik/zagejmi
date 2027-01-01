@@ -84,6 +84,24 @@ public sealed class ProfileEraser : IProfileEraser
     }
 
     /// <inheritdoc />
+    public async Task DeleteWrittenReviewsAsync(Guid userId, CancellationToken cancellationToken = default)
+    {
+        await using ProfilesContext context = await this.contextFactory.CreateDbContextAsync(cancellationToken);
+        IQueryable<Guid> authors = context.Customers.Where(c => c.UserId == userId).Select(c => c.Id);
+        await context.PlayerReviews.Where(r => authors.Contains(r.AuthorProfileId)).ExecuteDeleteAsync(cancellationToken);
+        await context.ServiceReviews.Where(r => authors.Contains(r.AuthorProfileId)).ExecuteDeleteAsync(cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public async Task<int> CountWrittenReviewsAsync(Guid userId, CancellationToken cancellationToken = default)
+    {
+        await using ProfilesContext context = await this.contextFactory.CreateDbContextAsync(cancellationToken);
+        IQueryable<Guid> authors = context.Customers.Where(c => c.UserId == userId).Select(c => c.Id);
+        return await context.PlayerReviews.CountAsync(r => authors.Contains(r.AuthorProfileId), cancellationToken)
+               + await context.ServiceReviews.CountAsync(r => authors.Contains(r.AuthorProfileId), cancellationToken);
+    }
+
+    /// <inheritdoc />
     public async Task<IReadOnlyList<Guid>> GetUnusedPicturesAsync(
         IReadOnlyCollection<Guid> pictureIds,
         CancellationToken cancellationToken = default)

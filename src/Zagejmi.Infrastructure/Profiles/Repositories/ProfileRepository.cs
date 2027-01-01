@@ -279,6 +279,24 @@ public sealed class ProfileRepository : IProfileRepository
     }
 
     /// <inheritdoc />
+    public async Task<IReadOnlyList<Guid>> GetOwnersByDisplayNameAsync(
+        string displayName,
+        CancellationToken cancellationToken = default)
+    {
+        await using ProfilesContext context = await this.contextFactory.CreateDbContextAsync(cancellationToken);
+
+        // ILIKE only to ignore the case; the name itself must not work as a pattern.
+        string pattern = displayName.Replace(@"\", @"\\").Replace("%", @"\%").Replace("_", @"\_");
+        return await context.Customers
+            .Where(x => x.ErasedAt == null && EF.Functions.ILike(x.DisplayName, pattern, @"\"))
+            .Select(x => x.UserId)
+            .Union(context.Players
+                .Where(x => x.ErasedAt == null && EF.Functions.ILike(x.DisplayName, pattern, @"\"))
+                .Select(x => x.UserId))
+            .ToListAsync(cancellationToken);
+    }
+
+    /// <inheritdoc />
     public async Task AddCustomerAsync(CustomerProfile profile, CancellationToken cancellationToken = default)
     {
         await using ProfilesContext context = await this.contextFactory.CreateDbContextAsync(cancellationToken);

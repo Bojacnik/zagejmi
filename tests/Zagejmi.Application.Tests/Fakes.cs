@@ -9,10 +9,12 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 using Zagejmi.Application.Abstractions;
+using Zagejmi.Application.Admin;
 using Zagejmi.Application.Auth.Passwords;
 using Zagejmi.Application.Auth.RateLimiting;
 using Zagejmi.Application.Auth.Tokens;
 using Zagejmi.Application.Auth.Users.Abstractions;
+using Zagejmi.Application.Auth.Users.BanUser;
 using Zagejmi.Application.Auth.Users.DeleteUser;
 using Zagejmi.Application.Auth.Users.EmailVerification;
 using Zagejmi.Application.Images.Abstractions;
@@ -61,6 +63,8 @@ internal sealed class TestWorld
     public FakeClock Clock { get; } = new(new DateTimeOffset(2026, 11, 13, 12, 0, 0, TimeSpan.Zero));
 
     public FakeUserRepository Users { get; } = new();
+
+    public FakeBans Bans => this.bans ??= new FakeBans(this.Users);
 
     public FakeProfileRepository Profiles { get; } = new();
 
@@ -111,6 +115,8 @@ internal sealed class TestWorld
 
     public IOptions<WalletOptions> WalletOptions { get; }
 
+    private FakeBans? bans;
+
     private FakeProfileEraser? profileEraser;
 
     private FakeOrderRepository? orders;
@@ -146,20 +152,26 @@ internal sealed class TestWorld
             this.Clock,
             NullLogger<AccountEraser>.Instance);
 
+    public BanCompleter BanCompleter() =>
+        new(this.Bans, this.ProfileEraser, this.OrderCanceller(this.Orders), this.Eraser(), this.Clock);
+
+    public BanRules BanRules(IOptions<AdminOptions> admins) =>
+        new(this.Users, this.Profiles, this.Payouts, this.Bans, admins);
+
+    public OpenOrderCanceller OrderCanceller(FakeOrderRepository stored) =>
+        new(this.Profiles, stored, new OrderMoney(stored, this.Wallets, Options.Create(new OrderOptions())), this.Clock);
+
     public DeleteUserHandler DeleteUser(FakeOrderRepository? ownOrders = null)
     {
         FakeOrderRepository stored = ownOrders ?? this.Orders;
         return new DeleteUserHandler(
             this.Users,
-            this.Profiles,
-            stored,
-            new OrderMoney(stored, this.Wallets, Options.Create(new OrderOptions())),
+            this.OrderCanceller(stored),
             this.DeletionCheck(stored),
             this.Eraser(stored),
             this.Email,
             new FakePasswordHasher(),
             this.RateLimiter,
-            this.Clock,
             NullLogger<DeleteUserHandler>.Instance);
     }
 
@@ -213,6 +225,22 @@ internal sealed class FakeProfileEraser(FakeUserRepository users, FakeProfileRep
 
     /// <summary>Gets the pictures each user leaves behind.</summary>
     public Dictionary<Guid, IReadOnlyList<Guid>> Left { get; } = [];
+
+    /// <summary>Gets the users whose written reviews were deleted.</summary>
+    public HashSet<Guid> ReviewsDeleted { get; } = [];
+
+    public Task DeleteWrittenReviewsAsync(Guid userId, CancellationToken cancellationToken = default)
+    {
+        this.ReviewsDeleted.Add(userId);
+        this.Written.Remove(userId);
+        return Task.CompletedTask;
+    }
+
+    /// <summary>Gets how many reviews each user wrote.</summary>
+    public Dictionary<Guid, int> Written { get; } = [];
+
+    public Task<int> CountWrittenReviewsAsync(Guid userId, CancellationToken cancellationToken = default) =>
+        Task.FromResult(this.Written.GetValueOrDefault(userId));
 
     /// <summary>Gets the pictures somebody still shows.</summary>
     public HashSet<Guid> Used { get; } = [];
@@ -414,6 +442,60 @@ internal sealed class FakeUserRepository : IUserRepository
     }
 }
 
+/// <summary>
+///     Bans in memory; like the real table, storing one removes the user.
+/// </summary>
+internal sealed class FakeBans(FakeUserRepository users) : IAccountBanRepository
+{
+    public Dictionary<Guid, AccountBan> Items { get; } = [];
+
+    public HashSet<string> Mailboxes { get; } = [];
+
+    public HashSet<Guid> Finished { get; } = [];
+
+    /// <summary>Gets or sets what runs once right before the next ban is stored.</summary>
+    public Action? BeforeBan { get; set; }
+
+    public Task<AccountBan?> TryBanAsync(AccountBan ban, string? canonicalEmail, CancellationToken cancellationToken = default)
+    {
+        this.BeforeBan?.Invoke();
+        this.BeforeBan = null;
+        string? mailbox = canonicalEmail ?? users.SignUpBonusClaims.Where(c => c.Value == ban.UserId).Select(c => c.Key).FirstOrDefault();
+        AccountBan stored = ban with { BlocksEmail = mailbox is not null };
+        if (!this.Items.TryAdd(ban.UserId, stored))
+        {
+            return Task.FromResult<AccountBan?>(null);
+        }
+
+        if (mailbox is not null)
+        {
+            this.Mailboxes.Add(mailbox);
+        }
+
+        users.Items.RemoveAll(u => u.Id == ban.UserId);
+        return Task.FromResult<AccountBan?>(stored);
+    }
+
+    public Task<AccountBan?> GetAsync(Guid userId, CancellationToken cancellationToken = default) =>
+        Task.FromResult(this.Items.GetValueOrDefault(userId));
+
+    public Task<bool> IsEmailBannedAsync(string canonicalEmail, CancellationToken cancellationToken = default) =>
+        Task.FromResult(this.Mailboxes.Contains(canonicalEmail));
+
+    public Task<bool> CanBlockDeletedAsync(Guid userId, CancellationToken cancellationToken = default) =>
+        Task.FromResult(users.SignUpBonusClaims.ContainsValue(userId));
+
+    public Task<IReadOnlyList<Guid>> GetUnfinishedAsync(int take, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<Guid>>(
+            [.. this.Items.Values.OrderBy(b => b.BannedAt).Select(b => b.UserId).Where(id => !this.Finished.Contains(id)).Take(take)]);
+
+    public Task FinishAsync(Guid userId, DateTimeOffset now, CancellationToken cancellationToken = default)
+    {
+        this.Finished.Add(userId);
+        return Task.CompletedTask;
+    }
+}
+
 internal sealed class FakeProfileRepository : IProfileRepository
 {
     public List<CustomerProfile> Customers { get; } = [];
@@ -456,6 +538,13 @@ internal sealed class FakeProfileRepository : IProfileRepository
 
     public Task<PlayerProfile?> GetPlayerByIdAsync(Guid profileId, CancellationToken cancellationToken = default) =>
         Task.FromResult(this.Players.FirstOrDefault(p => p.Id == profileId));
+
+    public Task<IReadOnlyList<Guid>> GetOwnersByDisplayNameAsync(string displayName, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<Guid>>(
+        [
+            .. this.Customers.Where(c => Same(c.DisplayName, displayName)).Select(c => c.UserId)
+                .Union(this.Players.Where(p => Same(p.DisplayName, displayName)).Select(p => p.UserId)),
+        ]);
 
     public Task<bool> IsDisplayNameTakenAsync(string displayName, CancellationToken cancellationToken = default) =>
         throw new NotSupportedException();
@@ -511,6 +600,8 @@ internal sealed class FakeProfileRepository : IProfileRepository
 
     public Task DeletePlayerServiceAsync(Guid serviceId, CancellationToken cancellationToken = default) =>
         throw new NotSupportedException();
+
+    private static bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 }
 
 /// <summary>
@@ -882,6 +973,9 @@ internal sealed class FakeOrderRepository : IOrderRepository, IOrderNoticeReposi
         return OrderWriteOutcome.Saved;
     }
 
+    /// <summary>Gets or sets how many of the next changes find the order changed by somebody else.</summary>
+    public int Conflicts { get; set; }
+
     public async Task<OrderWriteOutcome> SaveTransitionAsync(
         Order order,
         OrderStatus previousStatus,
@@ -890,6 +984,12 @@ internal sealed class FakeOrderRepository : IOrderRepository, IOrderNoticeReposi
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        if (this.Conflicts > 0)
+        {
+            this.Conflicts--;
+            return OrderWriteOutcome.StateChanged;
+        }
+
         if (this.Stored[order.Id].Status != previousStatus)
         {
             return OrderWriteOutcome.StateChanged;

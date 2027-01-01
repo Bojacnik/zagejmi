@@ -28,7 +28,7 @@
         </span>
     </div>
 
-    <div class="mt-3 flex items-center gap-2 text-sm">
+    <div class="mt-3 flex flex-wrap items-center gap-2 text-sm">
         @if (other.ImageId is not null)
         {
             <img src="@ImageUrls.For(other.ImageId)" alt="" class="w-6 h-6 rounded-full object-cover"/>
@@ -44,8 +44,10 @@
         }
         @if (ShowBothParties)
         {
+            <AdminBanLink ProfileId="other.ProfileId"/>
             <span class="text-text-muted">· objednávka od</span>
             <span class="text-text-default">@View.Customer.DisplayName</span>
+            <AdminBanLink ProfileId="View.Customer.ProfileId"/>
         }
     </div>
 

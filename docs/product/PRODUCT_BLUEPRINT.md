@@ -82,8 +82,8 @@ Požadavky používají stavy definované v [README](./README.md).
 - Každý účet má od registrace profil Zákazník; profil Hráč si může kdykoli založit v Profilu.
 - Účet s oběma profily mezi nimi přepíná přepínačem v horní liště a může si nastavit, který je výchozí.
 
-### AUTH-005 – Smazání účtu
-- **Stav:** `EXISTING` (2027-01-01), zákaz účtu administrátorem `CONFIRMED`, zatím neexistuje.
+### AUTH-005 – Smazání a zákaz účtu
+- **Stav:** `EXISTING` (2027-01-01), zákaz účtu administrátorem taky.
 - Uživatel smaže účet sám dole v `/profile/settings`. Stačí heslo, smazání je okamžité a nejde vrátit.
 - Předem vidí, kolik objednávek se zruší a o kolik Goinů přijde. Ztrátu koupených, vydělaných a čekajících Goinů musí
   potvrdit, v API taky. Samotný bonus potvrzení nevyžaduje. Otevřená výplata smazání zablokuje.
@@ -95,6 +95,14 @@ Požadavky používají stavy definované v [README](./README.md).
 - Zavření stránky rozběhnuté smazání nezastaví. Nedokončené smazání dokončí úloha na pozadí (při startu a pak každou
   hodinu). Stejná úloha vyčistí i účty smazané dřív.
 - Ze schránky, která už dostala bonus za registraci, zůstane jen otisk, aby bonus nešel vybrat znovu.
+- **Zákaz:** administrátor najde účet na `/admin/users` podle celého jména, e-mailu nebo odkazu na profil a natrvalo ho
+  zakáže. Musí napsat důvod, uživatel ho dostane e-mailem. Sebe ani jiného administrátora zakázat nejde.
+- Zákaz smaže totéž co uživatel sám a navíc recenze a doporučení, které napsal. Průměry hráčů se tím změní. Jde i
+  dodatečně u účtu, který si uživatel mezitím smazal; e-mail pak nedostane.
+- Otevřené objednávky se zruší a vrátí zákazníkovi. Goiny zakázaného účtu zůstanou v účetnictví zmrazené. Čekající
+  výplata se zruší, právě odesílanou musí administrátor nejdřív dokončit nebo zamítnout.
+- Z ověřené schránky zakázaného účtu nejde založit nový účet. U smazaného účtu to jde zařídit, jen když schránka dostala
+  bonus za registraci. Registrace odpoví stejně jako u obsazené adresy. Ukládá se kdo, kdy a proč; zákaz nejde vrátit.
 
 ## 5. E-mailová infrastruktura
 

@@ -30,7 +30,15 @@ public sealed class AdminOptions
     public bool IsAdmin(User user)
     {
         ArgumentNullException.ThrowIfNull(user);
-        return user.AuthCredentials.EmailVerifiedAt is not null
-               && this.Emails.Any(e => string.Equals(e.Trim(), user.AuthCredentials.Email, StringComparison.OrdinalIgnoreCase));
+        return user.AuthCredentials.EmailVerifiedAt is not null && this.Lists(user.AuthCredentials.Email);
     }
+
+    /// <summary>
+    ///     Gets a value indicating whether an address is listed. Says nothing about who owns it, so it only decides
+    ///     whether links for admins show.
+    /// </summary>
+    /// <param name="email">The address.</param>
+    /// <returns><see langword="true" /> for a listed address.</returns>
+    public bool Lists(string? email) =>
+        email is not null && this.Emails.Any(e => string.Equals(e.Trim(), email, StringComparison.OrdinalIgnoreCase));
 }

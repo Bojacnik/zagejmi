@@ -60,6 +60,7 @@ public static class InfrastructureServiceCollectionExtensions
         string pepper = PasswordPepper.Read(configuration, isProduction);
 
         services.AddScoped<IUserRepository, UserRepository>();
+        services.AddScoped<IAccountBanRepository, AccountBanRepository>();
         services.AddScoped<IProfileRepository, ProfileRepository>();
         services.AddScoped<IProfileEraser, ProfileEraser>();
         services.AddScoped<IPlayerReviewRepository, PlayerReviewRepository>();

@@ -99,7 +99,8 @@ Po změně `.env` stačí `docker compose up -d` (s `IMAGE_TAG=$(cat .deployed-t
 
 > **`PASSWORD_PEPPER` po první registraci už nikdy neměňte**: je součástí každého hashe hesla a po změně by se nikdo
 > nepřihlásil (rotace pepperu není podporovaná). Odvozuje se z něj i otisk schránek, které už dostaly bonus za
-> registraci, takže po změně by šel vybrat znovu. Bez něj, nebo se zástupnou hodnotou z `appsettings.json`, API
+> registraci, a otisk zakázaných schránek, takže po změně by šel bonus vybrat znovu a zakázaní uživatelé by se mohli
+> znovu registrovat. Bez něj, nebo se zástupnou hodnotou z `appsettings.json`, API
 > v produkci vůbec nenaběhne. `.env` si zálohujte mimo server (třeba ve správci hesel).
 
 ### 5. GitHub
@@ -233,7 +234,7 @@ aplikace mezitím běží dál. Teprve když se to povede, zastaví `api`, přej
 jak byla. Starou databázi po kontrole smažte (příkaz vypíše skript), dokud tam je, zabírá místo.
 
 Když si uživatel smaže účet, jeho údaje zůstanou ve starších dumpech až 8 týdnů. Obnova z takového dumpu účet vrátí,
-proto ho po ní smažte znovu.
+proto ho po ní smažte znovu. Stejně tak zopakujte zákazy účtů (`/admin/users`), které přibyly až po vytvoření dumpu.
 
 Z kopie mimo server (třeba na novém serveru, kde už běží `docker compose up -d` s původním `.env`):
 

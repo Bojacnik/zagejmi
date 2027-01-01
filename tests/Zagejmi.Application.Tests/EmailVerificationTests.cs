@@ -25,7 +25,7 @@ public sealed class EmailVerificationTests
     public async Task Registration_stores_only_a_token_hash_and_emails_the_link()
     {
         TestWorld world = new();
-        CreateUserHandler handler = new(world.Users, new FakePasswordHasher(), world.Profiles, world.Mailer, world.RateLimiter);
+        CreateUserHandler handler = new(world.Users, world.Bans, new FakePasswordHasher(), world.Profiles, world.Mailer, world.RateLimiter);
 
         Result<Guid> result = await handler.Handle(
             new CreateUserCommand { UserName = "jana", Email = "jana@example.test", Password = "heslo123", Gender = Gender.Female },
@@ -48,7 +48,7 @@ public sealed class EmailVerificationTests
     {
         TestWorld world = new();
         world.Email.Fail = true;
-        CreateUserHandler handler = new(world.Users, new FakePasswordHasher(), world.Profiles, world.Mailer, world.RateLimiter);
+        CreateUserHandler handler = new(world.Users, world.Bans, new FakePasswordHasher(), world.Profiles, world.Mailer, world.RateLimiter);
 
         Result<Guid> result = await handler.Handle(
             new CreateUserCommand { UserName = "jana", Email = "jana@example.test", Password = "heslo123", Gender = Gender.Female },

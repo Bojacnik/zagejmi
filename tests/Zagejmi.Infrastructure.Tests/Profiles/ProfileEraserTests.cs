@@ -128,6 +128,30 @@ public sealed class ProfileEraserTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Written_reviews_of_an_erased_profile_are_deleted()
+    {
+        ProfileRepository profiles = this.CreateProfiles();
+        Guid userId = Guid.CreateVersion7();
+        (CustomerProfile author, _) = await AddBothAsync(profiles, userId, "jana");
+        (CustomerProfile other, _) = await AddBothAsync(profiles, Guid.CreateVersion7(), "eva");
+        (_, PlayerProfile reviewed) = await AddBothAsync(profiles, Guid.CreateVersion7(), "petr");
+        PlayerReviewRepository playerReviews = new(this.factory!);
+        ServiceReviewRepository serviceReviews = new(this.factory!);
+        await playerReviews.UpsertAsync(Recommendation(reviewed.Id, author.Id), Ct);
+        await playerReviews.UpsertAsync(Recommendation(reviewed.Id, other.Id) with { Rating = 2 }, Ct);
+        await serviceReviews.UpsertAsync(Review(reviewed.Id, author.Id), Ct);
+        await serviceReviews.UpsertAsync(Review(reviewed.Id, other.Id), Ct);
+        await this.Eraser.EraseAsync(userId, Start, Ct);
+        Assert.Equal(2, await this.Eraser.CountWrittenReviewsAsync(userId, Ct));
+
+        await this.Eraser.DeleteWrittenReviewsAsync(userId, Ct);
+        Assert.Equal(0, await this.Eraser.CountWrittenReviewsAsync(userId, Ct));
+
+        Assert.Equal(new RatingSummary(2, 1), (await playerReviews.GetSummariesAsync([reviewed.Id], Ct))[reviewed.Id]);
+        Assert.Equal(other.Id, Assert.Single((await serviceReviews.GetForPlayerAsync(reviewed.Id, 0, 10, Ct)).Items).AuthorProfileId);
+    }
+
+    [Fact]
     public async Task Received_reviews_are_deleted()
     {
         ProfileRepository profiles = this.CreateProfiles();
@@ -189,6 +213,23 @@ public sealed class ProfileEraserTests : IAsyncLifetime
 
         Assert.False(await profiles.IsDisplayNameTakenAsync("jana", Ct));
         await AddBothAsync(profiles, Guid.CreateVersion7(), "jana");
+    }
+
+    [Fact]
+    public async Task Owners_are_found_by_display_name_and_by_an_erased_profile()
+    {
+        ProfileRepository profiles = this.CreateProfiles();
+        Guid userId = Guid.CreateVersion7();
+        Guid other = Guid.CreateVersion7();
+        (_, PlayerProfile player) = await AddBothAsync(profiles, userId, "Jana_Šípková");
+        await AddBothAsync(profiles, other, "JanaXŠípková");
+
+        Assert.Equal([userId], await profiles.GetOwnersByDisplayNameAsync("jana_šípková", Ct));
+        Assert.Empty(await profiles.GetOwnersByDisplayNameAsync("jana", Ct));
+
+        await this.Eraser.EraseAsync(userId, Start, Ct);
+        Assert.Empty(await profiles.GetOwnersByDisplayNameAsync("jana_šípková", Ct));
+        Assert.Equal(userId, await profiles.GetOwnerUserIdAsync(player.Id, Ct));
     }
 
     [Fact]

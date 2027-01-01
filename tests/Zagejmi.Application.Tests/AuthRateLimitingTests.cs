@@ -204,7 +204,7 @@ public sealed class AuthRateLimitingTests
 
     private static CreateUserHandler NewCreateHandler(TestWorld world)
     {
-        return new CreateUserHandler(world.Users, new FakePasswordHasher(), world.Profiles, world.Mailer, world.RateLimiter);
+        return new CreateUserHandler(world.Users, world.Bans, new FakePasswordHasher(), world.Profiles, world.Mailer, world.RateLimiter);
     }
 
     private static ResendVerificationEmailHandler NewResendHandler(TestWorld world)

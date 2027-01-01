@@ -73,7 +73,7 @@ Výchozí hodnoty jsou v kódu, přepsat je jde v `appsettings*.json` nebo prom�
 | `Orders` | `AcceptWindow`, `ConfirmWindow` | 48 h, 72 h | lhůta hráče na přijetí; lhůta zákazníka na potvrzení nebo nahlášení problému |
 | `Orders` | `RefundedBonusGrace`, `TimeoutInterval` | 7 dní, 5 min | jak dlouho je vrácený bonus ještě použitelný; jak často běží kontrola lhůt |
 | `Reviews` | `MinReviewsToShowRating` | 5 | od kolika recenzí se průměr ukáže na kartách |
-| `Admin` | `Emails` | prázdné | e-maily administrátorů (ověřené), kteří rozhodují nahlášené objednávky na `/admin/orders` a vyplácejí hráče na `/admin/payouts` |
+| `Admin` | `Emails` | prázdné | e-maily administrátorů (ověřené), kteří rozhodují nahlášené objednávky na `/admin/orders`, vyplácejí hráče na `/admin/payouts` a zakazují účty na `/admin/users` |
 | `Stripe` | `SecretKey`, `WebhookSecret` | prázdné | dobíjení Goinů; zapne se jen s testovacím klíčem a jen ve vývoji (viz níže) |
 | `Smtp` | `Security` | `Auto` | zabezpečení spojení: `Auto` (port 465 = TLS hned, jinak STARTTLS podle `EnableSsl`), `StartTls`, `SslOnConnect`, `None` |
 | `Smtp` | `Timeout` | 30 s | jak dlouho smí trvat jeden krok SMTP (spojení, přihlášení, odeslání) |

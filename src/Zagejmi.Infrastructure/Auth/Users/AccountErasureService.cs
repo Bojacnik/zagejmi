@@ -7,13 +7,14 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
 using Zagejmi.Application.Auth.Users.Abstractions;
+using Zagejmi.Application.Auth.Users.BanUser;
 using Zagejmi.Application.Auth.Users.DeleteUser;
 
 namespace Zagejmi.Infrastructure.Auth.Users;
 
 /// <summary>
-///     Finishes interrupted account deletions, and hides addresses stored with the sign-up bonus by older versions, when the
-///     application starts and then every hour.
+///     Finishes interrupted bans and account deletions, and hides addresses stored with the sign-up bonus by older versions,
+///     when the application starts and then every hour.
 /// </summary>
 public sealed partial class AccountErasureService : BackgroundService
 {
@@ -45,10 +46,20 @@ public sealed partial class AccountErasureService : BackgroundService
         using PeriodicTimer timer = new(Interval, this.timeProvider);
         do
         {
+            await this.RunAsync(this.FinishBansAsync, stoppingToken);
             await this.RunAsync(this.EraseAsync, stoppingToken);
             await this.RunAsync(this.HideClaimsAsync, stoppingToken);
         }
         while (await timer.WaitForNextTickAsync(stoppingToken));
+    }
+
+    private async Task FinishBansAsync(IServiceProvider services, CancellationToken stoppingToken)
+    {
+        int finished = await services.GetRequiredService<FinishBansHandler>().Handle(stoppingToken);
+        if (finished > 0)
+        {
+            this.LogBansFinished(finished);
+        }
     }
 
     private async Task EraseAsync(IServiceProvider services, CancellationToken stoppingToken)
@@ -82,6 +93,9 @@ public sealed partial class AccountErasureService : BackgroundService
             this.LogRunFailed(ex);
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Finished {Count} interrupted bans.")]
+    private partial void LogBansFinished(int count);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Erased the data of {Count} deleted accounts.")]
     private partial void LogErased(int count);

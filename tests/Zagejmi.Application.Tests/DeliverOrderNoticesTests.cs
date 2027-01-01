@@ -156,7 +156,7 @@ public sealed class DeliverOrderNoticesTests
         (string to, _, string body) = Assert.Single(this.world.Email.Sent);
         Assert.Equal("jana@example.test", to);
         string text = WebUtility.HtmlDecode(body);
-        Assert.Contains("smazala svůj účet", text);
+        Assert.Contains("účet druhé strany už neexistuje", text);
         Assert.Contains("vrátilo 100 Goinů", text);
     }
 
