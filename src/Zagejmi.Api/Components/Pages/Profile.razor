@@ -35,305 +35,277 @@
 
 <PageTitle>Profil – Zagejmi</PageTitle>
 
-<div class="w-full max-w-6xl mx-auto py-8 sm:px-8">
-    <div
-        class="rounded-3xl border border-accent-800/40 bg-linear-to-br from-primary-900/80 via-primary-950/80 to-primary-900/70 p-4 sm:p-8 shadow-2xl shadow-primary-950/50">
-        <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
-            <div>
-                <h1 class="text-4xl font-extrabold tracking-tight text-text-default">Moje profily</h1>
-                <p class="text-text-muted mt-2">Přepínej mezi svými profily a spravuj je na jednom místě.</p>
-            </div>
-        </div>
+<div class="space-y-8">
+    <header>
+        <h1 class="text-3xl font-bold text-text-default">Moje profily</h1>
+        <p class="mt-1 text-text-muted">Přepínej mezi svými profily a spravuj je na jednom místě.</p>
+    </header>
 
-        @if (isLoading)
+    @if (isLoading)
+    {
+        <p class="text-text-muted">Načítáme profil…</p>
+    }
+    else if (!string.IsNullOrWhiteSpace(errorMessage))
+    {
+        <div class="rounded-lg bg-red-900/20 border border-red-500/40 text-red-300 p-4" role="alert">
+            <h2 class="font-bold">Profil se nepodařilo načíst</h2>
+            <p>@errorMessage</p>
+        </div>
+    }
+    else
+    {
+        @if (showCreatePanel)
         {
-            <div class="mt-8 text-center p-8 bg-primary-900/40 rounded-2xl border border-accent-700/40">
-                <p class="text-text-muted animate-pulse">Načítáme profil…</p>
-            </div>
+            <PageSection Title="@($"Vytvořit profil {PlayerGenitive}")"
+                         Description="@($"Ke svému zákaznickému profilu si můžeš přidat jeden profil {PlayerGenitive}.")">
+                <div class="grid sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-sm text-text-muted mb-2">Typ profilu</label>
+                        <select @bind="newProfileType"
+                                class="w-full rounded-lg bg-primary-950 border border-accent-800/70 px-3 py-2 text-text-default">
+                            @foreach (ProfileType type in availableTypes)
+                            {
+                                <option value="@type">@GetTypeLabel(type)</option>
+                            }
+                        </select>
+                    </div>
+
+                    @if (RequiresDisplayName(newProfileType))
+                    {
+                        <div>
+                            <label class="block text-sm text-text-muted mb-2">Přezdívka</label>
+                            <input @bind="newDisplayName" maxlength="40"
+                                   class="w-full rounded-lg bg-primary-950 border border-accent-800/70 px-3 py-2 text-text-default"
+                                   placeholder="Zadej přezdívku"/>
+                        </div>
+                    }
+                </div>
+
+                @if (newProfileType == ProfileType.Customer)
+                {
+                    <div class="mt-5">
+                        <label class="block text-sm text-text-muted mb-2">Profilová fotka (PNG/JPEG, max. 2 MB)</label>
+                        <InputFile OnChange="OnCustomerImageSelected" accept="image/png,image/jpeg,image/webp"
+                                   class="block w-full text-sm text-text-default file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:bg-accent-700 file:text-white hover:file:bg-accent-600"/>
+                        @if (!string.IsNullOrWhiteSpace(customerImageErrorMessage))
+                        {
+                            <p class="text-sm text-red-300 mt-2">@customerImageErrorMessage</p>
+                        }
+                        else if (!string.IsNullOrWhiteSpace(newCustomerImageDataUrl))
+                        {
+                            <img src="@newCustomerImageDataUrl" alt="Náhled profilové fotky"
+                                 class="mt-3 h-20 w-20 rounded-full object-cover border border-accent-700/50"/>
+                        }
+                    </div>
+                }
+
+                <div class="flex items-center gap-3 mt-5">
+                    <button @onclick="CreateProfile"
+                            class="px-4 py-2 rounded-lg font-semibold bg-accent-600 hover:bg-accent-700 text-white transition-colors">
+                        Vytvořit profil
+                    </button>
+                    <button @onclick="CloseCreatePanel"
+                            class="px-4 py-2 rounded-lg font-semibold bg-primary-800 hover:bg-primary-700 text-text-default transition-colors">
+                        Zrušit
+                    </button>
+                </div>
+
+                @if (!string.IsNullOrWhiteSpace(createErrorMessage))
+                {
+                    <p class="text-sm text-red-300 mt-4">@createErrorMessage</p>
+                }
+            </PageSection>
         }
-        else if (!string.IsNullOrWhiteSpace(errorMessage))
+
+        @if (selectedProfile is null)
         {
-            <div class="mt-8 p-4 text-sm text-red-300 bg-red-900/20 border border-red-500/40 rounded-xl" role="alert">
-                <h2 class="font-bold">Profil se nepodařilo načíst</h2>
-                <p>@errorMessage</p>
+            <div class="rounded-lg border border-dashed border-accent-700/50 bg-primary-950/40 p-10 text-center">
+                <h2 class="font-display text-2xl font-bold text-text-default">Zatím nemáš žádný profil</h2>
+                <p class="mt-2 text-text-muted">Zákaznický profil se vytváří při registraci. Pokud ho nevidíš, kontaktuj prosím podporu.</p>
             </div>
         }
         else
         {
-            <div class="mt-8 space-y-6">
-                @if (showCreatePanel)
-                {
-                    <section class="rounded-2xl border border-accent-700/50 bg-primary-900/50 p-6">
-                        <h2 class="text-2xl font-bold text-text-default">Vytvořit profil @PlayerGenitive</h2>
-                        <p class="text-text-muted mt-1">Ke svému zákaznickému profilu si můžeš přidat jeden profil @PlayerGenitive.</p>
+            @switch (selectedProfile.Type)
+            {
+                case ProfileType.Customer:
+                    <PageSection Title="Zákaznický profil">
+                        <div class="flex flex-col items-center gap-x-6 sm:flex-row">
+                            @AvatarPicker
+                            <div class="min-w-0 text-center sm:text-left">
+                                <p class="mt-3 break-words text-xl font-bold text-text-default sm:mt-0">@selectedProfile.DisplayName</p>
+                                @PictureControls
+                            </div>
+                        </div>
+                    </PageSection>
 
-                        <div class="grid sm:grid-cols-2 gap-4 mt-5">
+                    <PageSection Id="stats" Title="Statistiky" Description="Zatím jen ukázkové hodnoty.">
+                        <dl class="grid grid-cols-3 gap-4">
                             <div>
-                                <label class="block text-sm text-text-muted mb-2">Typ profilu</label>
-                                <select @bind="newProfileType"
-                                        class="w-full rounded-lg bg-primary-950 border border-accent-800/70 px-3 py-2 text-text-default">
-                                    @foreach (ProfileType type in availableTypes)
-                                    {
-                                        <option value="@type">@GetTypeLabel(type)</option>
-                                    }
-                                </select>
+                                <dt class="text-sm text-text-muted">Úroveň</dt>
+                                <dd class="text-3xl font-bold text-accent-300">@selectedProfile.Stats.Level</dd>
                             </div>
-
-                            @if (RequiresDisplayName(newProfileType))
-                            {
-                                <div>
-                                    <label class="block text-sm text-text-muted mb-2">Přezdívka</label>
-                                    <input @bind="newDisplayName" maxlength="40"
-                                           class="w-full rounded-lg bg-primary-950 border border-accent-800/70 px-3 py-2 text-text-default"
-                                           placeholder="Zadej přezdívku"/>
-                                </div>
-                            }
-                        </div>
-
-                        @if (newProfileType == ProfileType.Customer)
-                        {
-                            <div class="mt-5">
-                                <label class="block text-sm text-text-muted mb-2">Profilová fotka (PNG/JPEG, max. 2 MB)</label>
-                                <InputFile OnChange="OnCustomerImageSelected" accept="image/png,image/jpeg,image/webp"
-                                           class="block w-full text-sm text-text-default file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:bg-accent-700 file:text-white hover:file:bg-accent-600"/>
-                                @if (!string.IsNullOrWhiteSpace(customerImageErrorMessage))
-                                {
-                                    <p class="text-sm text-red-300 mt-2">@customerImageErrorMessage</p>
-                                }
-                                else if (!string.IsNullOrWhiteSpace(newCustomerImageDataUrl))
-                                {
-                                    <img src="@newCustomerImageDataUrl" alt="Náhled profilové fotky"
-                                         class="mt-3 h-20 w-20 rounded-full object-cover border border-accent-700/50"/>
-                                }
+                            <div>
+                                <dt class="text-sm text-text-muted">Hodnocení</dt>
+                                <dd class="text-3xl font-bold text-accent-300">@selectedProfile.Stats.Reputation</dd>
                             </div>
-                        }
-
-                        <div class="flex items-center gap-3 mt-5">
-                            <button @onclick="CreateProfile"
-                                    class="px-4 py-2 rounded-lg font-semibold bg-accent-600 hover:bg-accent-700 text-white transition-colors">
-                                Vytvořit profil
-                            </button>
-                            <button @onclick="CloseCreatePanel"
-                                    class="px-4 py-2 rounded-lg font-semibold bg-primary-800 hover:bg-primary-700 text-text-default transition-colors">
-                                Zrušit
-                            </button>
-                        </div>
-
-                        @if (!string.IsNullOrWhiteSpace(createErrorMessage))
-                        {
-                            <p class="text-sm text-red-300 mt-4">@createErrorMessage</p>
-                        }
-                    </section>
-                }
-
-                @if (selectedProfile is null)
-                {
-                    <div class="min-h-[45vh] grid place-items-center">
-                        <section
-                            class="w-full max-w-3xl rounded-2xl border border-dashed border-accent-700/50 bg-primary-950/40 p-10 text-center">
-                            <h2 class="text-3xl font-bold text-text-default">Zatím nemáš žádný profil</h2>
-                            <p class="text-text-muted mt-2 max-w-2xl mx-auto">Zákaznický profil se vytváří při registraci. Pokud ho nevidíš, kontaktuj prosím podporu.</p>
-                        </section>
-                    </div>
-                }
-                else
-                {
-                    @switch (selectedProfile.Type)
-                    {
-                        case ProfileType.Customer:
-                            <section class="grid lg:grid-cols-3 gap-6">
-                                <div class="rounded-2xl border border-accent-700/50 bg-primary-950/60 p-6 flex flex-col items-center">
-                                    @AvatarPicker
-                                    <h3 class="text-2xl font-bold text-text-default text-center mt-4">@selectedProfile.DisplayName</h3>
-                                    <p class="text-text-muted text-center mt-1">Zákaznický profil</p>
+                            <div>
+                                <dt class="text-sm text-text-muted">Odehraná sezení</dt>
+                                <dd class="text-3xl font-bold text-accent-300">@selectedProfile.Stats.CompletedSessions</dd>
+                            </div>
+                        </dl>
+                    </PageSection>
+                    break;
+                case ProfileType.Player:
+                    int serviceCount = associateDetails?.Services?.Count ?? 0;
+                    <PageSection Title="@($"Profil {PlayerGenitive}")">
+                        <div class="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_2fr] lg:items-center">
+                            <div class="flex flex-col items-center gap-x-6 sm:flex-row">
+                                @AvatarPicker
+                                <div class="min-w-0 text-center sm:text-left">
+                                    <p class="mt-3 break-words text-xl font-bold text-text-default sm:mt-0">@selectedProfile.DisplayName</p>
                                     @PictureControls
                                 </div>
-                                <div id="stats"
-                                    class="scroll-mt-20 lg:col-span-2 rounded-2xl border border-accent-700/50 bg-primary-900/60 p-6">
-                                    <h3 class="text-xl font-bold text-text-default">Statistiky</h3>
-                                    <p class="text-text-muted text-sm mt-1">Zatím jen ukázkové hodnoty.</p>
-                                    <div class="mt-5 grid sm:grid-cols-3 gap-4">
-                                        <div class="rounded-xl bg-primary-950/60 border border-accent-900/50 p-4">
-                                            <p class="text-xs text-text-muted">Úroveň</p>
-                                            <p class="text-3xl font-bold text-accent-300">@selectedProfile.Stats.Level</p>
-                                        </div>
-                                        <div class="rounded-xl bg-primary-950/60 border border-accent-900/50 p-4">
-                                            <p class="text-xs text-text-muted">Hodnocení</p>
-                                            <p class="text-3xl font-bold text-accent-300">@selectedProfile.Stats.Reputation</p>
-                                        </div>
-                                        <div class="rounded-xl bg-primary-950/60 border border-accent-900/50 p-4">
-                                            <p class="text-xs text-text-muted">Odehraná sezení</p>
-                                            <p class="text-3xl font-bold text-accent-300">@selectedProfile.Stats.CompletedSessions</p>
-                                        </div>
-                                    </div>
-                                </div>
-                            </section>
-                            break;
-                        case ProfileType.Player:
-                            <section class="rounded-2xl border border-accent-700/50 bg-primary-900/60 p-4 sm:p-6 space-y-4">
-                                <h3 class="text-2xl font-bold text-text-default">Profil @PlayerGenitive</h3>
-                                <p class="text-text-muted">Přezdívka: <span
-                                        class="text-text-default font-semibold">@selectedProfile.DisplayName</span></p>
+                            </div>
+                            <div>
+                                @* Click (or tap) the banner to change it; the input lives inside so keyboard focus shows the overlay too. *@
+                                <label title="Změnit banner"
+                                       class="group relative block w-full aspect-[4/1] overflow-hidden rounded-md border border-accent-700/50 cursor-pointer focus-within:ring-2 focus-within:ring-accent-500">
+                                    @if (!string.IsNullOrWhiteSpace(associateDetails?.BannerImageUrl))
+                                    {
+                                        <img src="@associateDetails.BannerImageUrl" alt="Banner"
+                                             class="w-full h-full object-cover"/>
+                                    }
+                                    else
+                                    {
+                                        <div class="w-full h-full bg-linear-to-br from-accent-600/50 via-accent-900/60 to-primary-950"></div>
+                                    }
+                                    <span class="absolute inset-0 flex items-center justify-center gap-2 bg-black/55 text-white font-semibold opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
+                                        @CameraIcon
+                                        Změnit banner
+                                    </span>
+                                    @* Touch screens have no hover: show a small badge instead. *@
+                                    <span class="touch-only absolute right-2 bottom-2 w-9 h-9 items-center justify-center rounded-full bg-black/60 text-white">
+                                        @CameraIcon
+                                    </span>
+                                    <InputFile @key="bannerInputKey" @ref="bannerInput" OnChange="OnBannerPicked"
+                                               accept="image/png,image/jpeg,image/webp" class="sr-only"
+                                               aria-label="Změnit banner"/>
+                                </label>
+                                <p class="mt-2 text-xs text-text-muted">Poměr 4 : 1, ideálně aspoň 1600 × 400 px. JPG, PNG nebo WebP do 10 MB.</p>
+                                @if (!string.IsNullOrWhiteSpace(bannerErrorMessage))
+                                {
+                                    <p class="text-sm text-red-300 mt-2">@bannerErrorMessage</p>
+                                }
+                                else if (!string.IsNullOrWhiteSpace(bannerSuccessMessage))
+                                {
+                                    <p class="text-sm text-green-300 mt-2">@bannerSuccessMessage</p>
+                                }
+                            </div>
+                        </div>
+                    </PageSection>
 
-                                @* Associate banner and profile image management *@
-                                <div class="grid lg:grid-cols-3 gap-4">
-                                    <div
-                                        class="lg:col-span-1 rounded-xl bg-primary-950/60 border border-accent-900/50 p-4">
-                                        <p class="text-xs text-text-muted">Profilová fotka</p>
-                                        <div class="mt-2 flex flex-col items-center">
-                                            @AvatarPicker
-                                            @PictureControls
-                                        </div>
-                                    </div>
-
-                                    <div
-                                        class="lg:col-span-2 rounded-xl bg-primary-950/60 border border-accent-900/50 p-4">
-                                        <p class="text-xs text-text-muted">Banner</p>
-
-                                        @* Click (or tap) the banner to change it; the input lives inside so keyboard focus shows the overlay too. *@
-                                        <label title="Změnit banner"
-                                               class="group relative mt-2 block w-full aspect-[4/1] overflow-hidden rounded-md border border-accent-700/50 cursor-pointer focus-within:ring-2 focus-within:ring-accent-500">
-                                            @if (!string.IsNullOrWhiteSpace(associateDetails?.BannerImageUrl))
-                                            {
-                                                <img src="@associateDetails.BannerImageUrl" alt="Banner"
-                                                     class="w-full h-full object-cover"/>
-                                            }
-                                            else
-                                            {
-                                                <div class="w-full h-full bg-linear-to-br from-accent-600/50 via-accent-900/60 to-primary-950"></div>
-                                            }
-                                            <span class="absolute inset-0 flex items-center justify-center gap-2 bg-black/55 text-white font-semibold opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
-                                                @CameraIcon
-                                                Změnit banner
-                                            </span>
-                                            @* Touch screens have no hover: show a small badge instead. *@
-                                            <span class="touch-only absolute right-2 bottom-2 w-9 h-9 items-center justify-center rounded-full bg-black/60 text-white">
-                                                @CameraIcon
-                                            </span>
-                                            <InputFile @key="bannerInputKey" @ref="bannerInput" OnChange="OnBannerPicked"
-                                                       accept="image/png,image/jpeg,image/webp" class="sr-only"
-                                                       aria-label="Změnit banner"/>
-                                        </label>
-                                        <p class="mt-2 text-xs text-text-muted">Poměr 4 : 1, ideálně aspoň 1600 × 400 px. JPG, PNG nebo WebP do 10 MB.</p>
-                                        @if (!string.IsNullOrWhiteSpace(bannerErrorMessage))
+                    <PageSection Id="services" Title="@($"Služby ({serviceCount})")"
+                                 Description="@($"Můžeš přidat až {AddPlayerServiceHandler.MaxServicesPerPlayer} služeb.")">
+                        <Actions>
+                            <button type="button" @onclick="OpenAddService"
+                                    disabled="@(isSavingService || serviceCount >= AddPlayerServiceHandler.MaxServicesPerPlayer)"
+                                    class="inline-flex items-center gap-2 px-4 py-2 rounded-lg font-semibold bg-accent-600 hover:bg-accent-700 text-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                    <path stroke-linecap="round" stroke-width="2" d="M12 5v14M5 12h14"></path>
+                                </svg>
+                                Přidat službu
+                            </button>
+                        </Actions>
+                        <ChildContent>
+                            <div class="space-y-3">
+                                @if (associateDetails?.Services is not null && associateDetails.Services.Count > 0)
+                                {
+                                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                        @foreach (ServiceDto svc in associateDetails.Services)
                                         {
-                                            <p class="text-sm text-red-300 mt-2">@bannerErrorMessage</p>
-                                        }
-                                        else if (!string.IsNullOrWhiteSpace(bannerSuccessMessage))
-                                        {
-                                            <p class="text-sm text-green-300 mt-2">@bannerSuccessMessage</p>
-                                        }
-                                    </div>
-                                </div>
-
-                                @* Services management panel *@
-                                <div id="services" class="scroll-mt-20 rounded-xl border border-accent-800/40 bg-primary-950/40 p-3 sm:p-4">
-                                    @{ int serviceCount = associateDetails?.Services?.Count ?? 0; }
-                                    <div class="flex flex-wrap items-center justify-between gap-3">
-                                        <div>
-                                            <h4 class="text-lg font-bold">Služby (@serviceCount)</h4>
-                                            <div class="text-sm text-text-muted">Můžeš přidat až @AddPlayerServiceHandler.MaxServicesPerPlayer služeb.</div>
-                                        </div>
-                                        <button type="button" @onclick="OpenAddService"
-                                                disabled="@(isSavingService || serviceCount >= AddPlayerServiceHandler.MaxServicesPerPlayer)"
-                                                class="inline-flex items-center gap-2 px-4 py-2 rounded-lg font-semibold bg-accent-600 hover:bg-accent-700 text-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
-                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                                                <path stroke-linecap="round" stroke-width="2" d="M12 5v14M5 12h14"></path>
-                                            </svg>
-                                            Přidat službu
-                                        </button>
-                                    </div>
-
-                                    <div class="mt-4 space-y-3">
-                                        @if (associateDetails?.Services is not null && associateDetails.Services.Count > 0)
-                                        {
-                                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                                                @foreach (ServiceDto svc in associateDetails.Services)
+                                            bool isEditing = editingServiceId == svc.ServiceId;
+                                            <div class="rounded-xl border p-3 bg-primary-900/60 flex gap-3 transition-colors @(isEditing ? "border-accent-500 ring-2 ring-accent-500/40" : "border-accent-800/40")">
+                                                @if (!string.IsNullOrWhiteSpace(svc.ImageUrl))
                                                 {
-                                                    bool isEditing = editingServiceId == svc.ServiceId;
-                                                    <div class="rounded-lg border p-2 sm:p-3 bg-primary-900/50 flex gap-2 sm:gap-3 transition-colors @(isEditing ? "border-accent-500 ring-2 ring-accent-500/40" : "border-accent-800/30")">
-                                                        @if (!string.IsNullOrWhiteSpace(svc.ImageUrl))
-                                                        {
-                                                            <img src="@svc.ImageUrl" alt=""
-                                                                 class="w-16 sm:w-24 aspect-video self-start shrink-0 object-cover rounded-md bg-primary-900/30"/>
-                                                        }
-                                                        else
-                                                        {
-                                                            <div class="w-16 sm:w-24 aspect-video self-start shrink-0 rounded-md bg-linear-to-br from-accent-700/40 to-accent-900/20"></div>
-                                                        }
-                                                        <div class="flex-1 min-w-0">
-                                                            <div class="font-semibold line-clamp-2 break-words">@svc.Name</div>
-                                                            <div class="text-xs text-text-muted">@(string.IsNullOrWhiteSpace(svc.Category) ? "" : svc.Category + " • ")@CzechLabels.Goins(svc.Price) @svc.PriceSuffix</div>
-                                                            @if (CzechLabels.ServiceGame(svc.GameKey, svc.RankKey, svc.PlayStyles) is { } gameLine)
-                                                            {
-                                                                <div class="text-xs text-accent-300 truncate">@gameLine</div>
-                                                            }
-
-                                                            @if (deletingServiceId == svc.ServiceId)
-                                                            {
-                                                                <div class="mt-2 flex flex-wrap items-center gap-2 text-sm" role="alert">
-                                                                    <span class="text-red-300">Opravdu smazat?</span>
-                                                                    <button type="button" @onclick="() => DeleteServiceAsync(svc.ServiceId)" disabled="@isSavingService"
-                                                                            class="px-3 py-1 rounded-md font-semibold bg-red-600 hover:bg-red-700 text-white transition-colors disabled:opacity-50">
-                                                                        Ano, smazat
-                                                                    </button>
-                                                                    <button type="button" @onclick="() => deletingServiceId = null"
-                                                                            class="px-3 py-1 rounded-md font-semibold bg-primary-800 hover:bg-primary-700 text-text-default transition-colors">
-                                                                        Ne
-                                                                    </button>
-                                                                </div>
-                                                            }
-                                                            else
-                                                            {
-                                                                <div class="mt-2 flex flex-wrap items-center gap-x-1 gap-y-2 sm:gap-x-2">
-                                                                    <button type="button" @onclick="() => StartEditService(svc)"
-                                                                            disabled="@isSavingService"
-                                                                            class="inline-flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-md text-xs font-semibold bg-primary-800 hover:bg-primary-700 text-text-default transition-colors disabled:opacity-50">
-                                                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                                                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m16.86 3.49 3.65 3.65M4 20l1-4.5L16.86 3.5l3.65 3.65L8.5 19 4 20z"></path>
-                                                                        </svg>
-                                                                        Upravit
-                                                                    </button>
-                                                                    <button type="button" @onclick="() => { deletingServiceId = svc.ServiceId; serviceErrorMessage = null; }"
-                                                                            disabled="@isSavingService"
-                                                                            class="inline-flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-md text-xs font-semibold text-red-300 hover:bg-red-900/30 transition-colors disabled:opacity-50">
-                                                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                                                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 7h16M10 11v6M14 11v6M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-12M9 7V4h6v3"></path>
-                                                                        </svg>
-                                                                        Smazat
-                                                                    </button>
-                                                                </div>
-                                                            }
-                                                        </div>
-                                                    </div>
+                                                    <img src="@svc.ImageUrl" alt=""
+                                                         class="w-20 sm:w-24 aspect-video self-start shrink-0 object-cover rounded-md bg-primary-900/30"/>
                                                 }
+                                                else
+                                                {
+                                                    <div class="w-20 sm:w-24 aspect-video self-start shrink-0 rounded-md bg-linear-to-br from-accent-700/40 to-accent-900/20"></div>
+                                                }
+                                                <div class="flex-1 min-w-0">
+                                                    <div class="font-semibold line-clamp-2 break-words">@svc.Name</div>
+                                                    <div class="text-xs text-text-muted">@(string.IsNullOrWhiteSpace(svc.Category) ? "" : svc.Category + " • ")@CzechLabels.Goins(svc.Price) @svc.PriceSuffix</div>
+                                                    @if (CzechLabels.ServiceGame(svc.GameKey, svc.RankKey, svc.PlayStyles) is { } gameLine)
+                                                    {
+                                                        <div class="text-xs text-accent-300 truncate">@gameLine</div>
+                                                    }
+
+                                                    @if (deletingServiceId == svc.ServiceId)
+                                                    {
+                                                        <div class="mt-2 flex flex-wrap items-center gap-2 text-sm" role="alert">
+                                                            <span class="text-red-300">Opravdu smazat?</span>
+                                                            <button type="button" @onclick="() => DeleteServiceAsync(svc.ServiceId)" disabled="@isSavingService"
+                                                                    class="px-3 py-1 rounded-md font-semibold bg-red-600 hover:bg-red-700 text-white transition-colors disabled:opacity-50">
+                                                                Ano, smazat
+                                                            </button>
+                                                            <button type="button" @onclick="() => deletingServiceId = null"
+                                                                    class="px-3 py-1 rounded-md font-semibold bg-primary-800 hover:bg-primary-700 text-text-default transition-colors">
+                                                                Ne
+                                                            </button>
+                                                        </div>
+                                                    }
+                                                    else
+                                                    {
+                                                        <div class="mt-2 flex flex-wrap items-center gap-2">
+                                                            <button type="button" @onclick="() => StartEditService(svc)"
+                                                                    disabled="@isSavingService"
+                                                                    class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold bg-primary-800 hover:bg-primary-700 text-text-default transition-colors disabled:opacity-50">
+                                                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m16.86 3.49 3.65 3.65M4 20l1-4.5L16.86 3.5l3.65 3.65L8.5 19 4 20z"></path>
+                                                                </svg>
+                                                                Upravit
+                                                            </button>
+                                                            <button type="button" @onclick="() => { deletingServiceId = svc.ServiceId; serviceErrorMessage = null; }"
+                                                                    disabled="@isSavingService"
+                                                                    class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold text-red-300 hover:bg-red-900/30 transition-colors disabled:opacity-50">
+                                                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 7h16M10 11v6M14 11v6M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-12M9 7V4h6v3"></path>
+                                                                </svg>
+                                                                Smazat
+                                                            </button>
+                                                        </div>
+                                                    }
+                                                </div>
                                             </div>
                                         }
-                                        else
-                                        {
-                                            <p class="text-sm text-text-muted">Zatím nenabízíš žádné služby. Přidej první tlačítkem nahoře.</p>
-                                        }
-
-                                        @if (!isServiceFormOpen)
-                                        {
-                                            @if (!string.IsNullOrWhiteSpace(serviceErrorMessage))
-                                            {
-                                                <p class="text-sm text-red-300">@serviceErrorMessage</p>
-                                            }
-                                            else if (!string.IsNullOrWhiteSpace(serviceSuccessMessage))
-                                            {
-                                                <p class="text-sm text-green-300">@serviceSuccessMessage</p>
-                                            }
-                                        }
                                     </div>
-                                </div>
-                            </section>
-                            break;
-                    }
-                }
-            </div>
+                                }
+                                else
+                                {
+                                    <p class="text-sm text-text-muted">Zatím nenabízíš žádné služby. Přidej první tlačítkem nahoře.</p>
+                                }
+
+                                @if (!isServiceFormOpen)
+                                {
+                                    @if (!string.IsNullOrWhiteSpace(serviceErrorMessage))
+                                    {
+                                        <p class="text-sm text-red-300">@serviceErrorMessage</p>
+                                    }
+                                    else if (!string.IsNullOrWhiteSpace(serviceSuccessMessage))
+                                    {
+                                        <p class="text-sm text-green-300">@serviceSuccessMessage</p>
+                                    }
+                                }
+                            </div>
+                        </ChildContent>
+                    </PageSection>
+                    break;
+            }
         }
-    </div>
+    }
 </div>
 
 
@@ -1120,7 +1092,7 @@ else if (cropTarget is { } target)
     /// <summary>
     ///     Hint and messages under the profile picture.
     /// </summary>
-    private RenderFragment PictureControls => @<div class="mt-3 flex flex-col items-center text-center">
+    private RenderFragment PictureControls => @<div class="mt-2">
         @if (selectedProfile is { Type: ProfileType.Player } && string.IsNullOrWhiteSpace(selectedProfile.ProfileImageUrl))
         {
             @* True because of RANK-001: complete profiles come first in the catalog. *@
