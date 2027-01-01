@@ -1,0 +1,30 @@
+@using System.Security.Claims
+@using Microsoft.Extensions.Options
+@using Zagejmi.Application.Admin
+@inject IOptions<AdminOptions> AdminOptions
+
+@* For admins only: opens the ban of the account behind a profile. The page and the ban check the admin again. *@
+@if (isAdmin)
+{
+    <a href="@($"/admin/users?profile={ProfileId}")" class="inline-block py-1 text-sm text-red-300 underline hover:text-red-200">Zakázat účet</a>
+}
+
+@code {
+    private bool isAdmin;
+
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthenticationState { get; set; }
+
+    /// <summary>Gets or sets any profile of the account.</summary>
+    [Parameter, EditorRequired]
+    public Guid ProfileId { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (AuthenticationState is not null)
+        {
+            ClaimsPrincipal user = (await AuthenticationState).User;
+            isAdmin = user.Identity?.IsAuthenticated == true && AdminOptions.Value.Lists(user.FindFirst(ClaimTypes.Email)?.Value);
+        }
+    }
+}

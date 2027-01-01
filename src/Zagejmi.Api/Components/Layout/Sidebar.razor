@@ -116,9 +116,7 @@
         isAuthenticated = user.Identity?.IsAuthenticated == true;
 
         // Only decides whether the link is shown; /admin/orders itself checks the verified e-mail.
-        string? email = user.FindFirst(ClaimTypes.Email)?.Value;
-        isAdmin = isAuthenticated && email is not null
-                  && AdminOptions.Value.Emails.Any(e => string.Equals(e.Trim(), email, StringComparison.OrdinalIgnoreCase));
+        isAdmin = isAuthenticated && AdminOptions.Value.Lists(user.FindFirst(ClaimTypes.Email)?.Value);
     }
 
 }

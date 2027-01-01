@@ -1,0 +1,323 @@
+@page "/admin/users"
+@using System.Security.Claims
+@using System.Threading
+@using Microsoft.AspNetCore.Authorization
+@using Zagejmi.Api.Localization
+@using Zagejmi.Application.Auth.Users.BanUser
+@using Zagejmi.Application.Auth.Users.DeleteUser
+@using Zagejmi.Domain.Auth
+@using Zagejmi.Shared
+@rendermode InteractiveServer
+@attribute [Authorize]
+@implements IDisposable
+
+@inject FindAccountsHandler FindAccountsHandler
+@inject GetBanPreviewHandler GetBanPreviewHandler
+@inject BanUserHandler BanUserHandler
+
+@*
+    Admin: finds an account and bans it for good (AUTH-005). Also works for an account its owner has deleted, which is
+    found by the address of its profile. Admins are the users in the Admin:Emails setting.
+*@
+
+<PageTitle>Uživatelé – Zagejmi</PageTitle>
+
+<div class="space-y-6">
+    <header>
+        <h1 class="text-3xl font-bold text-text-default">Uživatelé</h1>
+        <p class="mt-1 text-text-muted">Najdi účet a zakaž ho. Smazaný účet najdeš podle odkazu na jeho profil.</p>
+    </header>
+
+    @if (errorMessage is not null)
+    {
+        <p class="rounded-lg bg-red-900/20 border border-red-500/40 text-red-300 p-4" role="alert">@errorMessage</p>
+    }
+    else if (found is null)
+    {
+        <p class="text-text-muted">Načítáme…</p>
+    }
+    else
+    {
+        <form class="max-w-2xl" @onsubmit="SearchAsync">
+            <label for="account-search" class="text-sm font-semibold text-text-default">Celé jméno, e-mail nebo odkaz na profil</label>
+            <div class="mt-1 flex flex-wrap gap-2">
+                <input id="account-search" type="text" autocomplete="off" @bind="text"
+                       class="h-11 min-w-0 flex-1 basis-56 rounded-lg border border-accent-800/70 bg-primary-950 px-3 text-text-default"/>
+                <button type="submit" disabled="@isBusy"
+                        class="h-11 rounded-lg bg-accent-600 px-5 font-semibold text-white hover:bg-accent-500 disabled:opacity-50">Hledat</button>
+            </div>
+        </form>
+
+        @if (actionError is not null)
+        {
+            <p class="rounded-lg bg-red-900/20 border border-red-500/40 text-red-300 p-4" role="alert">@actionError</p>
+        }
+
+        @if (outcome is { } done)
+        {
+            <div class="rounded-lg border border-emerald-500/40 bg-emerald-900/20 p-4 text-emerald-200" role="status">
+                <p class="font-semibold">Účet je zakázaný.</p>
+                @if (!done.Completed)
+                {
+                    <p>Zbytek se dokončí na pozadí do hodiny.</p>
+                }
+                @if (done.EmailSent == false)
+                {
+                    <p>E-mail s důvodem se nepodařilo odeslat.</p>
+                }
+            </div>
+        }
+
+        @if (preview is null && searched && found.Count == 0)
+        {
+            <p class="text-text-muted">Žádný účet jsme nenašli. Jméno i e-mail musí být celé.</p>
+        }
+        else if (preview is null && found.Count > 0)
+        {
+            <ul class="max-w-2xl space-y-2">
+                @foreach (FoundAccount account in found)
+                {
+                    <li @key="account.UserId" class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-accent-700/50 bg-primary-900 p-4">
+                        <span class="min-w-0 break-words text-text-default">@Describe(account)</span>
+                        <Secondary Disabled="isBusy" OnClick="() => SelectAsync(account.UserId)">Vybrat</Secondary>
+                    </li>
+                }
+            </ul>
+        }
+
+        @if (preview is { } view)
+        {
+            <article class="max-w-2xl space-y-4 rounded-xl border border-accent-700/50 bg-primary-900 p-6">
+                <h2 class="break-words text-lg font-semibold text-text-default">@Describe(view.Account)</h2>
+
+                @if (view.Ban is { } ban)
+                {
+                    <p class="text-text-default">Účet je zakázaný od @CzechLabels.InPragueTime(ban.BannedAt).ToString("d. M. yyyy H:mm").</p>
+                    <p class="whitespace-pre-line break-words text-text-muted">Důvod: @ban.Reason</p>
+                    <p class="text-text-muted">@(ban.BlocksEmail ? "Z jeho e-mailu nejde vytvořit nový účet." : "Jeho e-mail zablokovaný není.")</p>
+                }
+                else if (view.Refusal is { } refusal)
+                {
+                    <p class="text-amber-200">
+                        @refusal.Message
+                        @if (refusal.Code == BanRules.PayoutInProgress.Code)
+                        {
+                            <a href="/admin/payouts" class="font-semibold text-accent-300 underline hover:text-accent-200">Otevřít výplaty</a>
+                        }
+                    </p>
+                }
+                else
+                {
+                    <ul class="list-disc space-y-1 pl-5 text-text-default">
+                        @if (view.Losses.OpenOrders > 0)
+                        {
+                            <li>Zrušíme otevřené objednávky (@view.Losses.OpenOrders) a Goiny vrátíme zákazníkovi.</li>
+                        }
+                        @if (view.Losses.HasOpenPayout)
+                        {
+                            <li>Zrušíme žádost o výplatu a její Goiny taky zůstanou zmrazené na účtu.</li>
+                        }
+                        @if (Frozen(view.Losses) is { Length: > 0 } frozen)
+                        {
+                            <li>Na účtu zůstanou zmrazené Goiny: @frozen.</li>
+                        }
+                        <li>@(view.Account.IsDeleted ? "Smažeme napsané recenze" : "Smažeme profily, služby, fotky a napsané recenze") (@view.WrittenReviews).</li>
+                        <li>@EmailNote(view)</li>
+                    </ul>
+
+                    <div>
+                        <label for="ban-reason" class="text-sm font-semibold text-text-default">
+                            @(view.Account.IsDeleted ? "Důvod (uloží se jen u nás)" : "Důvod (uživatel ho dostane e-mailem)")
+                        </label>
+                        <textarea id="ban-reason" @bind="reason" @bind:event="oninput" rows="3" maxlength="@AccountBan.ReasonMaxLength" disabled="@isBusy"
+                                  class="mt-1 w-full rounded-lg bg-primary-950 border border-accent-800/70 px-3 py-2 text-text-default"></textarea>
+                    </div>
+
+                    @if (confirming)
+                    {
+                        <p class="font-semibold text-text-default">Zákaz nejde vrátit.</p>
+                        <div class="flex flex-wrap gap-2">
+                            <button type="button" disabled="@(isBusy || string.IsNullOrWhiteSpace(reason))" @onclick="() => BanAsync(view.Account.UserId)"
+                                    class="@DangerClass">@(isBusy ? "Zakazujeme…" : "Ano, zakázat natrvalo")</button>
+                            <Secondary Disabled="isBusy" OnClick="() => confirming = false">Zpět</Secondary>
+                        </div>
+                    }
+                    else
+                    {
+                        <button type="button" disabled="@(isBusy || string.IsNullOrWhiteSpace(reason))" @onclick="() => confirming = true"
+                                class="@DangerClass">Zakázat účet</button>
+                    }
+                }
+            </article>
+        }
+    }
+</div>
+
+@code {
+    private const string DangerClass =
+        "px-3 py-1.5 rounded-lg bg-red-700 text-sm font-semibold text-white hover:bg-red-600 disabled:opacity-50 disabled:cursor-not-allowed";
+
+    private readonly CancellationTokenSource disposed = new();
+    private Guid userId;
+    private Guid? openedProfile;
+    private IReadOnlyList<FoundAccount>? found;
+    private BanPreview? preview;
+    private BanOutcome? outcome;
+    private string? text;
+    private string reason = string.Empty;
+    private string? errorMessage;
+    private string? actionError;
+    private bool searched;
+    private bool confirming;
+    private bool isBusy;
+    private bool isDisposed;
+
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthenticationState { get; set; }
+
+    /// <summary>Gets or sets a profile of the account to open right away.</summary>
+    [SupplyParameterFromQuery(Name = "profile")]
+    public Guid? Profile { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (AuthenticationState is null)
+        {
+            return;
+        }
+
+        ClaimsPrincipal user = (await AuthenticationState).User;
+        string? claim = user.FindFirstValue(ClaimTypes.NameIdentifier) ?? user.FindFirstValue("sub");
+        if (!Guid.TryParse(claim, out userId))
+        {
+            errorMessage = "Přihlas se prosím znovu.";
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (errorMessage is not null || (found is not null && openedProfile == Profile))
+        {
+            return;
+        }
+
+        openedProfile = Profile;
+        text = Profile?.ToString();
+        await SearchAsync();
+    }
+
+    private Task SearchAsync() => RunAsync(async () =>
+    {
+        Reset();
+        outcome = null;
+        Result<IReadOnlyList<FoundAccount>> result = await FindAccountsHandler.Handle(new FindAccountsQuery(userId, text), disposed.Token);
+        if (result.IsFailure)
+        {
+            errorMessage = result.Error!.Type == ErrorType.Forbidden
+                ? "Tahle stránka je jen pro administrátory."
+                : result.Error.Message;
+            return;
+        }
+
+        found = result.Value;
+        searched = !string.IsNullOrWhiteSpace(text);
+        if (found.Count == 1)
+        {
+            await LoadPreviewAsync(found[0].UserId);
+        }
+    });
+
+    private Task SelectAsync(Guid accountId) => RunAsync(() =>
+    {
+        Reset();
+        return LoadPreviewAsync(accountId);
+    });
+
+    private Task BanAsync(Guid accountId) => RunAsync(async () =>
+    {
+        actionError = null;
+
+        // Not cancelled with the page: a confirmed ban has to happen even when the admin leaves right away.
+        Result<BanOutcome> result = await BanUserHandler.Handle(new BanUserCommand(userId, accountId, reason), CancellationToken.None);
+        if (isDisposed)
+        {
+            return;
+        }
+
+        confirming = false;
+        if (result.IsSuccess)
+        {
+            Reset();
+            outcome = result.Value;
+            found = [];
+            searched = false;
+            text = null;
+            return;
+        }
+
+        // Something changed since the page was opened; the reason stays filled in.
+        actionError = result.Error!.Message;
+        await LoadPreviewAsync(accountId);
+    });
+
+    private async Task LoadPreviewAsync(Guid accountId)
+    {
+        Result<BanPreview> result = await GetBanPreviewHandler.Handle(new GetBanPreviewQuery(userId, accountId), disposed.Token);
+        preview = result.IsSuccess ? result.Value : null;
+        actionError = result.Error?.Message ?? actionError;
+    }
+
+    private async Task RunAsync(Func<Task> action)
+    {
+        if (isBusy)
+        {
+            return;
+        }
+
+        isBusy = true;
+        try
+        {
+            await action();
+        }
+        catch (OperationCanceledException)
+        {
+            // The page was left while loading.
+        }
+        finally
+        {
+            isBusy = false;
+        }
+    }
+
+    private void Reset()
+    {
+        preview = null;
+        reason = string.Empty;
+        actionError = null;
+        confirming = false;
+    }
+
+    private static string Describe(FoundAccount account) => account.Email is null ? account.Name : $"{account.Name} · {account.Email}";
+
+    private static string Frozen(AccountDeletionSummary losses) => string.Join(", ", new (string Name, long Goins)[]
+    {
+        ("koupené", losses.PaidGoins),
+        ("výdělek", losses.Earnings),
+        ("čekající", losses.PendingGoins),
+        ("bonus", losses.BonusGoins),
+    }.Where(x => x.Goins > 0).Select(x => $"{x.Name} {x.Goins:N0}"));
+
+    private static string EmailNote(BanPreview view) => view switch
+    {
+        { CanBlockEmail: true } => "Z e-mailu účtu už nepůjde vytvořit nový účet.",
+        { Account.IsDeleted: true } => "E-mail smazaného účtu neznáme, nová registrace zablokovat nejde.",
+        _ => "E-mail účtu není ověřený, nová registrace zablokovat nejde.",
+    };
+
+    public void Dispose()
+    {
+        isDisposed = true;
+        disposed.Cancel();
+        disposed.Dispose();
+    }
+}
