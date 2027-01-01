@@ -24,14 +24,14 @@
     navigation over instead of spilling onto it.
 *@
 <header
-    class="sticky top-0 z-20 flex items-center gap-2 sm:gap-4 h-16 px-2 sm:px-4 bg-primary-950/70 backdrop-blur-md backdrop-saturate-150 border-b border-accent-800/50 shadow-lg shadow-black/30">
+    class="sticky top-0 z-20 flex items-center gap-2 sm:gap-4 h-16 px-4 sm:px-6 bg-primary-950/70 backdrop-blur-md backdrop-saturate-150 border-b border-accent-800/50 shadow-lg shadow-black/30">
     <div class="flex shrink-0 lg:flex-1 lg:basis-0 items-center gap-2 sm:gap-4">
         @* Two buttons, one per layout: the server cannot know the width, CSS shows the right one. *@
         @if (HasSidebar)
         {
             <button @onclick="SidebarStateService.ToggleMobileSidebar" aria-label="Postranní panel" title="Postranní panel"
                     aria-expanded="@(SidebarStateService.IsMobileSidebarOpen ? "true" : "false")"
-                    class="lg:hidden p-2 rounded-md text-text-muted hover:bg-accent-800/50 hover:text-text-default transition-colors">
+                    class="lg:hidden -ml-2 p-2 rounded-md text-text-muted hover:bg-accent-800/50 hover:text-text-default transition-colors">
                 <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"
                      xmlns="http://www.w3.org/2000/svg">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
@@ -115,7 +115,7 @@
 
         <button type="button" @onclick="ToggleMenu" aria-expanded="@(isMenuOpen ? "true" : "false")" aria-controls="main-menu"
                 aria-label="Menu" title="Menu"
-                class="lg:hidden shrink-0 p-2 rounded-md text-text-default hover:bg-accent-800/50 transition-colors @(isMenuOpen ? "bg-accent-800/50" : "")">
+                class="lg:hidden -mr-2 shrink-0 p-2 rounded-md text-text-default hover:bg-accent-800/50 transition-colors @(isMenuOpen ? "bg-accent-800/50" : "")">
             <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                 @if (isMenuOpen)
                 {
