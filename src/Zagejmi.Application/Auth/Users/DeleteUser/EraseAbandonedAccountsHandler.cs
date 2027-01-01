@@ -11,8 +11,8 @@ using Zagejmi.Application.Profiles.Abstractions;
 namespace Zagejmi.Application.Auth.Users.DeleteUser;
 
 /// <summary>
-///     Finishes account deletions that stopped halfway, and removes messages of deleted accounts once their orders are
-///     closed. Runs periodically.
+///     Finishes account deletions that stopped halfway, removes messages of deleted accounts once their orders are closed
+///     and deletes pictures that are still left. Runs periodically.
 /// </summary>
 public sealed partial class EraseAbandonedAccountsHandler
 {
@@ -61,9 +61,9 @@ public sealed partial class EraseAbandonedAccountsHandler
         int erased = await this.EraseAbandonedAsync(cancellationToken);
 
         // Messages of a finished or reported order stay as evidence until it is closed, even when their author is gone.
-        await this.messageRepository.RemoveFromClosedAsync(
-            await this.profileEraser.GetErasedProfileIdsAsync(cancellationToken),
-            cancellationToken);
+        IReadOnlyList<Guid> erasedProfiles = await this.profileEraser.GetErasedProfileIdsAsync(cancellationToken);
+        await this.messageRepository.RemoveFromClosedAsync(erasedProfiles, cancellationToken);
+        await this.eraser.DeleteUnusedPicturesAsync(erasedProfiles, cancellationToken);
         return erased;
     }
 

@@ -84,6 +84,15 @@ public sealed class ProfileEraser : IProfileEraser
     }
 
     /// <inheritdoc />
+    public async Task<IReadOnlyList<Guid>> GetUnusedPicturesAsync(
+        IReadOnlyCollection<Guid> pictureIds,
+        CancellationToken cancellationToken = default)
+    {
+        await using ProfilesContext context = await this.contextFactory.CreateDbContextAsync(cancellationToken);
+        return await WithoutUsedAsync(context, [.. pictureIds], cancellationToken);
+    }
+
+    /// <inheritdoc />
     public async Task<IReadOnlyList<Guid>> GetAbandonedUserIdsAsync(
         DateTimeOffset createdBefore,
         int take,

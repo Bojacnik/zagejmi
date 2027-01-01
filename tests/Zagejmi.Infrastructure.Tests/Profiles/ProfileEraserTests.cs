@@ -171,6 +171,11 @@ public sealed class ProfileEraserTests : IAsyncLifetime
         IReadOnlyList<Guid> unused = await this.Eraser.EraseAsync(userId, Start, Ct);
 
         Assert.Equal(new[] { own, ownService }.Order(), unused.Order());
+
+        // The same rule for pictures the profile no longer showed.
+        Guid replaced = Guid.CreateVersion7();
+        Assert.Equal([replaced], await this.Eraser.GetUnusedPicturesAsync([shared, replaced, sharedWithService], Ct));
+        Assert.Empty(await this.Eraser.GetUnusedPicturesAsync([], Ct));
     }
 
     [Fact]
@@ -198,6 +203,20 @@ public sealed class ProfileEraserTests : IAsyncLifetime
 
         await using ProfilesContext context = this.factory!.CreateDbContext();
         Assert.Equal(Start, (await context.Customers.SingleAsync(c => c.Id == customer.Id, Ct)).ErasedAt);
+    }
+
+    [Fact]
+    public async Task Change_that_was_running_cannot_bring_the_data_back()
+    {
+        ProfileRepository profiles = this.CreateProfiles();
+        Guid userId = Guid.CreateVersion7();
+        (CustomerProfile customer, PlayerProfile player) = await AddBothAsync(profiles, userId, "jana");
+
+        await this.Eraser.EraseAsync(userId, Start, Ct);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => profiles.UpdateCustomerAsync(customer, Ct));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => profiles.UpdatePlayerAsync(player, Ct));
+
+        Assert.False(await profiles.IsDisplayNameTakenAsync("jana", Ct));
     }
 
     [Fact]

@@ -87,12 +87,13 @@ Požadavky používají stavy definované v [README](./README.md).
 - Uživatel smaže účet sám dole v `/profile/settings`. Stačí heslo, smazání je okamžité a nejde vrátit.
 - Předem vidí, kolik objednávek se zruší a o kolik Goinů přijde. Ztrátu koupených, vydělaných a čekajících Goinů musí
   potvrdit, v API taky. Samotný bonus potvrzení nevyžaduje. Otevřená výplata smazání zablokuje.
-- Zmizí jméno, e-mail, heslo, popis, služby, fotky, odběry, recenze a doporučení, které dostal, a vzkazy u uzavřených
-  objednávek. Fotka zůstane, jen když stejný soubor používá i někdo jiný.
+- Zmizí jméno, e-mail, heslo, popis, služby, fotky (i dřív vyměněné), odběry, recenze a doporučení, které dostal,
+  a vzkazy u uzavřených objednávek. Fotka zůstane, jen když stejný soubor používá i někdo jiný.
 - Recenze a doporučení, které napsal, zůstanou s podpisem „Smazaný účet“. Objednávky, pohyby Goinů a platby zůstanou
   bez jména.
 - Všechna zařízení se odhlásí: API hned, otevřená stránka do minuty. Na smazanou adresu přijde potvrzení.
-- Nedokončené smazání dokončí úloha na pozadí (při startu a pak každou hodinu). Stejná úloha vyčistí i účty smazané dřív.
+- Zavření stránky rozběhnuté smazání nezastaví. Nedokončené smazání dokončí úloha na pozadí (při startu a pak každou
+  hodinu). Stejná úloha vyčistí i účty smazané dřív.
 - Ze schránky, která už dostala bonus za registraci, zůstane jen otisk, aby bonus nešel vybrat znovu.
 
 ## 5. E-mailová infrastruktura

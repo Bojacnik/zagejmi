@@ -320,8 +320,9 @@ public sealed class ProfileRepository : IProfileRepository
     {
         await using ProfilesContext context = await this.contextFactory.CreateDbContextAsync(cancellationToken);
 
+        // An erased profile stays erased, even when the change started before the account was deleted.
         int updated = await context.Customers
-            .Where(x => x.Id == profile.Id)
+            .Where(x => x.Id == profile.Id && x.ErasedAt == null)
             .ExecuteUpdateAsync(
                 x => x
                     .SetProperty(r => r.DisplayName, profile.DisplayName)
@@ -340,7 +341,7 @@ public sealed class ProfileRepository : IProfileRepository
         await using ProfilesContext context = await this.contextFactory.CreateDbContextAsync(cancellationToken);
 
         int updated = await context.Players
-            .Where(x => x.Id == profile.Id)
+            .Where(x => x.Id == profile.Id && x.ErasedAt == null)
             .ExecuteUpdateAsync(
                 x => x
                     .SetProperty(r => r.DisplayName, profile.DisplayName)

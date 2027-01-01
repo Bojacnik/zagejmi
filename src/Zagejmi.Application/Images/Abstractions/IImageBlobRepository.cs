@@ -21,12 +21,13 @@ public interface IImageBlobRepository
     Task<ImageBlob?> GetByBlobKeyAsync(string blobKey, CancellationToken ct = default);
 
     /// <summary>
-    ///     Looks up existing blobs by a prefix of their blob keys, returning all matching blobs.
+    ///     Finds everything uploaded for the given profiles, also pictures they replaced since; the storage folder of a
+    ///     profile is <c>profiles/{profileId}</c>.
     /// </summary>
-    /// <param name="prefix">The prefix to match blob keys against.</param>
+    /// <param name="profileIds">The profiles.</param>
     /// <param name="ct">The cancellation token.</param>
-    /// <returns>A list of image blobs whose keys start with the specified prefix.</returns>
-    Task<IReadOnlyList<ImageBlob>> GetByBlobKeyPrefixAsync(string prefix, CancellationToken ct = default);
+    /// <returns>The IDs of the pictures.</returns>
+    Task<IReadOnlyList<Guid>> GetIdsByProfilesAsync(IReadOnlyCollection<Guid> profileIds, CancellationToken ct = default);
 
     /// <summary>
     ///     Looks up an existing blob by its unique identifier.

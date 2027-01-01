@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -12,6 +13,7 @@ using Zagejmi.Application.Orders;
 using Zagejmi.Application.Orders.Abstractions;
 using Zagejmi.Application.Orders.Messages;
 using Zagejmi.Domain.Auth;
+using Zagejmi.Domain.Images;
 using Zagejmi.Domain.Orders;
 using Zagejmi.Domain.Profiles.Customers;
 using Zagejmi.Domain.Wallets;
@@ -114,12 +116,90 @@ public sealed class AccountDeletionTests
     {
         Setup s = new();
         s.World.ProfileEraser.Left[s.User.Id] = [s.World.Pictures.Add()];
-        s.World.Pictures.Fail = true;
+        s.World.Pictures.Failure = new IOException("The storage is away.");
 
         Assert.True((await s.Delete(forfeit: false)).IsSuccess);
 
         // The row still says where the file is.
         Assert.Single(s.World.Pictures.Rows);
+    }
+
+    [Fact]
+    public async Task Replaced_pictures_go_away_unless_somebody_else_shows_them()
+    {
+        Setup s = new();
+        s.World.Pictures.Add(s.Customer.Id);
+        Guid shared = s.World.Pictures.Add(s.Customer.Id);
+        Guid foreign = s.World.Pictures.Add();
+        s.World.ProfileEraser.Used.Add(shared);
+
+        Assert.True((await s.Delete(forfeit: false)).IsSuccess);
+
+        Assert.Equal(new[] { shared, foreign }.Order(), s.World.Pictures.Rows.Keys.Order());
+    }
+
+    [Fact]
+    public async Task Job_deletes_pictures_left_by_an_outage()
+    {
+        Setup s = new();
+        s.World.Pictures.Add(s.Customer.Id);
+        s.World.Pictures.Failure = new IOException("The storage is away.");
+        Assert.True((await s.Delete(forfeit: false)).IsSuccess);
+        Assert.Single(s.World.Pictures.Rows);
+
+        s.World.Pictures.Failure = null;
+        await s.Job.Handle(Ct);
+
+        Assert.Empty(s.World.Pictures.Rows);
+        Assert.Empty(s.World.Pictures.Files);
+    }
+
+    [Fact]
+    public async Task Storage_that_does_not_answer_does_not_stop_the_job()
+    {
+        Setup s = new();
+        s.World.ProfileEraser.Left[s.User.Id] = [s.World.Pictures.Add()];
+        s.World.Users.Items.Remove(s.User);
+        s.AgeProfiles(TimeSpan.FromDays(1));
+        s.World.Pictures.Failure = new TaskCanceledException();
+
+        Assert.Equal(1, await s.Job.Handle(Ct));
+
+        Assert.Single(s.World.Pictures.Rows);
+    }
+
+    [Fact]
+    public async Task Stopping_the_job_never_leaves_a_row_without_its_file()
+    {
+        Setup s = new();
+        s.World.ProfileEraser.Left[s.User.Id] = [s.World.Pictures.Add(s.Customer.Id), s.World.Pictures.Add(s.Customer.Id)];
+        s.World.Users.Items.Remove(s.User);
+        s.AgeProfiles(TimeSpan.FromDays(1));
+        using CancellationTokenSource stopping = new();
+        s.World.Pictures.FileDeleted = stopping.Cancel;
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => s.Job.Handle(stopping.Token));
+
+        ImageBlob left = Assert.Single(s.World.Pictures.Rows.Values);
+        Assert.Equal([left.BlobKey], s.World.Pictures.Files);
+
+        s.World.Pictures.FileDeleted = null;
+        await s.Job.Handle(Ct);
+        Assert.Empty(s.World.Pictures.Rows);
+    }
+
+    [Fact]
+    public async Task Closing_the_page_does_not_stop_a_started_deletion()
+    {
+        Setup s = new();
+        s.World.AddOrder(s.Customer.Id, Guid.CreateVersion7(), complete: false);
+        using CancellationTokenSource page = new();
+        s.World.Users.BeforeRemove = page.CancelAsync;
+
+        Assert.True((await s.Delete(forfeit: false, cancellationToken: page.Token)).IsSuccess);
+
+        Assert.DoesNotContain(s.User, s.World.Users.Items);
+        Assert.Single(s.World.Email.Sent);
     }
 
     [Fact]
@@ -290,8 +370,8 @@ public sealed class AccountDeletionTests
         public async Task<AccountDeletionSummary> Summary() =>
             (await new GetAccountDeletionHandler(this.World.Users, this.World.DeletionCheck()).Handle(this.User.Id, Ct)).Value;
 
-        public Task<Result> Delete(bool forfeit, string password = "heslo123") =>
+        public Task<Result> Delete(bool forfeit, string password = "heslo123", CancellationToken? cancellationToken = null) =>
             this.World.DeleteUser()
-                .Handle(new DeleteUserCommand { Id = this.User.Id, Password = password, ForfeitGoins = forfeit }, Ct);
+                .Handle(new DeleteUserCommand { Id = this.User.Id, Password = password, ForfeitGoins = forfeit }, cancellationToken ?? Ct);
     }
 }

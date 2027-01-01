@@ -88,6 +88,7 @@ else
     private string password = string.Empty;
     private bool forfeit;
     private bool isBusy;
+    private bool isDisposed;
 
     /// <summary>Gets or sets the signed-in user.</summary>
     [Parameter]
@@ -128,6 +129,11 @@ else
             Result result = await DeleteUserHandler.Handle(
                 new DeleteUserCommand { Id = UserId, Password = password, ForfeitGoins = forfeit && summary!.LosesGoins },
                 disposed.Token);
+            if (isDisposed)
+            {
+                return;
+            }
+
             if (result.IsSuccess)
             {
                 // Forgets the token in the browser and continues to the home page.
@@ -151,6 +157,7 @@ else
 
     public void Dispose()
     {
+        isDisposed = true;
         disposed.Cancel();
         disposed.Dispose();
     }

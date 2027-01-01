@@ -22,6 +22,8 @@ namespace Zagejmi.Application.Auth.Users.DeleteUser;
 /// </summary>
 public sealed partial class AccountEraser
 {
+    private static readonly TimeSpan PictureTimeout = TimeSpan.FromSeconds(30);
+
     private readonly IProfileEraser profileEraser;
     private readonly IProfileRepository profileRepository;
     private readonly IOrderMessageRepository messageRepository;
@@ -89,26 +91,62 @@ public sealed partial class AccountEraser
 
         // Messages go first: the erased profile marks the account as finished, so a failure before it is tried again.
         await this.messageRepository.RemoveFromClosedAsync(profileIds, cancellationToken);
-        foreach (Guid pictureId in await this.profileEraser.EraseAsync(userId, now, cancellationToken))
+        IReadOnlyList<Guid> left = await this.profileEraser.EraseAsync(userId, now, cancellationToken);
+        await this.DeletePicturesAsync(left, cancellationToken);
+        await this.DeleteUnusedPicturesAsync(profileIds, cancellationToken);
+    }
+
+    /// <summary>
+    ///     Deletes everything uploaded for erased profiles that nobody else shows: pictures they replaced long ago and
+    ///     pictures an earlier attempt could not delete.
+    /// </summary>
+    /// <param name="erasedProfileIds">The erased profiles.</param>
+    /// <param name="cancellationToken">A token to stop before the next picture.</param>
+    /// <returns>A task that completes when the pictures were tried.</returns>
+    public async Task DeleteUnusedPicturesAsync(
+        IReadOnlyCollection<Guid> erasedProfileIds,
+        CancellationToken cancellationToken = default)
+    {
+        IReadOnlyList<Guid> uploaded = await this.imageBlobRepository.GetIdsByProfilesAsync(erasedProfileIds, cancellationToken);
+        await this.DeletePicturesAsync(
+            await this.profileEraser.GetUnusedPicturesAsync(uploaded, cancellationToken),
+            cancellationToken);
+    }
+
+    private async Task DeletePicturesAsync(IReadOnlyList<Guid> pictureIds, CancellationToken cancellationToken)
+    {
+        foreach (Guid pictureId in pictureIds)
         {
-            await this.DeletePictureAsync(pictureId, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                await this.DeletePictureAsync(pictureId);
+            }
+            catch (OperationCanceledException ex)
+            {
+                // The storage does not answer; the job tries all of them again.
+                this.LogPictureLeft(ex, pictureId);
+                return;
+            }
+            catch (Exception ex)
+            {
+                this.LogPictureLeft(ex, pictureId);
+            }
         }
     }
 
-    private async Task DeletePictureAsync(Guid pictureId, CancellationToken cancellationToken)
+    /// <summary>
+    ///     Deletes one picture. Not cancellable by the caller: a row without its file would be handed to the next person who
+    ///     uploads the same picture.
+    /// </summary>
+    private async Task DeletePictureAsync(Guid pictureId)
     {
-        try
+        using CancellationTokenSource timeout = new(PictureTimeout);
+        if (await this.imageBlobRepository.GetByIdAsync(pictureId, timeout.Token) is ImageBlob blob)
         {
-            if (await this.imageBlobRepository.GetByIdAsync(pictureId, cancellationToken) is ImageBlob blob)
-            {
-                // The row is the only way to find the file, so it goes last.
-                await this.imageStorage.DeleteAsync(blob.BlobKey, cancellationToken);
-                await this.imageBlobRepository.DeleteAsync(pictureId, cancellationToken);
-            }
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            this.LogPictureLeft(ex, pictureId);
+            // The row is the only way to find the file, so it goes last.
+            await this.imageStorage.DeleteAsync(blob.BlobKey, timeout.Token);
+            await this.imageBlobRepository.DeleteAsync(pictureId, CancellationToken.None);
         }
     }
 

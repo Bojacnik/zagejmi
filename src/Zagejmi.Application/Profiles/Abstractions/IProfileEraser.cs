@@ -20,6 +20,17 @@ public interface IProfileEraser
     Task<IReadOnlyList<Guid>> EraseAsync(Guid userId, DateTimeOffset now, CancellationToken cancellationToken = default);
 
     /// <summary>
+    ///     Keeps only the pictures that no profile or service uses. Identical pictures are stored once, so a picture uploaded
+    ///     by one user may be shown by another.
+    /// </summary>
+    /// <param name="pictureIds">The pictures to check.</param>
+    /// <param name="cancellationToken">A token to cancel the operation.</param>
+    /// <returns>The unused ones.</returns>
+    Task<IReadOnlyList<Guid>> GetUnusedPicturesAsync(
+        IReadOnlyCollection<Guid> pictureIds,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     ///     Finds owners whose user is gone while a profile still holds their data.
     /// </summary>
     /// <param name="createdBefore">Skips newer profiles; their registration may still be running.</param>

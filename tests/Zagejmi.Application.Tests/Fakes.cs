@@ -214,6 +214,9 @@ internal sealed class FakeProfileEraser(FakeUserRepository users, FakeProfileRep
     /// <summary>Gets the pictures each user leaves behind.</summary>
     public Dictionary<Guid, IReadOnlyList<Guid>> Left { get; } = [];
 
+    /// <summary>Gets the pictures somebody still shows.</summary>
+    public HashSet<Guid> Used { get; } = [];
+
     /// <summary>Gets the users whose erasing fails.</summary>
     public HashSet<Guid> Failing { get; } = [];
 
@@ -227,6 +230,11 @@ internal sealed class FakeProfileEraser(FakeUserRepository users, FakeProfileRep
         this.Erased.Add(userId);
         return Task.FromResult(this.Left.GetValueOrDefault(userId, []));
     }
+
+    public Task<IReadOnlyList<Guid>> GetUnusedPicturesAsync(
+        IReadOnlyCollection<Guid> pictureIds,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<Guid>>([.. pictureIds.Where(id => !this.Used.Contains(id))]);
 
     public Task<IReadOnlyList<Guid>> GetAbandonedUserIdsAsync(
         DateTimeOffset createdBefore,
@@ -257,16 +265,22 @@ internal sealed class FakePictures : IImageStorage, IImageBlobRepository
 
     public HashSet<string> Files { get; } = [];
 
-    /// <summary>Gets or sets a value indicating whether the storage is down.</summary>
-    public bool Fail { get; set; }
+    /// <summary>Gets or sets what the storage answers while it is down.</summary>
+    public Exception? Failure { get; set; }
 
-    public Guid Add()
+    /// <summary>Gets or sets what runs right after a file was deleted.</summary>
+    public Action? FileDeleted { get; set; }
+
+    /// <summary>
+    ///     Adds a picture uploaded for a profile.
+    /// </summary>
+    public Guid Add(Guid? profileId = null)
     {
         Guid id = Guid.CreateVersion7();
         ImageBlob blob = new()
         {
             Id = id,
-            BlobKey = $"profiles/{id}.webp",
+            BlobKey = $"profiles/{profileId ?? Guid.CreateVersion7()}/{id}.webp",
             ContentType = "image/webp",
             SizeBytes = 1,
             Width = 1,
@@ -281,17 +295,20 @@ internal sealed class FakePictures : IImageStorage, IImageBlobRepository
 
     public Task DeleteAsync(string key, CancellationToken cancellationToken)
     {
-        if (this.Fail)
+        cancellationToken.ThrowIfCancellationRequested();
+        if (this.Failure is { } failure)
         {
-            throw new IOException("The storage is away.");
+            throw failure;
         }
 
         this.Files.Remove(key);
+        this.FileDeleted?.Invoke();
         return Task.CompletedTask;
     }
 
     public Task DeleteAsync(Guid id, CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         this.Rows.Remove(id);
         return Task.CompletedTask;
     }
@@ -309,8 +326,13 @@ internal sealed class FakePictures : IImageStorage, IImageBlobRepository
 
     public Task<ImageBlob?> GetByBlobKeyAsync(string blobKey, CancellationToken ct = default) => throw new NotSupportedException();
 
-    public Task<IReadOnlyList<ImageBlob>> GetByBlobKeyPrefixAsync(string prefix, CancellationToken ct = default) =>
-        throw new NotSupportedException();
+    public Task<IReadOnlyList<Guid>> GetIdsByProfilesAsync(IReadOnlyCollection<Guid> profileIds, CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyList<Guid>>(
+        [
+            .. this.Rows.Values
+                .Where(r => profileIds.Any(id => r.BlobKey.StartsWith($"profiles/{id}/", StringComparison.Ordinal)))
+                .Select(r => r.Id),
+        ]);
 
     public Task<ImageBlob?> GetBySha256HashAsync(string sha256Hash, CancellationToken ct = default) =>
         throw new NotSupportedException();
@@ -355,6 +377,7 @@ internal sealed class FakeUserRepository : IUserRepository
             await faster();
         }
 
+        cancellationToken.ThrowIfCancellationRequested();
         this.Items.RemoveAll(u => u.Id == entityId);
     }
 
@@ -866,6 +889,7 @@ internal sealed class FakeOrderRepository : IOrderRepository, IOrderNoticeReposi
         DateTimeOffset? refundedBonusUsableUntil,
         CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         if (this.Stored[order.Id].Status != previousStatus)
         {
             return OrderWriteOutcome.StateChanged;

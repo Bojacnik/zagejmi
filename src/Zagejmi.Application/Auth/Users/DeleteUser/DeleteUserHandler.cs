@@ -120,16 +120,16 @@ public sealed partial class DeleteUserHandler : IHandlerRequest<DeleteUserComman
             return Result.Failure(refused);
         }
 
-        Result refunded = await this.CancelOpenOrdersAsync(user.Id, cancellationToken);
+        // Not cancellable from here on: a closed page must not leave cancelled orders with a living account.
+        Result refunded = await this.CancelOpenOrdersAsync(user.Id);
         if (refunded.IsFailure)
         {
             return refunded;
         }
 
-        await this.userRepository.RemoveAsync(user.Id, cancellationToken);
+        await this.userRepository.RemoveAsync(user.Id, CancellationToken.None);
         try
         {
-            // Not cancellable: the account is already gone, so the user cannot come back to finish this.
             await this.eraser.EraseAsync(user.Id, CancellationToken.None);
         }
         catch (Exception ex)
@@ -199,25 +199,25 @@ public sealed partial class DeleteUserHandler : IHandlerRequest<DeleteUserComman
         }
     }
 
-    private async Task<Result> CancelOpenOrdersAsync(Guid userId, CancellationToken cancellationToken)
+    private async Task<Result> CancelOpenOrdersAsync(Guid userId)
     {
         List<Guid> profileIds = [];
-        if (await this.profileRepository.GetCustomerByUserIdAsync(userId, cancellationToken) is { } customer)
+        if (await this.profileRepository.GetCustomerByUserIdAsync(userId, CancellationToken.None) is { } customer)
         {
             profileIds.Add(customer.Id);
         }
 
-        if (await this.profileRepository.GetPlayerByUserIdAsync(userId, cancellationToken) is { } player)
+        if (await this.profileRepository.GetPlayerByUserIdAsync(userId, CancellationToken.None) is { } player)
         {
             profileIds.Add(player.Id);
         }
 
-        foreach (Order order in await this.orderRepository.GetOpenAsync(profileIds, cancellationToken))
+        foreach (Order order in await this.orderRepository.GetOpenAsync(profileIds, CancellationToken.None))
         {
             DateTimeOffset now = this.clock.GetUtcNow();
             OrderStatus previous = order.Status;
             Order.MoneyMove move = order.CancelForDeletedAccount(now);
-            OrderWriteOutcome outcome = await this.orderMoney.SaveAsync(order, previous, move, now, cancellationToken);
+            OrderWriteOutcome outcome = await this.orderMoney.SaveAsync(order, previous, move, now, CancellationToken.None);
             if (outcome != OrderWriteOutcome.Saved)
             {
                 // The other side acted at the same moment. The account stays; trying again picks up where this ended.
