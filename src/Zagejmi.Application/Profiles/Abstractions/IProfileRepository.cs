@@ -49,6 +49,14 @@ public interface IProfileRepository
     Task<bool> IsDisplayNameTakenAsync(string displayName, CancellationToken cancellationToken = default);
 
     /// <summary>
+    ///     Gets the users with a customer or player profile of this name; upper and lower case do not matter.
+    /// </summary>
+    /// <param name="displayName">The whole display name.</param>
+    /// <param name="cancellationToken">A token to cancel the operation.</param>
+    /// <returns>The user IDs, each once.</returns>
+    Task<IReadOnlyList<Guid>> GetOwnersByDisplayNameAsync(string displayName, CancellationToken cancellationToken = default);
+
+    /// <summary>
     ///     Adds a customer profile.
     /// </summary>
     /// <param name="profile">The profile to add.</param>

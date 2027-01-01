@@ -164,6 +164,8 @@ public static class Program
         builder.Services.AddScoped<BanCompleter>();
         builder.Services.AddScoped<BanUserHandler>();
         builder.Services.AddScoped<FinishBansHandler>();
+        builder.Services.AddScoped<FindAccountsHandler>();
+        builder.Services.AddScoped<GetBanPreviewHandler>();
         builder.Services.AddScoped<LoginUserHandler>();
         builder.Services.AddScoped<LogoutUserHandler>();
         builder.Services.AddScoped<SetDefaultProfileHandler>();

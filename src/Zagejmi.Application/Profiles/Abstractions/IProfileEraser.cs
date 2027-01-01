@@ -28,6 +28,14 @@ public interface IProfileEraser
     Task DeleteWrittenReviewsAsync(Guid userId, CancellationToken cancellationToken = default);
 
     /// <summary>
+    ///     Counts what <see cref="DeleteWrittenReviewsAsync" /> would delete.
+    /// </summary>
+    /// <param name="userId">The user who owned the profiles.</param>
+    /// <param name="cancellationToken">A token to cancel the operation.</param>
+    /// <returns>The number of recommendations and service reviews.</returns>
+    Task<int> CountWrittenReviewsAsync(Guid userId, CancellationToken cancellationToken = default);
+
+    /// <summary>
     ///     Keeps only the pictures that no profile or service uses. Identical pictures are stored once, so a picture uploaded
     ///     by one user may be shown by another.
     /// </summary>

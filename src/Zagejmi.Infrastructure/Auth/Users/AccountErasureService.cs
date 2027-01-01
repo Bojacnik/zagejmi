@@ -13,8 +13,8 @@ using Zagejmi.Application.Auth.Users.DeleteUser;
 namespace Zagejmi.Infrastructure.Auth.Users;
 
 /// <summary>
-///     Finishes interrupted account deletions, and hides addresses stored with the sign-up bonus by older versions, when the
-///     application starts and then every hour.
+///     Finishes interrupted bans and account deletions, and hides addresses stored with the sign-up bonus by older versions,
+///     when the application starts and then every hour.
 /// </summary>
 public sealed partial class AccountErasureService : BackgroundService
 {

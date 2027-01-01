@@ -235,6 +235,12 @@ internal sealed class FakeProfileEraser(FakeUserRepository users, FakeProfileRep
         return Task.CompletedTask;
     }
 
+    /// <summary>Gets how many reviews each user wrote.</summary>
+    public Dictionary<Guid, int> Written { get; } = [];
+
+    public Task<int> CountWrittenReviewsAsync(Guid userId, CancellationToken cancellationToken = default) =>
+        Task.FromResult(this.Written.GetValueOrDefault(userId));
+
     /// <summary>Gets the pictures somebody still shows.</summary>
     public HashSet<Guid> Used { get; } = [];
 
@@ -532,6 +538,13 @@ internal sealed class FakeProfileRepository : IProfileRepository
     public Task<PlayerProfile?> GetPlayerByIdAsync(Guid profileId, CancellationToken cancellationToken = default) =>
         Task.FromResult(this.Players.FirstOrDefault(p => p.Id == profileId));
 
+    public Task<IReadOnlyList<Guid>> GetOwnersByDisplayNameAsync(string displayName, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<Guid>>(
+        [
+            .. this.Customers.Where(c => Same(c.DisplayName, displayName)).Select(c => c.UserId)
+                .Union(this.Players.Where(p => Same(p.DisplayName, displayName)).Select(p => p.UserId)),
+        ]);
+
     public Task<bool> IsDisplayNameTakenAsync(string displayName, CancellationToken cancellationToken = default) =>
         throw new NotSupportedException();
 
@@ -586,6 +599,8 @@ internal sealed class FakeProfileRepository : IProfileRepository
 
     public Task DeletePlayerServiceAsync(Guid serviceId, CancellationToken cancellationToken = default) =>
         throw new NotSupportedException();
+
+    private static bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 }
 
 /// <summary>
