@@ -97,7 +97,7 @@ public sealed class OrderHandlerTests
         Guid orderId = (await s.Place(s.Service.Id, message: "Můj Discord")).Value;
         await s.Write(s.PlayerUser, orderId, OrderRole.Player, "Díky");
 
-        Assert.True((await s.Delete(s.CustomerUser, "heslo123")).IsSuccess);
+        Assert.True((await s.Delete(s.CustomerUser, "heslo123", forfeit: true)).IsSuccess);
         Assert.Equal("Díky", Assert.Single(s.Orders.Messages).Text);
     }
 
@@ -382,7 +382,7 @@ public sealed class OrderHandlerTests
         await s.Act(s.PlayerUser, finished, OrderAction.Finish, OrderOutcome.Delivered);
         User leaving = customerLeaves ? s.CustomerUser : s.PlayerUser;
 
-        Assert.True((await s.Delete(leaving, "heslo123", forfeit: !customerLeaves)).IsSuccess);
+        Assert.True((await s.Delete(leaving, "heslo123", forfeit: true)).IsSuccess);
 
         Assert.DoesNotContain(leaving, s.World.Users.Items);
         foreach (Guid id in new[] { pending, active })
@@ -596,18 +596,8 @@ public sealed class OrderHandlerTests
                 .Handle(new SendOrderMessageCommand(user.Id, orderId, from, text), Ct);
 
         public Task<Result> Delete(User user, string password, bool forfeit = false) =>
-            new DeleteUserHandler(
-                    this.World.Users,
-                    this.World.Profiles,
-                    this.Orders,
-                    this.Orders,
-                    this.Money,
-                    this.World.Wallets,
-                    this.World.Payouts,
-                    new FakePasswordHasher(),
-                    this.World.RateLimiter,
-                    this.World.Clock)
-                .Handle(new DeleteUserCommand { Id = user.Id, Password = password, ForfeitEarnings = forfeit }, Ct);
+            this.World.DeleteUser(this.Orders)
+                .Handle(new DeleteUserCommand { Id = user.Id, Password = password, ForfeitGoins = forfeit }, Ct);
 
         public Task<Result> Resolve(User user, Guid orderId, bool forCustomer) =>
             this.ResolveHandler.Handle(new ResolveDisputeCommand(user.Id, orderId, forCustomer), Ct);

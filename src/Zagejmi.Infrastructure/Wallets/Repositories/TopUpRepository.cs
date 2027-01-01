@@ -144,6 +144,15 @@ public sealed class TopUpRepository : ITopUpRepository
             cancellationToken);
     }
 
+    /// <inheritdoc />
+    public async Task<long> GetOpenTotalAsync(Guid customerProfileId, CancellationToken cancellationToken = default)
+    {
+        await using WalletsContext context = await this.contextFactory.CreateDbContextAsync(cancellationToken);
+        return await context.TopUps
+            .Where(t => t.CustomerProfileId == customerProfileId && t.Status == TopUpStatus.Open)
+            .SumAsync(t => t.Goins, cancellationToken);
+    }
+
     private static TopUpRecord ToRecord(TopUp topUp) => new()
     {
         Id = topUp.Id,

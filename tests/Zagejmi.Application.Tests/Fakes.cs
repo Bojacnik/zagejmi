@@ -12,6 +12,7 @@ using Zagejmi.Application.Auth.Passwords;
 using Zagejmi.Application.Auth.RateLimiting;
 using Zagejmi.Application.Auth.Tokens;
 using Zagejmi.Application.Auth.Users.Abstractions;
+using Zagejmi.Application.Auth.Users.DeleteUser;
 using Zagejmi.Application.Auth.Users.EmailVerification;
 using Zagejmi.Application.Mail.Abstractions;
 using Zagejmi.Application.Orders;
@@ -120,6 +121,26 @@ internal sealed class TestWorld
     public AuthRateLimitOptions RateLimitOptions { get; } = new();
 
     public AuthRateLimiter RateLimiter => new(this.Attempts, this.ClientAddress, Options.Create(this.RateLimitOptions));
+
+    public AccountDeletionCheck DeletionCheck(FakeOrderRepository? ownOrders = null) =>
+        new(this.Profiles, ownOrders ?? this.Orders, this.Wallets, this.TopUps, this.Payouts);
+
+    public DeleteUserHandler DeleteUser(FakeOrderRepository? ownOrders = null)
+    {
+        FakeOrderRepository stored = ownOrders ?? this.Orders;
+        return new DeleteUserHandler(
+            this.Users,
+            this.Profiles,
+            stored,
+            stored,
+            new OrderMoney(stored, this.Wallets, Options.Create(new OrderOptions())),
+            this.Wallets,
+            this.Payouts,
+            this.DeletionCheck(stored),
+            new FakePasswordHasher(),
+            this.RateLimiter,
+            this.Clock);
+    }
 
     /// <summary>
     ///     Adds a user with a customer profile; the password is always "heslo123".
@@ -775,11 +796,12 @@ internal sealed class FakeOrderRepository : IOrderRepository, IOrderNoticeReposi
         Task.FromResult<IReadOnlyList<Order>>(
             [.. this.Stored.Values.Where(s => s.Status == OrderStatus.Disputed).OrderBy(s => s.DisputedAt).Select(Order.Restore)]);
 
-    public Task<IReadOnlyList<Order>> GetUnpaidAsync(Guid playerProfileId, CancellationToken cancellationToken = default) =>
+    public Task<IReadOnlyList<Order>> GetUnsettledAsync(IReadOnlyCollection<Guid> profileIds, CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<Order>>(
         [
             .. this.Stored.Values
-                .Where(s => s.PlayerProfileId == playerProfileId && s.Status is (OrderStatus.Finished or OrderStatus.Disputed))
+                .Where(s => (profileIds.Contains(s.CustomerProfileId) || profileIds.Contains(s.PlayerProfileId))
+                            && s.Status is (OrderStatus.Finished or OrderStatus.Disputed))
                 .Select(Order.Restore),
         ]);
 

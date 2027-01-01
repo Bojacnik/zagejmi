@@ -74,6 +74,11 @@ internal sealed class FakeTopUpRepository(FakeWalletRepository wallets) : ITopUp
         Task.FromResult<IReadOnlyList<TopUp>>(
             [.. this.Stored.Values.Where(t => t.Debt > 0 && (customerProfileId is null || t.CustomerProfileId == customerProfileId))]);
 
+    public Task<long> GetOpenTotalAsync(Guid customerProfileId, CancellationToken cancellationToken = default) =>
+        Task.FromResult(this.Stored.Values
+            .Where(t => t.CustomerProfileId == customerProfileId && t.Status == TopUpStatus.Open)
+            .Sum(t => t.Goins));
+
     public Task<int> CountStartedAsync(Guid customerProfileId, DateTimeOffset since, CancellationToken cancellationToken = default) =>
         Task.FromResult(this.Stored.Values.Count(t => t.CustomerProfileId == customerProfileId && t.CreatedAt >= since));
 }

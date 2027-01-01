@@ -73,4 +73,12 @@ public interface ITopUpRepository
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The count.</returns>
     Task<int> CountStartedAsync(Guid customerProfileId, DateTimeOffset since, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    ///     Gets how many Goins the customer's started top-ups may still bring.
+    /// </summary>
+    /// <param name="customerProfileId">The customer profile.</param>
+    /// <param name="cancellationToken">A token to cancel the operation.</param>
+    /// <returns>The sum of Goins in top-ups that are neither paid nor expired.</returns>
+    Task<long> GetOpenTotalAsync(Guid customerProfileId, CancellationToken cancellationToken = default);
 }

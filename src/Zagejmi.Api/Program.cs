@@ -154,6 +154,8 @@ public static class Program
 
         // Application use-case handlers
         builder.Services.AddScoped<CreateUserHandler>();
+        builder.Services.AddScoped<AccountDeletionCheck>();
+        builder.Services.AddScoped<GetAccountDeletionHandler>();
         builder.Services.AddScoped<DeleteUserHandler>();
         builder.Services.AddScoped<LoginUserHandler>();
         builder.Services.AddScoped<LogoutUserHandler>();
