@@ -24,6 +24,8 @@ public class CreateUserHandler : IHandlerRequest<CreateUserCommand, Result<Guid>
     /// </summary>
     private readonly IUserRepository userRepository;
 
+    private readonly IAccountBanRepository banRepository;
+
     /// <summary>
     ///     The password hasher used to hash the plain text password before it is stored.
     /// </summary>
@@ -48,18 +50,21 @@ public class CreateUserHandler : IHandlerRequest<CreateUserCommand, Result<Guid>
     ///     Initializes a new instance of the <see cref="CreateUserHandler" /> class with the specified user repository.
     /// </summary>
     /// <param name="userRepository">The user repository used for creating and managing user entities.</param>
+    /// <param name="banRepository">Knows the mailboxes of banned accounts.</param>
     /// <param name="passwordHasher">The password hasher.</param>
     /// <param name="profileRepository">The profile repository.</param>
     /// <param name="mailer">Issues and sends the email verification link.</param>
     /// <param name="rateLimiter">Limits registrations and verification emails.</param>
     public CreateUserHandler(
         IUserRepository userRepository,
+        IAccountBanRepository banRepository,
         IPasswordHasher passwordHasher,
         IProfileRepository profileRepository,
         EmailVerificationMailer mailer,
         AuthRateLimiter rateLimiter)
     {
         this.userRepository = userRepository;
+        this.banRepository = banRepository;
         this.passwordHasher = passwordHasher;
         this.profileRepository = profileRepository;
         this.mailer = mailer;
@@ -126,7 +131,10 @@ public class CreateUserHandler : IHandlerRequest<CreateUserCommand, Result<Guid>
             return Result<Guid>.Failure(tooManyEmails);
         }
 
-        if (await this.userRepository.IsUserNameOrEmailTakenAsync(userName, email, cancellationToken))
+        // A ban removes the user and blocks the mailbox at once, so asking in this order always finds one of them. The
+        // answer is the same on purpose: it does not tell that the mailbox is banned.
+        if (await this.userRepository.IsUserNameOrEmailTakenAsync(userName, email, cancellationToken)
+            || await this.banRepository.IsEmailBannedAsync(CanonicalEmail.For(email), cancellationToken))
         {
             return Result<Guid>.Failure(ErrorDetail.Conflict(
                 "User.AlreadyExists",

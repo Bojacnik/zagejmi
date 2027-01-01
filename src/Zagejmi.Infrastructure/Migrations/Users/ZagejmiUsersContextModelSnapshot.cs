@@ -16,7 +16,7 @@ partial class ZagejmiUsersContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261215164932_AddCaseInsensitiveIdentityAndBonusClaims";
+    public override string LastMigrationId => "20270101101649_AddAccountBans";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -27,6 +27,39 @@ partial class ZagejmiUsersContextModelSnapshot : ModelSnapshot
             .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
         NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
+
+        modelBuilder.Entity("Zagejmi.Infrastructure.Auth.Users.Records.AccountBanRecord", b =>
+            {
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("BannedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("BannedBy")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("EmailFingerprint")
+                    .HasMaxLength(128)
+                    .HasColumnType("character varying(128)");
+
+                b.Property<DateTimeOffset?>("FinishedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("Reason")
+                    .IsRequired()
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)");
+
+                b.HasKey("UserId");
+
+                b.HasIndex("BannedAt")
+                    .HasFilter("\"FinishedAt\" IS NULL");
+
+                b.HasIndex("EmailFingerprint");
+
+                b.ToTable("AccountBans", "users");
+            });
 
         modelBuilder.Entity("Zagejmi.Infrastructure.Auth.Users.Records.SignUpBonusClaimRecord", b =>
             {

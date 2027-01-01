@@ -62,6 +62,8 @@ internal sealed class TestWorld
 
     public FakeUserRepository Users { get; } = new();
 
+    public FakeBans Bans => this.bans ??= new FakeBans(this.Users);
+
     public FakeProfileRepository Profiles { get; } = new();
 
     public FakeProfileEraser ProfileEraser => this.profileEraser ??= new FakeProfileEraser(this.Users, this.Profiles);
@@ -110,6 +112,8 @@ internal sealed class TestWorld
     public FakeTokenService Tokens { get; } = new();
 
     public IOptions<WalletOptions> WalletOptions { get; }
+
+    private FakeBans? bans;
 
     private FakeProfileEraser? profileEraser;
 
@@ -411,6 +415,60 @@ internal sealed class FakeUserRepository : IUserRepository
     private static bool Same(string a, string b)
     {
         return string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+    }
+}
+
+/// <summary>
+///     Bans in memory; like the real table, storing one removes the user.
+/// </summary>
+internal sealed class FakeBans(FakeUserRepository users) : IAccountBanRepository
+{
+    public Dictionary<Guid, AccountBan> Items { get; } = [];
+
+    public HashSet<string> Mailboxes { get; } = [];
+
+    public HashSet<Guid> Finished { get; } = [];
+
+    /// <summary>Gets or sets what runs once right before the next ban is stored.</summary>
+    public Action? BeforeBan { get; set; }
+
+    public Task<AccountBan?> TryBanAsync(AccountBan ban, string? canonicalEmail, CancellationToken cancellationToken = default)
+    {
+        this.BeforeBan?.Invoke();
+        this.BeforeBan = null;
+        string? mailbox = canonicalEmail ?? users.SignUpBonusClaims.Where(c => c.Value == ban.UserId).Select(c => c.Key).FirstOrDefault();
+        AccountBan stored = ban with { BlocksEmail = mailbox is not null };
+        if (!this.Items.TryAdd(ban.UserId, stored))
+        {
+            return Task.FromResult<AccountBan?>(null);
+        }
+
+        if (mailbox is not null)
+        {
+            this.Mailboxes.Add(mailbox);
+        }
+
+        users.Items.RemoveAll(u => u.Id == ban.UserId);
+        return Task.FromResult<AccountBan?>(stored);
+    }
+
+    public Task<AccountBan?> GetAsync(Guid userId, CancellationToken cancellationToken = default) =>
+        Task.FromResult(this.Items.GetValueOrDefault(userId));
+
+    public Task<bool> IsEmailBannedAsync(string canonicalEmail, CancellationToken cancellationToken = default) =>
+        Task.FromResult(this.Mailboxes.Contains(canonicalEmail));
+
+    public Task<bool> CanBlockDeletedAsync(Guid userId, CancellationToken cancellationToken = default) =>
+        Task.FromResult(users.SignUpBonusClaims.ContainsValue(userId));
+
+    public Task<IReadOnlyList<Guid>> GetUnfinishedAsync(int take, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<Guid>>(
+            [.. this.Items.Values.OrderBy(b => b.BannedAt).Select(b => b.UserId).Where(id => !this.Finished.Contains(id)).Take(take)]);
+
+    public Task FinishAsync(Guid userId, DateTimeOffset now, CancellationToken cancellationToken = default)
+    {
+        this.Finished.Add(userId);
+        return Task.CompletedTask;
     }
 }
 

@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 
+using Zagejmi.Domain.Auth;
 using Zagejmi.Infrastructure.Auth.Users.Records;
 
 namespace Zagejmi.Infrastructure.Auth.Users.Ctx;
@@ -30,6 +31,11 @@ public class ZagejmiUsersContext : DbContext
     ///     Gets the DbSet of sign-up bonus claims, one per canonical email.
     /// </summary>
     public DbSet<SignUpBonusClaimRecord> SignUpBonusClaims => this.Set<SignUpBonusClaimRecord>();
+
+    /// <summary>
+    ///     Gets the DbSet of account bans.
+    /// </summary>
+    public DbSet<AccountBanRecord> AccountBans => this.Set<AccountBanRecord>();
 
     /// <summary>
     ///     Configures the model for the DbContext, including the necessary configurations for the user entities.
@@ -86,6 +92,24 @@ public class ZagejmiUsersContext : DbContext
             entity.Property(e => e.CanonicalEmail)
                 .HasMaxLength(320);
             entity.HasIndex(e => e.UserId);
+        });
+
+        modelBuilder.Entity<AccountBanRecord>(entity =>
+        {
+            entity.HasKey(e => e.UserId);
+            entity.Property(e => e.UserId)
+                .ValueGeneratedNever();
+            entity.Property(e => e.EmailFingerprint)
+                .HasMaxLength(128);
+
+            // Not unique: one person can have had several accounts with one mailbox.
+            entity.HasIndex(e => e.EmailFingerprint);
+            entity.Property(e => e.Reason)
+                .HasMaxLength(AccountBan.ReasonMaxLength);
+
+            // The job looks only for unfinished bans.
+            entity.HasIndex(e => e.BannedAt)
+                .HasFilter("\"FinishedAt\" IS NULL");
         });
 
         base.OnModelCreating(modelBuilder);
