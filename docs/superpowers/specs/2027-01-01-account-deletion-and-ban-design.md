@@ -1,6 +1,6 @@
 # Smazání účtu a zákaz účtu
 
-**Stav:** návrh ke schválení, 2027-01-01. **Blueprint:** LEGAL-004, ORDER-001, ORDER-003. **Navazuje na:** výplaty (PR #63).
+**Stav:** schváleno 2027-01-01. **Blueprint:** LEGAL-004, ORDER-001, ORDER-003. **Navazuje na:** výplaty (PR #63).
 
 ## Proč
 Účet jde smazat jen přes API a zmizí při tom jen přihlášení. Profily, služby a fotky zůstanou uložené a fotky jdou dál
