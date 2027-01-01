@@ -10,6 +10,7 @@ using Zagejmi.Application.Abstractions;
 using Zagejmi.Application.Auth.Passwords;
 using Zagejmi.Application.Auth.RateLimiting;
 using Zagejmi.Application.Auth.Users.Abstractions;
+using Zagejmi.Application.Mail.Abstractions;
 using Zagejmi.Application.Orders;
 using Zagejmi.Application.Orders.Abstractions;
 using Zagejmi.Application.Profiles.Abstractions;
@@ -24,6 +25,7 @@ namespace Zagejmi.Application.Auth.Users.DeleteUser;
 ///     cancelled and refunded first. Finished orders keep running without the account: the customer confirms or the
 ///     deadline passes, and an admin decides reported ones. An open payout blocks the deletion, and a user with bought
 ///     or earned Goins, or with Goins that may still arrive, has to confirm losing them.
+///     Once the user is gone nothing can fail any more: the background job finishes what did not work.
 /// </summary>
 public sealed partial class DeleteUserHandler : IHandlerRequest<DeleteUserCommand, Result>
 {
@@ -47,6 +49,7 @@ public sealed partial class DeleteUserHandler : IHandlerRequest<DeleteUserComman
     private readonly OrderMoney orderMoney;
     private readonly AccountDeletionCheck deletionCheck;
     private readonly AccountEraser eraser;
+    private readonly IEmailSender emailSender;
     private readonly IPasswordHasher passwordHasher;
     private readonly AuthRateLimiter rateLimiter;
     private readonly TimeProvider clock;
@@ -61,6 +64,7 @@ public sealed partial class DeleteUserHandler : IHandlerRequest<DeleteUserComman
     /// <param name="orderMoney">Stores the cancellations with their refunds.</param>
     /// <param name="deletionCheck">Counts what the user loses.</param>
     /// <param name="eraser">Removes what the user leaves behind.</param>
+    /// <param name="emailSender">Sends the confirmation.</param>
     /// <param name="passwordHasher">The password hasher.</param>
     /// <param name="rateLimiter">Limits password guesses, together with sign-in attempts.</param>
     /// <param name="clock">The clock.</param>
@@ -72,6 +76,7 @@ public sealed partial class DeleteUserHandler : IHandlerRequest<DeleteUserComman
         OrderMoney orderMoney,
         AccountDeletionCheck deletionCheck,
         AccountEraser eraser,
+        IEmailSender emailSender,
         IPasswordHasher passwordHasher,
         AuthRateLimiter rateLimiter,
         TimeProvider clock,
@@ -83,6 +88,7 @@ public sealed partial class DeleteUserHandler : IHandlerRequest<DeleteUserComman
         this.orderMoney = orderMoney;
         this.deletionCheck = deletionCheck;
         this.eraser = eraser;
+        this.emailSender = emailSender;
         this.passwordHasher = passwordHasher;
         this.rateLimiter = rateLimiter;
         this.clock = clock;
@@ -131,6 +137,8 @@ public sealed partial class DeleteUserHandler : IHandlerRequest<DeleteUserComman
             this.LogEraseFailed(ex, user.Id);
         }
 
+        await this.SendConfirmationAsync(user);
+
         return Result.Success();
     }
 
@@ -168,6 +176,29 @@ public sealed partial class DeleteUserHandler : IHandlerRequest<DeleteUserComman
             ErrorType.Conflict);
     }
 
+    private async Task SendConfirmationAsync(User user)
+    {
+        const string html =
+            """
+            <p>Ahoj,</p>
+            <p>tvůj účet na Zagejmi je smazaný i s profily, službami a fotkami. Přihlásit se k němu už nejde.</p>
+            <p>Pokud jsi o smazání nežádal(a) ty, někdo jiný znal tvoje heslo. Změň si ho všude, kde používáš stejné.</p>
+            <p style="color:#666666;font-size:13px">Tohle je poslední e-mail k tomuto účtu. Neodpovídej na něj.</p>
+            """;
+        try
+        {
+            await this.emailSender.SendEmailAsync(
+                user.AuthCredentials.Email,
+                "Účet je smazaný",
+                html,
+                CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            this.LogEmailFailed(ex, user.Id);
+        }
+    }
+
     private async Task<Result> CancelOpenOrdersAsync(Guid userId, CancellationToken cancellationToken)
     {
         List<Guid> profileIds = [];
@@ -196,6 +227,9 @@ public sealed partial class DeleteUserHandler : IHandlerRequest<DeleteUserComman
 
         return Result.Success();
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Sending the confirmation to deleted user {UserId} failed.")]
+    private partial void LogEmailFailed(Exception exception, Guid userId);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Erasing the data of deleted user {UserId} failed.")]
     private partial void LogEraseFailed(Exception exception, Guid userId);

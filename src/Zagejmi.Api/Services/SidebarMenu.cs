@@ -147,6 +147,7 @@ public static class SidebarMenu
         }
 
         links.Add(new SidebarLink("/profile/settings#ghost-mode", "Režim ducha"));
+        links.Add(new SidebarLink("/profile/settings#delete-account", "Smazat účet"));
         return new SidebarGroup("Nastavení", Header(view, Shown(view, context.ActiveProfile)), links);
     }
 

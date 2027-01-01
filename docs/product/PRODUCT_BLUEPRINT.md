@@ -82,6 +82,19 @@ Požadavky používají stavy definované v [README](./README.md).
 - Každý účet má od registrace profil Zákazník; profil Hráč si může kdykoli založit v Profilu.
 - Účet s oběma profily mezi nimi přepíná přepínačem v horní liště a může si nastavit, který je výchozí.
 
+### AUTH-005 – Smazání účtu
+- **Stav:** `EXISTING` (2027-01-01), zákaz účtu administrátorem `CONFIRMED`, zatím neexistuje.
+- Uživatel smaže účet sám dole v `/profile/settings`. Stačí heslo, smazání je okamžité a nejde vrátit.
+- Předem vidí, kolik objednávek se zruší a o kolik Goinů přijde. Ztrátu koupených, vydělaných a čekajících Goinů musí
+  potvrdit, v API taky. Samotný bonus potvrzení nevyžaduje. Otevřená výplata smazání zablokuje.
+- Zmizí jméno, e-mail, heslo, popis, služby, fotky, odběry, recenze a doporučení, které dostal, a vzkazy u uzavřených
+  objednávek. Fotka zůstane, jen když stejný soubor používá i někdo jiný.
+- Recenze a doporučení, které napsal, zůstanou s podpisem „Smazaný účet“. Objednávky, pohyby Goinů a platby zůstanou
+  bez jména.
+- Všechna zařízení se odhlásí: API hned, otevřená stránka do minuty. Na smazanou adresu přijde potvrzení.
+- Nedokončené smazání dokončí úloha na pozadí (při startu a pak každou hodinu). Stejná úloha vyčistí i účty smazané dřív.
+- Ze schránky, která už dostala bonus za registraci, zůstane jen otisk, aby bonus nešel vybrat znovu.
+
 ## 5. E-mailová infrastruktura
 
 ### OPS-001 – Oddělené SMTP prostředí
@@ -410,7 +423,7 @@ Požadavky používají stavy definované v [README](./README.md).
 - **Rozhodnuto (2026-12-24):** objednávka zaplacená jen bonusovými Goiny hráči nic nevyplatí a neodemkne recenzi ani
   doporučení; bonus se po dokončení vrátí do `PromoBudget`. Hráč to vidí, než objednávku přijme, zákazník než zaplatí.
   Objednávky vytvořené dřív doběhnou podle původních podmínek. Aspoň částečně zaplacené objednávky se nemění.
-- **Rozhodnuto (2026-12-24):** při smazání účtu (vyžaduje heslo) se čekající a probíhající objednávky na obou stranách
+- **Rozhodnuto (2026-12-24):** při smazání účtu (AUTH-005) se čekající a probíhající objednávky na obou stranách
   zruší a vrátí zákazníkovi. Ukončené doběhnou (potvrzení nebo lhůta), nahlášené rozhodne administrátor.
 - Souběžné akce (např. přijetí vs. zrušení) nemohou vyhrát obě; změna stavu a pohyb Goinů se ukládají naráz.
 

@@ -156,6 +156,7 @@ internal sealed class TestWorld
             new OrderMoney(stored, this.Wallets, Options.Create(new OrderOptions())),
             this.DeletionCheck(stored),
             this.Eraser(stored),
+            this.Email,
             new FakePasswordHasher(),
             this.RateLimiter,
             this.Clock,

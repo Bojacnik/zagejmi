@@ -194,6 +194,30 @@ public sealed class AccountDeletionTests
         Assert.Equal([answer], s.World.Orders.Messages);
     }
 
+    [Fact]
+    public async Task Deleted_user_gets_an_email()
+    {
+        Setup s = new();
+
+        Assert.Equal("User.InvalidPassword", (await s.Delete(forfeit: false, password: "spatne")).Error?.Code);
+        Assert.Empty(s.World.Email.Sent);
+
+        Assert.True((await s.Delete(forfeit: false)).IsSuccess);
+        (string to, string subject, _) = Assert.Single(s.World.Email.Sent);
+        Assert.Equal(("jana@example.test", "Účet je smazaný"), (to, subject));
+    }
+
+    [Fact]
+    public async Task Failing_email_does_not_undo_the_deletion()
+    {
+        Setup s = new();
+        s.World.Email.Fail = true;
+
+        Assert.True((await s.Delete(forfeit: false)).IsSuccess);
+        Assert.DoesNotContain(s.User, s.World.Users.Items);
+        Assert.Equal([s.User.Id], s.World.ProfileEraser.Erased);
+    }
+
     private sealed class Setup
     {
         public Setup()
@@ -266,8 +290,8 @@ public sealed class AccountDeletionTests
         public async Task<AccountDeletionSummary> Summary() =>
             (await new GetAccountDeletionHandler(this.World.Users, this.World.DeletionCheck()).Handle(this.User.Id, Ct)).Value;
 
-        public Task<Result> Delete(bool forfeit) =>
+        public Task<Result> Delete(bool forfeit, string password = "heslo123") =>
             this.World.DeleteUser()
-                .Handle(new DeleteUserCommand { Id = this.User.Id, Password = "heslo123", ForfeitGoins = forfeit }, Ct);
+                .Handle(new DeleteUserCommand { Id = this.User.Id, Password = password, ForfeitGoins = forfeit }, Ct);
     }
 }

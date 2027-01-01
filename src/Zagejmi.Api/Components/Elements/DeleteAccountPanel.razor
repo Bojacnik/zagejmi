@@ -1,0 +1,157 @@
+@using System.Threading
+@using Zagejmi.Api.Localization
+@using Zagejmi.Application.Auth.Users.DeleteUser
+@using Zagejmi.Domain.Auth
+@using Zagejmi.Shared
+@implements IDisposable
+
+@inject GetAccountDeletionHandler GetAccountDeletionHandler
+@inject DeleteUserHandler DeleteUserHandler
+@inject NavigationManager NavigationManager
+
+@*
+    Deleting one's own account for good: what it costs right now, the password and, when Goins worth money are lost, an
+    explicit confirmation. The handler checks the same rules again.
+*@
+
+@if (summary is null)
+{
+    <p class="mt-4 text-text-muted">@(loadError ?? "Načítáme…")</p>
+}
+else if (summary.HasOpenPayout)
+{
+    <p class="mt-4 text-text-default">
+        Čeká ti výplata na účet. Účet půjde smazat, až bude vyřízená nebo až ji zrušíš v
+        <a href="/wallet" class="font-semibold text-accent-300 underline hover:text-accent-200">peněžence</a>.
+    </p>
+}
+else
+{
+    <ul class="mt-4 list-disc space-y-1 pl-5 text-text-default">
+        @if (summary.OpenOrders > 0)
+        {
+            <li>Zrušíme otevřené objednávky (@summary.OpenOrders) a Goiny za ně vrátíme zákazníkovi.</li>
+        }
+        @if (summary.PaidGoins > 0)
+        {
+            <li>Přijdeš o koupené Goiny: <strong>@CzechLabels.Goins(summary.PaidGoins)</strong>.</li>
+        }
+        @if (summary.Earnings > 0)
+        {
+            <li>Přijdeš o výdělek: <strong>@CzechLabels.Goins(summary.Earnings)</strong>.</li>
+        }
+        @if (summary.PendingGoins > 0)
+        {
+            <li>Už nedostaneš Goiny, které ještě čekají na potvrzení: <strong>@CzechLabels.Goins(summary.PendingGoins)</strong>.</li>
+        }
+        @if (summary.BonusGoins > 0)
+        {
+            <li>Propadne ti bonus: @CzechLabels.Goins(summary.BonusGoins).</li>
+        }
+        <li>
+            Smažeme tvoje profily, služby a fotky. Recenze, které jsi @(Gender == GrammaticalGender.Feminine ? "napsala" : "napsal"),
+            zůstanou bez jména.
+        </li>
+        <li>Objednávky a pohyby Goinů si necháme kvůli účetnictví, taky bez jména.</li>
+    </ul>
+
+    <form class="mt-5 max-w-md space-y-4" @onsubmit="DeleteAsync">
+        <div>
+            <label for="delete-password" class="text-sm font-semibold text-text-default">Heslo k Zagejmi</label>
+            <input id="delete-password" type="password" required autocomplete="current-password" @bind="password"
+                   class="mt-1 h-11 w-full rounded-xl border border-accent-800/70 bg-primary-950 px-3 text-text-default"/>
+        </div>
+        @if (summary.LosesGoins)
+        {
+            <label class="flex min-h-11 items-center gap-3 text-text-default">
+                <input type="checkbox" required @bind="forfeit" class="h-5 w-5 shrink-0"/>
+                Rozumím, že o Goiny přijdu
+            </label>
+        }
+        <button type="submit" disabled="@isBusy"
+                class="inline-flex min-h-11 items-center rounded-full bg-red-700 px-6 font-bold text-white transition-colors hover:bg-red-600 disabled:opacity-50">
+            @(isBusy ? "Mažeme…" : "Smazat účet natrvalo")
+        </button>
+    </form>
+}
+
+@if (actionError is not null)
+{
+    <p class="mt-4 text-sm text-red-400" role="alert">@actionError</p>
+}
+
+@code {
+    private readonly CancellationTokenSource disposed = new();
+    private AccountDeletionSummary? summary;
+    private string? loadError;
+    private string? actionError;
+    private string password = string.Empty;
+    private bool forfeit;
+    private bool isBusy;
+
+    /// <summary>Gets or sets the signed-in user.</summary>
+    [Parameter]
+    [EditorRequired]
+    public Guid UserId { get; set; }
+
+    /// <summary>Gets or sets how the texts address the user.</summary>
+    [Parameter]
+    public GrammaticalGender Gender { get; set; }
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            Result<AccountDeletionSummary> result = await GetAccountDeletionHandler.Handle(UserId, disposed.Token);
+            summary = result.IsSuccess ? result.Value : null;
+            loadError = result.Error?.Message;
+        }
+        catch (OperationCanceledException)
+        {
+            // The page was left while loading.
+        }
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (isBusy)
+        {
+            return;
+        }
+
+        isBusy = true;
+        actionError = null;
+        try
+        {
+            Result result = await DeleteUserHandler.Handle(
+                new DeleteUserCommand { Id = UserId, Password = password, ForfeitGoins = forfeit && summary!.LosesGoins },
+                disposed.Token);
+            if (result.IsSuccess)
+            {
+                // Forgets the token in the browser and continues to the home page.
+                NavigationManager.NavigateTo("/logout", true);
+                return;
+            }
+
+            // The amounts may have changed since the page was opened; the password stays filled in.
+            actionError = result.Error!.Message;
+            await LoadAsync();
+        }
+        catch (OperationCanceledException)
+        {
+            // The page was left while deleting.
+        }
+        finally
+        {
+            isBusy = false;
+        }
+    }
+
+    public void Dispose()
+    {
+        disposed.Cancel();
+        disposed.Dispose();
+    }
+}

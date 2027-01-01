@@ -232,6 +232,9 @@ aplikace mezitím běží dál. Teprve když se to povede, zastaví `api`, přej
 `zagejmi_pre_restore_<čas>`, `zagejmi_restore` na `zagejmi` a `api` znovu spustí. Když cokoli selže, databáze zůstane,
 jak byla. Starou databázi po kontrole smažte (příkaz vypíše skript), dokud tam je, zabírá místo.
 
+Když si uživatel smaže účet, jeho údaje zůstanou ve starších dumpech až 8 týdnů. Obnova z takového dumpu účet vrátí,
+proto ho po ní smažte znovu.
+
 Z kopie mimo server (třeba na novém serveru, kde už běží `docker compose up -d` s původním `.env`):
 
 ```bash
