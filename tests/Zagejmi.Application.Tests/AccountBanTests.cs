@@ -239,6 +239,51 @@ public sealed class AccountBanTests
         Assert.Contains("&lt;b&gt;x&lt;/b&gt;<br>", Assert.Single(s.World.Email.Sent).Body, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task Job_finishes_an_interrupted_ban()
+    {
+        Setup s = new();
+        Order order = await s.PayOrderAsync(50);
+        await s.StoreBanAsync(s.User);
+
+        Assert.Equal(1, await s.Job.Handle(Ct));
+
+        Assert.Equal(OrderStatus.Cancelled, s.World.Orders.Stored[order.Id].Status);
+        Assert.Equal([s.User.Id], s.World.ProfileEraser.Erased);
+        Assert.Contains(s.User.Id, s.World.ProfileEraser.ReviewsDeleted);
+        Assert.Equal(0, await s.Job.Handle(Ct));
+    }
+
+    [Fact]
+    public async Task One_failing_ban_does_not_stop_the_others()
+    {
+        Setup s = new();
+        User petr = s.World.AddUser("petr", verified: true).User;
+        await s.StoreBanAsync(s.User);
+        await s.StoreBanAsync(petr);
+        s.World.ProfileEraser.Failing.Add(s.User.Id);
+
+        Assert.Equal(1, await s.Job.Handle(Ct));
+        Assert.Equal([s.User.Id], await s.World.Bans.GetUnfinishedAsync(10, Ct));
+    }
+
+    [Fact]
+    public async Task Failing_bans_do_not_block_newer_ones()
+    {
+        Setup s = new();
+        for (int i = 0; i < 60; i++)
+        {
+            User user = s.World.AddUser($"uzivatel{i}", verified: true).User;
+            await s.StoreBanAsync(user);
+            if (i < 50)
+            {
+                s.World.ProfileEraser.Failing.Add(user.Id);
+            }
+        }
+
+        Assert.Equal(10, await s.Job.Handle(Ct));
+    }
+
     private static Task<Result<Guid>> Register(TestWorld world, string userName, string email) =>
         new CreateUserHandler(world.Users, world.Bans, new FakePasswordHasher(), world.Profiles, world.Mailer, world.RateLimiter)
             .Handle(
@@ -271,6 +316,15 @@ public sealed class AccountBanTests
             this.World.Email,
             this.World.Clock,
             NullLogger<BanUserHandler>.Instance);
+
+        public FinishBansHandler Job => new(this.World.Bans, this.World.BanCompleter(), NullLogger<FinishBansHandler>.Instance);
+
+        /// <summary>
+        ///     Leaves the ban as if the application stopped right after storing it.
+        /// </summary>
+        public async Task StoreBanAsync(User user) =>
+            await this.World.Bans.TryBanAsync(
+                new AccountBan(user.Id, this.Admin.Id, "Podvod", this.World.Clock.GetUtcNow(), false), user.AuthCredentials.Email, Ct);
 
         public Task<Result<BanOutcome>> Ban(User? admin = null, User? target = null, string? reason = "Podvod") =>
             this.Handler.Handle(new BanUserCommand((admin ?? this.Admin).Id, (target ?? this.User).Id, reason), Ct);

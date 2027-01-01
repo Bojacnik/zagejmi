@@ -163,6 +163,7 @@ public static class Program
         builder.Services.AddScoped<BanRules>();
         builder.Services.AddScoped<BanCompleter>();
         builder.Services.AddScoped<BanUserHandler>();
+        builder.Services.AddScoped<FinishBansHandler>();
         builder.Services.AddScoped<LoginUserHandler>();
         builder.Services.AddScoped<LogoutUserHandler>();
         builder.Services.AddScoped<SetDefaultProfileHandler>();
