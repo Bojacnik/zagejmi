@@ -94,6 +94,7 @@ public static class SidebarMenu
         if (isAdmin)
         {
             links.Add(new SidebarLink("/admin/orders", "Nahlášené objednávky", Is(path, "/admin/orders")));
+            links.Add(new SidebarLink("/admin/payouts", "Výplaty hráčům", Is(path, "/admin/payouts")));
         }
 
         return new SidebarGroup("Objednávky", null, links);

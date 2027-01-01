@@ -20,7 +20,7 @@ public sealed class SidebarMenuTests
 
     private static readonly string[] TopicUris =
     [
-        "/orders", "/orders/incoming", "/admin/orders",
+        "/orders", "/orders/incoming", "/admin/orders", "/admin/payouts",
         "/wallet", "/profile", "/profile?type=Player", "/profile/settings",
     ];
 
@@ -97,7 +97,7 @@ public sealed class SidebarMenuTests
 
         string[] roots = uri switch
         {
-            _ when uri.StartsWith("/orders", StringComparison.Ordinal) || uri.StartsWith("/admin/orders", StringComparison.Ordinal) => ["/orders", "/admin/orders"],
+            _ when uri.StartsWith("/orders", StringComparison.Ordinal) || uri.StartsWith("/admin/", StringComparison.Ordinal) => ["/orders", "/admin/orders", "/admin/payouts"],
             _ when uri.StartsWith("/wallet", StringComparison.Ordinal) => ["/wallet"],
             _ => ["/profile"],
         };
@@ -106,6 +106,16 @@ public sealed class SidebarMenuTests
         {
             Assert.Contains(roots, root => link.Href.StartsWith(root, StringComparison.Ordinal));
         }
+    }
+
+    [Fact]
+    public void Only_admins_get_the_payouts_link()
+    {
+        SidebarGroup admin = SidebarMenu.For(Ctx("/admin/payouts", admin: true))!;
+        Assert.Contains("/admin/payouts", admin.Links.Select(l => l.Href));
+        Assert.Equal(["Výplaty hráčům"], Active(admin));
+
+        Assert.DoesNotContain("/admin/payouts", SidebarMenu.For(Ctx("/orders"))!.Links.Select(l => l.Href));
     }
 
     [Fact]

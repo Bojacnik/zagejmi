@@ -16,7 +16,7 @@ partial class WalletsContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261225191530_AddTopUps";
+    public override string LastMigrationId => "20270101001017_AddPayoutEmailRetries";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -392,6 +392,83 @@ partial class WalletsContextModelSnapshot : ModelSnapshot
                         t.HasCheckConstraint("CK_Orders_Amounts", "\"Total\" >= 0 AND \"Fee\" >= 0 AND \"Fee\" <= \"Total\"");
 
                         t.HasCheckConstraint("CK_Orders_Quantity", "\"Quantity\" BETWEEN 1 AND 10");
+                    });
+            });
+
+        modelBuilder.Entity("Zagejmi.Infrastructure.Wallets.Records.PayoutRecord", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("AccountEnding")
+                    .IsRequired()
+                    .HasMaxLength(4)
+                    .HasColumnType("character varying(4)");
+
+                b.Property<DateTimeOffset?>("ClosedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<long>("FromBonus")
+                    .HasColumnType("bigint");
+
+                b.Property<long>("Goins")
+                    .HasColumnType("bigint");
+
+                b.Property<Guid?>("HandledByUserId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("NotifiedStatus")
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
+
+                b.Property<DateTimeOffset?>("NotifyAfter")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<int>("NotifyFailures")
+                    .HasColumnType("integer");
+
+                var number = b.Property<long>("Number")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("bigint");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(number);
+
+                b.Property<Guid>("PlayerProfileId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("ProtectedAccount")
+                    .HasColumnType("text");
+
+                b.Property<string>("RejectReason")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
+
+                b.Property<int>("Version")
+                    .IsConcurrencyToken()
+                    .HasColumnType("integer");
+
+                b.HasKey("Id");
+
+                b.HasIndex("Number")
+                    .IsUnique();
+
+                b.HasIndex("PlayerProfileId", "CreatedAt");
+
+                b.HasIndex(new[] { "PlayerProfileId" }, "IX_Payouts_Open")
+                    .IsUnique()
+                    .HasFilter("\"Status\" IN ('Requested', 'Sending')");
+
+                b.ToTable("Payouts", "wallets", t =>
+                    {
+                        t.HasCheckConstraint("CK_Payouts_Amounts", "\"Goins\" >= 500 AND \"FromBonus\" BETWEEN 0 AND \"Goins\"");
                     });
             });
 

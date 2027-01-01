@@ -1,0 +1,247 @@
+@page "/admin/payouts"
+@using System.Security.Claims
+@using System.Threading
+@using Microsoft.AspNetCore.Authorization
+@using Zagejmi.Api.Localization
+@using Zagejmi.Application.Wallets.Payouts
+@using Zagejmi.Domain.Wallets
+@using Zagejmi.Shared
+@rendermode InteractiveServer
+@attribute [Authorize]
+@implements IDisposable
+
+@inject GetOpenPayoutsHandler GetOpenPayoutsHandler
+@inject DecidePayoutHandler DecidePayoutHandler
+
+@*
+    Admin: payouts of players (PAY-002). Starting one locks it for the player and shows the bank account; the admin then
+    sends the money in their bank and confirms it here. Admins are the users in the Admin:Emails setting.
+*@
+
+<PageTitle>Výplaty hráčům – Zagejmi</PageTitle>
+
+<div class="space-y-6">
+    <header>
+        <h1 class="text-3xl font-bold text-text-default">Výplaty hráčům</h1>
+        <p class="mt-1 text-text-muted">Nejdřív klikni na Začít vyplácet, pak pošli peníze z banky a nakonec potvrď Odesláno.</p>
+    </header>
+
+    @if (errorMessage is not null)
+    {
+        <p class="rounded-lg bg-red-900/20 border border-red-500/40 text-red-300 p-4" role="alert">@errorMessage</p>
+    }
+    else if (payouts is null)
+    {
+        <p class="text-text-muted">Načítáme…</p>
+    }
+    else
+    {
+        @if (actionError is not null)
+        {
+            <p class="rounded-lg bg-red-900/20 border border-red-500/40 text-red-300 p-4" role="alert">@actionError</p>
+        }
+
+        @if (payouts.Count == 0)
+        {
+            <p class="text-text-muted">Žádná výplata teď nečeká na vyřízení.</p>
+        }
+
+        @foreach (AdminPayoutView item in payouts)
+        {
+            Payout payout = item.Payout;
+            <article @key="payout.Id" class="space-y-4 rounded-xl border border-accent-700/50 bg-primary-900 p-6">
+                <div class="flex flex-wrap items-start justify-between gap-4">
+                    <div class="min-w-0">
+                        <h2 class="break-words text-lg font-semibold text-text-default">@item.PlayerName</h2>
+                        <p class="text-sm text-text-muted">Požádáno @CzechLabels.InPragueTime(payout.CreatedAt).ToString("d. M. yyyy H:mm")</p>
+                    </div>
+                    <div class="sm:text-right">
+                        <p class="text-2xl font-bold text-text-default">@Czk(payout.Goins)</p>
+                        <p class="text-sm @(payout.FromBonus > 0 ? "text-amber-200" : "text-text-muted")">Z toho kryto bonusem @Czk(payout.FromBonus)</p>
+                    </div>
+                </div>
+
+                @if (payout.Status == PayoutStatus.Sending)
+                {
+                    @if (item.OtherAdmin is not null)
+                    {
+                        <p class="break-words text-amber-200">Vyplácí @item.OtherAdmin. Peníze už mohly odejít, neposílej je podruhé.</p>
+                    }
+                    else if (item.Account is { } account)
+                    {
+                        <dl class="grid gap-4 border-t border-white/10 pt-4 sm:grid-cols-3">
+                            <div>
+                                <dt class="text-sm text-text-muted">Číslo účtu</dt>
+                                <dd class="select-all break-words font-semibold text-text-default">@account.Number</dd>
+                            </div>
+                            <div>
+                                <dt class="text-sm text-text-muted">Majitel účtu</dt>
+                                <dd class="select-all break-words font-semibold text-text-default">@account.Holder</dd>
+                            </div>
+                            <div>
+                                <dt class="text-sm text-text-muted">Variabilní symbol</dt>
+                                <dd class="select-all font-semibold text-text-default">@payout.Number</dd>
+                            </div>
+                        </dl>
+                    }
+                    else
+                    {
+                        <p class="text-red-300">Údaje o účtu nejdou přečíst, žádost zamítni.</p>
+                    }
+                }
+
+                @if (confirming is { } c && c.PayoutId == payout.Id)
+                {
+                    @if (c.Decision == PayoutDecision.Reject)
+                    {
+                        <div>
+                            <label for="reject-reason" class="text-sm font-semibold text-text-default">Důvod zamítnutí (hráč ho uvidí)</label>
+                            <textarea id="reject-reason" @bind="reason" @bind:event="oninput" rows="2" maxlength="@Payout.RejectReasonMaxLength"
+                                      class="mt-1 w-full rounded-lg bg-primary-950 border border-accent-800/70 px-3 py-2 text-text-default"></textarea>
+                            @if (payout.Status == PayoutStatus.Sending)
+                            {
+                                <p class="mt-1 text-sm text-amber-200">Zamítni jen tehdy, když peníze z banky neodešly. Goiny se hráči vrátí.</p>
+                            }
+                        </div>
+                    }
+                    else if (c.Decision == PayoutDecision.TakeOver)
+                    {
+                        <p class="text-text-default">Ověř si u administrátora @item.OtherAdmin, jestli peníze už neodešly. Po převzetí výplatu dokončíš ty.</p>
+                    }
+                    else
+                    {
+                        <p class="text-text-default">Odešlo z tvé banky @Czk(payout.Goins)? Potvrzení nejde vrátit.</p>
+                    }
+                    <div class="flex flex-wrap gap-2">
+                        <Primary Disabled="@(isBusy || (c.Decision == PayoutDecision.Reject && string.IsNullOrWhiteSpace(reason)))"
+                                 OnClick="() => DecideAsync(payout.Id, c.Decision)">@ConfirmLabel(c.Decision)</Primary>
+                        <Secondary Disabled="isBusy" OnClick="() => confirming = null">Zpět</Secondary>
+                    </div>
+                }
+                else
+                {
+                    <div class="flex flex-wrap gap-2">
+                        @if (payout.Status == PayoutStatus.Requested)
+                        {
+                            <Primary Disabled="isBusy" OnClick="() => DecideAsync(payout.Id, PayoutDecision.StartSending)">Začít vyplácet</Primary>
+                        }
+                        else if (item.OtherAdmin is not null)
+                        {
+                            <Secondary Disabled="isBusy" OnClick="() => Confirm(payout.Id, PayoutDecision.TakeOver)">Převzít výplatu</Secondary>
+                        }
+                        else if (item.Account is not null)
+                        {
+                            <Primary Disabled="isBusy" OnClick="() => Confirm(payout.Id, PayoutDecision.MarkPaid)">Odesláno</Primary>
+                        }
+                        @if (item.OtherAdmin is null)
+                        {
+                            <Secondary Disabled="isBusy" OnClick="() => Confirm(payout.Id, PayoutDecision.Reject)">Zamítnout</Secondary>
+                        }
+                    </div>
+                }
+            </article>
+        }
+    }
+</div>
+
+@code {
+    private readonly CancellationTokenSource disposed = new();
+    private Guid userId;
+    private IReadOnlyList<AdminPayoutView>? payouts;
+    private (Guid PayoutId, PayoutDecision Decision)? confirming;
+    private string reason = string.Empty;
+    private string? errorMessage;
+    private string? actionError;
+    private bool isBusy;
+
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthenticationState { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (AuthenticationState is null)
+        {
+            return;
+        }
+
+        ClaimsPrincipal user = (await AuthenticationState).User;
+        string? claim = user.FindFirstValue(ClaimTypes.NameIdentifier) ?? user.FindFirstValue("sub");
+        if (!Guid.TryParse(claim, out userId))
+        {
+            errorMessage = "Přihlas se prosím znovu.";
+            return;
+        }
+
+        await ReloadAsync();
+    }
+
+    private async Task ReloadAsync()
+    {
+        try
+        {
+            Result<IReadOnlyList<AdminPayoutView>> result = await GetOpenPayoutsHandler.Handle(userId, disposed.Token);
+            if (result.IsFailure)
+            {
+                errorMessage = result.Error!.Type == ErrorType.Forbidden
+                    ? "Tahle stránka je jen pro administrátory."
+                    : result.Error.Message;
+                return;
+            }
+
+            payouts = result.Value;
+        }
+        catch (OperationCanceledException)
+        {
+            // The page was left while loading.
+        }
+    }
+
+    private void Confirm(Guid payoutId, PayoutDecision decision)
+    {
+        confirming = (payoutId, decision);
+        reason = string.Empty;
+        actionError = null;
+    }
+
+    private async Task DecideAsync(Guid payoutId, PayoutDecision decision)
+    {
+        if (isBusy)
+        {
+            return;
+        }
+
+        isBusy = true;
+        actionError = null;
+        try
+        {
+            Result result = await DecidePayoutHandler.Handle(
+                new DecidePayoutCommand(userId, payoutId, decision, reason), disposed.Token);
+            confirming = null;
+            actionError = result.Error?.Message;
+            await ReloadAsync();
+        }
+        catch (OperationCanceledException)
+        {
+            // The page was left while saving.
+        }
+        finally
+        {
+            isBusy = false;
+        }
+    }
+
+    private static string ConfirmLabel(PayoutDecision decision) => decision switch
+    {
+        PayoutDecision.Reject => "Zamítnout výplatu",
+        PayoutDecision.TakeOver => "Převzít výplatu",
+        _ => "Ano, odesláno",
+    };
+
+    private static string Czk(long goins) => $"{goins:N0} Kč";
+
+    public void Dispose()
+    {
+        disposed.Cancel();
+        disposed.Dispose();
+    }
+}

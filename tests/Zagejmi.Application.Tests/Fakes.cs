@@ -95,6 +95,8 @@ internal sealed class TestWorld
 
     public FakeTopUpRepository TopUps => this.topUps ??= new FakeTopUpRepository(this.Wallets);
 
+    public FakePayoutRepository Payouts => this.payouts ??= new FakePayoutRepository(this.Wallets);
+
     public FakeEmailSender Email { get; } = new();
 
     public FakeTokenService Tokens { get; } = new();
@@ -104,6 +106,8 @@ internal sealed class TestWorld
     private FakeOrderRepository? orders;
 
     private FakeTopUpRepository? topUps;
+
+    private FakePayoutRepository? payouts;
 
     public EmailVerificationMailer Mailer { get; }
 
@@ -164,6 +168,9 @@ internal sealed class FakeUserRepository : IUserRepository
 
     public int Updates { get; private set; }
 
+    /// <summary>Gets or sets what runs once right before the next user is removed.</summary>
+    public Func<Task>? BeforeRemove { get; set; }
+
     public Task<User?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
     {
         return Task.FromResult(this.Items.FirstOrDefault(u => u.Id == id));
@@ -181,10 +188,15 @@ internal sealed class FakeUserRepository : IUserRepository
         return Task.CompletedTask;
     }
 
-    public Task RemoveAsync(Guid entityId, CancellationToken cancellationToken = default)
+    public async Task RemoveAsync(Guid entityId, CancellationToken cancellationToken = default)
     {
+        if (this.BeforeRemove is { } faster)
+        {
+            this.BeforeRemove = null;
+            await faster();
+        }
+
         this.Items.RemoveAll(u => u.Id == entityId);
-        return Task.CompletedTask;
     }
 
     public Dictionary<string, Guid> SignUpBonusClaims { get; } = [];
@@ -328,6 +340,7 @@ internal sealed class FakeWalletRepository : IWalletRepository
         Account.Restore(SystemAccounts.EscrowId, AccountKind.Escrow, null, 0),
         Account.Restore(SystemAccounts.PlatformRevenueId, AccountKind.PlatformRevenue, null, 0),
         Account.Restore(SystemAccounts.TopUpClearingId, AccountKind.TopUpClearing, null, 0),
+        Account.Restore(SystemAccounts.PayoutClearingId, AccountKind.PayoutClearing, null, 0),
     ];
 
     public long Balance(Guid accountId) => this.Accounts.Single(a => a.Id == accountId).Balance;
@@ -761,6 +774,14 @@ internal sealed class FakeOrderRepository : IOrderRepository, IOrderNoticeReposi
     public Task<IReadOnlyList<Order>> GetDisputedAsync(CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<Order>>(
             [.. this.Stored.Values.Where(s => s.Status == OrderStatus.Disputed).OrderBy(s => s.DisputedAt).Select(Order.Restore)]);
+
+    public Task<IReadOnlyList<Order>> GetUnpaidAsync(Guid playerProfileId, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<Order>>(
+        [
+            .. this.Stored.Values
+                .Where(s => s.PlayerProfileId == playerProfileId && s.Status is (OrderStatus.Finished or OrderStatus.Disputed))
+                .Select(Order.Restore),
+        ]);
 
     public Task<IReadOnlyList<Order>> GetOpenAsync(IReadOnlyCollection<Guid> profileIds, CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<Order>>(

@@ -16,6 +16,11 @@ namespace Zagejmi.Infrastructure.Wallets.Ctx;
 /// </summary>
 public class WalletsContext : DbContext
 {
+    /// <summary>
+    ///     The index that allows one open payout per player.
+    /// </summary>
+    internal const string OpenPayoutIndex = "IX_Payouts_Open";
+
     private static readonly DateTimeOffset SystemAccountsCreatedAt = new(2026, 11, 13, 0, 0, 0, TimeSpan.Zero);
 
     /// <summary>
@@ -66,6 +71,11 @@ public class WalletsContext : DbContext
     ///     Gets or sets the purchases of Goins.
     /// </summary>
     public DbSet<TopUpRecord> TopUps { get; set; }
+
+    /// <summary>
+    ///     Gets or sets the bank payouts of players.
+    /// </summary>
+    public DbSet<PayoutRecord> Payouts { get; set; }
 
     /// <summary>
     ///     Configures the model.
@@ -239,6 +249,31 @@ public class WalletsContext : DbContext
             entity.HasIndex(e => e.PaymentId).IsUnique();
             entity.HasIndex(e => e.CreatedAt, "IX_TopUps_Open").HasFilter("\"Status\" = 'Open'");
             entity.HasIndex(e => e.CreatedAt, "IX_TopUps_Debt").HasFilter("\"Returned\" > \"Recovered\"");
+        });
+
+        modelBuilder.Entity<PayoutRecord>(entity =>
+        {
+            entity.ToTable("Payouts", table => table.HasCheckConstraint(
+                "CK_Payouts_Amounts",
+                $"\"Goins\" >= {Payout.MinGoins} AND \"FromBonus\" BETWEEN 0 AND \"Goins\""));
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Id).ValueGeneratedNever();
+            entity.Property(e => e.Number).UseIdentityAlwaysColumn();
+            entity.Property(e => e.AccountEnding).HasMaxLength(4);
+            entity.Property(e => e.Status).HasConversion<string>().HasMaxLength(20);
+            entity.Property(e => e.NotifiedStatus).HasConversion<string>().HasMaxLength(20);
+            entity.Property(e => e.RejectReason).HasMaxLength(Payout.RejectReasonMaxLength);
+
+            // The player may cancel in the same moment an admin starts sending the money.
+            entity.Property(e => e.Version).IsConcurrencyToken();
+
+            entity.HasIndex(e => e.Number).IsUnique();
+            entity.HasIndex(e => new { e.PlayerProfileId, e.CreatedAt });
+
+            // A player has at most one open payout, also when two requests come at once.
+            entity.HasIndex(e => e.PlayerProfileId, OpenPayoutIndex)
+                .IsUnique()
+                .HasFilter("\"Status\" IN ('Requested', 'Sending')");
         });
 
         base.OnModelCreating(modelBuilder);

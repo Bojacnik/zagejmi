@@ -45,4 +45,14 @@ public enum LedgerTransactionType
     ///     Goins given again because the returned payment came back (e.g. a dispute was won).
     /// </summary>
     TopUpRestore,
+
+    /// <summary>
+    ///     A player asked to get earnings on a bank account.
+    /// </summary>
+    Payout,
+
+    /// <summary>
+    ///     Goins returned to the player because the payout was cancelled or refused.
+    /// </summary>
+    PayoutReturn,
 }
