@@ -150,46 +150,8 @@ public sealed class RateLimitingApiTests
             {
                 services.RemoveAll<IHostedService>();
                 services.RemoveAll<IUserRepository>();
-                services.AddSingleton<IUserRepository, NoUsers>();
+                services.AddSingleton<IUserRepository, FakeUsers>();
             });
-        }
-    }
-
-    private sealed class NoUsers : IUserRepository
-    {
-        public Task<User?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
-        {
-            return Task.FromResult<User?>(null);
-        }
-
-        public Task<Guid> AddAsync(User entity, CancellationToken cancellationToken = default)
-        {
-            throw new NotSupportedException();
-        }
-
-        public Task UpdateAsync(User entity, CancellationToken cancellationToken = default)
-        {
-            throw new NotSupportedException();
-        }
-
-        public Task RemoveAsync(Guid entityId, CancellationToken cancellationToken = default)
-        {
-            throw new NotSupportedException();
-        }
-
-        public Task<bool> IsUserNameOrEmailTakenAsync(string userName, string email, CancellationToken cancellationToken = default)
-        {
-            return Task.FromResult(false);
-        }
-
-        public Task<User?> GetByUserNameOrEmailAsync(string userNameOrEmail, CancellationToken cancellationToken = default)
-        {
-            return Task.FromResult<User?>(null);
-        }
-
-        public Task<bool> TryClaimSignUpBonusAsync(Guid userId, string canonicalEmail, CancellationToken cancellationToken = default)
-        {
-            throw new NotSupportedException();
         }
     }
 }

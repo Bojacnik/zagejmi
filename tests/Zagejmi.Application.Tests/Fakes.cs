@@ -331,6 +331,9 @@ internal sealed class FakeUserRepository : IUserRepository
         return Task.FromResult(this.Items.FirstOrDefault(u => u.Id == id));
     }
 
+    public Task<bool> ExistsAsync(Guid id, CancellationToken cancellationToken = default) =>
+        Task.FromResult(this.Items.Any(u => u.Id == id));
+
     public Task<Guid> AddAsync(User entity, CancellationToken cancellationToken = default)
     {
         this.Items.Add(entity);

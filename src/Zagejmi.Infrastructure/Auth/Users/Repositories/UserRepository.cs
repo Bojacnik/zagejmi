@@ -41,6 +41,13 @@ public class UserRepository : IUserRepository
     }
 
     /// <inheritdoc />
+    public async Task<bool> ExistsAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        await using ZagejmiUsersContext context = await this.contextFactory.CreateDbContextAsync(cancellationToken);
+        return await context.Users.AnyAsync(u => u.Id == id, cancellationToken);
+    }
+
+    /// <inheritdoc />
     public async Task<Guid> AddAsync(User entity, CancellationToken cancellationToken = default)
     {
         await using ZagejmiUsersContext context = await this.contextFactory.CreateDbContextAsync(cancellationToken);

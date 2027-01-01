@@ -13,6 +13,14 @@ namespace Zagejmi.Application.Auth.Users.Abstractions;
 public interface IUserRepository : IBasicRepository<User, Guid>
 {
     /// <summary>
+    ///     Checks whether the user still has an account. Called for every request with an access token.
+    /// </summary>
+    /// <param name="id">The user.</param>
+    /// <param name="cancellationToken">A token to cancel the operation.</param>
+    /// <returns><see langword="false" /> once the account is deleted.</returns>
+    Task<bool> ExistsAsync(Guid id, CancellationToken cancellationToken = default);
+
+    /// <summary>
     ///     Checks whether the user name or the email is already used by anyone, as a user name or as an email
     ///     (case-insensitive). The cross check keeps a user name from shadowing someone's email at login.
     /// </summary>

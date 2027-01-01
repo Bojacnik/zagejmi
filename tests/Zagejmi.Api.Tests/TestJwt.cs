@@ -11,6 +11,8 @@ using Microsoft.IdentityModel.Tokens;
 
 using Zagejmi.Api.Services;
 using Zagejmi.Application.Auth.Tokens;
+using Zagejmi.Application.Auth.Users.Abstractions;
+using Zagejmi.Domain.Auth;
 
 namespace Zagejmi.Api.Tests;
 
@@ -73,9 +75,9 @@ internal static class TestJwt
         return $"{parts[0]}.{forged.Split('.')[1]}.{parts[2]}";
     }
 
-    public static AccessTokenValidator Validator(IAccessTokenRevocations revocations)
+    public static AccessTokenValidator Validator(IAccessTokenRevocations revocations, IUserRepository? users = null)
     {
-        return new AccessTokenValidator(Configuration, revocations);
+        return new AccessTokenValidator(Configuration, revocations, users ?? new FakeUsers());
     }
 }
 
@@ -106,6 +108,54 @@ internal sealed class InMemoryRevocations : IAccessTokenRevocations
         {
             return Task.FromResult(this.revoked.ContainsKey(jwtId));
         }
+    }
+}
+
+/// <summary>
+///     Nobody can be found by name, but every token belongs to an existing user until they are deleted.
+/// </summary>
+internal sealed class FakeUsers : IUserRepository
+{
+    public HashSet<Guid> Deleted { get; } = [];
+
+    public Task<bool> ExistsAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        return Task.FromResult(!this.Deleted.Contains(id));
+    }
+
+    public Task<User?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        return Task.FromResult<User?>(null);
+    }
+
+    public Task<Guid> AddAsync(User entity, CancellationToken cancellationToken = default)
+    {
+        throw new NotSupportedException();
+    }
+
+    public Task UpdateAsync(User entity, CancellationToken cancellationToken = default)
+    {
+        throw new NotSupportedException();
+    }
+
+    public Task RemoveAsync(Guid entityId, CancellationToken cancellationToken = default)
+    {
+        throw new NotSupportedException();
+    }
+
+    public Task<bool> IsUserNameOrEmailTakenAsync(string userName, string email, CancellationToken cancellationToken = default)
+    {
+        return Task.FromResult(false);
+    }
+
+    public Task<User?> GetByUserNameOrEmailAsync(string userNameOrEmail, CancellationToken cancellationToken = default)
+    {
+        return Task.FromResult<User?>(null);
+    }
+
+    public Task<bool> TryClaimSignUpBonusAsync(Guid userId, string canonicalEmail, CancellationToken cancellationToken = default)
+    {
+        throw new NotSupportedException();
     }
 }
 

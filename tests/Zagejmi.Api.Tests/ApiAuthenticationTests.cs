@@ -17,6 +17,7 @@ using Xunit;
 using Zagejmi.Api.Controllers;
 using Zagejmi.Api.Extensions;
 using Zagejmi.Application.Auth.Tokens;
+using Zagejmi.Application.Auth.Users.Abstractions;
 using Zagejmi.Application.Auth.Users.LogoutUser;
 
 namespace Zagejmi.Api.Tests;
@@ -29,6 +30,7 @@ public sealed class ApiAuthenticationTests : IAsyncLifetime
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private readonly InMemoryRevocations revocations = new();
+    private readonly FakeUsers users = new();
     private WebApplication? app;
     private HttpClient? client;
 
@@ -42,6 +44,7 @@ public sealed class ApiAuthenticationTests : IAsyncLifetime
         builder.Services.AddZagejmiAuthentication(builder.Configuration);
         builder.Services.AddAuthorization();
         builder.Services.AddSingleton<IAccessTokenRevocations>(this.revocations);
+        builder.Services.AddSingleton<IUserRepository>(this.users);
         builder.Services.AddScoped<LogoutUserHandler>();
         builder.Services.AddControllers().AddApplicationPart(typeof(UserSessionController).Assembly);
 
@@ -77,6 +80,16 @@ public sealed class ApiAuthenticationTests : IAsyncLifetime
         Guid userId = Guid.CreateVersion7();
         string token = TestJwt.Create(userId, "jti-revoked");
         await this.revocations.RevokeAsync(userId, "jti-revoked", DateTimeOffset.UtcNow.AddMinutes(30), "test", Ct);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, await this.GetProbeAsync(token));
+    }
+
+    [Fact]
+    public async Task Token_of_a_deleted_user_is_refused()
+    {
+        Guid userId = Guid.CreateVersion7();
+        string token = TestJwt.Create(userId, "jti-deleted");
+        this.users.Deleted.Add(userId);
 
         Assert.Equal(HttpStatusCode.Unauthorized, await this.GetProbeAsync(token));
     }

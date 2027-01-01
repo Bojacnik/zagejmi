@@ -91,6 +91,17 @@ public sealed class UserRepositoryTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task User_exists_until_removed()
+    {
+        UserRepository repository = await this.CreateRepositoryAsync();
+        Guid id = await this.InsertAsync("jana", "jana@example.cz");
+
+        Assert.True(await repository.ExistsAsync(id, Ct));
+        await repository.RemoveAsync(id, Ct);
+        Assert.False(await repository.ExistsAsync(id, Ct));
+    }
+
+    [Fact]
     public async Task User_name_and_email_are_checked_against_each_other()
     {
         UserRepository repository = await this.CreateRepositoryAsync();
