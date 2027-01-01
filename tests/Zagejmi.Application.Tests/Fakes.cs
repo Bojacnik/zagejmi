@@ -238,6 +238,13 @@ internal sealed class FakeProfileEraser(FakeUserRepository users, FakeProfileRep
                 .Select(c => c.UserId)
                 .Take(take),
         ]);
+
+    public Task<IReadOnlyList<Guid>> GetErasedProfileIdsAsync(CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<Guid>>(
+        [
+            .. profiles.Customers.Where(c => this.Erased.Contains(c.UserId)).Select(c => c.Id),
+            .. profiles.Players.Where(p => this.Erased.Contains(p.UserId)).Select(p => p.Id),
+        ]);
 }
 
 /// <summary>

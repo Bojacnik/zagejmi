@@ -201,6 +201,19 @@ public sealed class ProfileEraserTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Lists_erased_profiles_of_both_kinds()
+    {
+        ProfileRepository profiles = this.CreateProfiles();
+        Guid userId = Guid.CreateVersion7();
+        (CustomerProfile customer, PlayerProfile player) = await AddBothAsync(profiles, userId, "jana");
+        await AddBothAsync(profiles, Guid.CreateVersion7(), "petr");
+
+        await this.Eraser.EraseAsync(userId, Start, Ct);
+
+        Assert.Equal(new[] { customer.Id, player.Id }.Order(), (await this.Eraser.GetErasedProfileIdsAsync(Ct)).Order());
+    }
+
+    [Fact]
     public async Task Finds_owners_without_a_user_until_they_are_erased()
     {
         ProfileRepository profiles = this.CreateProfiles();

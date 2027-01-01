@@ -102,6 +102,15 @@ public sealed class ProfileEraser : IProfileEraser
             .ToListAsync(cancellationToken);
     }
 
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<Guid>> GetErasedProfileIdsAsync(CancellationToken cancellationToken = default)
+    {
+        await using ProfilesContext context = await this.contextFactory.CreateDbContextAsync(cancellationToken);
+        return await context.Customers.Where(c => c.ErasedAt != null).Select(c => c.Id)
+            .Concat(context.Players.Where(p => p.ErasedAt != null).Select(p => p.Id))
+            .ToListAsync(cancellationToken);
+    }
+
     /// <summary>
     ///     Identical pictures are stored once, so somebody else may show the same file.
     /// </summary>

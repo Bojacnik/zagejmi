@@ -26,6 +26,7 @@ using Zagejmi.Application.Wallets.TopUps;
 using Zagejmi.Infrastructure.Auth.AccessTokens.Repositories;
 using Zagejmi.Infrastructure.Auth.Passwords;
 using Zagejmi.Infrastructure.Auth.RateLimiting;
+using Zagejmi.Infrastructure.Auth.Users;
 using Zagejmi.Infrastructure.Auth.Users.Repositories;
 using Zagejmi.Infrastructure.Images.Processing;
 using Zagejmi.Infrastructure.Images.Repositories;
@@ -117,7 +118,8 @@ public static class InfrastructureServiceCollectionExtensions
 
     /// <summary>
     ///     Adds the Goin ledger, the wallet rules (configuration section <c>Wallets</c>), orders (<c>Orders</c>, admins in
-    ///     <c>Admin</c>) and the background jobs that expire bonus Goins, time out orders and send order emails.
+    ///     <c>Admin</c>) and the background jobs that expire bonus Goins, time out orders, send order emails and
+    ///     finish account deletions.
     /// </summary>
     /// <param name="services">The service collection.</param>
     /// <param name="configuration">The application configuration.</param>
@@ -137,6 +139,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddScoped<IOrderNoticeRepository, OrderNoticeRepository>();
         services.AddScoped<IOrderMessageRepository, OrderMessageRepository>();
         services.AddHostedService<OrderNoticeService>();
+        services.AddHostedService<AccountErasureService>();
         services.AddScoped<IPayoutRepository, PayoutRepository>();
         services.AddHostedService<PayoutNoticeService>();
 

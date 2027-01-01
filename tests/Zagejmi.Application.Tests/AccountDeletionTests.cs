@@ -1,11 +1,16 @@
 using System;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+
+using Microsoft.Extensions.Logging.Abstractions;
 
 using Xunit;
 
 using Zagejmi.Application.Auth.Users.DeleteUser;
+using Zagejmi.Application.Orders;
 using Zagejmi.Application.Orders.Abstractions;
+using Zagejmi.Application.Orders.Messages;
 using Zagejmi.Domain.Auth;
 using Zagejmi.Domain.Orders;
 using Zagejmi.Domain.Profiles.Customers;
@@ -127,6 +132,68 @@ public sealed class AccountDeletionTests
         Assert.DoesNotContain(s.User, s.World.Users.Items);
     }
 
+    [Fact]
+    public async Task Job_finishes_an_interrupted_deletion()
+    {
+        Setup s = new();
+        Guid picture = s.World.Pictures.Add();
+        s.World.ProfileEraser.Left[s.User.Id] = [picture];
+        s.World.Users.Items.Remove(s.User);
+        s.AgeProfiles(TimeSpan.FromMinutes(61));
+
+        Assert.Equal(1, await s.Job.Handle(Ct));
+
+        Assert.Equal([s.User.Id], s.World.ProfileEraser.Erased);
+        Assert.Empty(s.World.Pictures.Rows);
+        Assert.Equal(0, await s.Job.Handle(Ct));
+    }
+
+    [Fact]
+    public async Task Job_leaves_a_registration_in_progress_alone()
+    {
+        Setup s = new();
+        s.World.Users.Items.Remove(s.User);
+        s.AgeProfiles(TimeSpan.FromMinutes(59));
+
+        Assert.Equal(0, await s.Job.Handle(Ct));
+        Assert.Empty(s.World.ProfileEraser.Erased);
+    }
+
+    [Fact]
+    public async Task One_failing_account_does_not_stop_the_others()
+    {
+        Setup s = new();
+        User other = s.World.AddUser("petr", verified: true).User;
+        s.World.Users.Items.Clear();
+        s.World.ProfileEraser.Failing.Add(s.User.Id);
+        s.AgeProfiles(TimeSpan.FromDays(1));
+
+        Assert.Equal(1, await s.Job.Handle(Ct));
+        Assert.Equal([other.Id], s.World.ProfileEraser.Erased);
+    }
+
+    [Fact]
+    public async Task Messages_go_away_once_the_order_is_closed()
+    {
+        Setup s = new();
+        Guid playerId = Guid.CreateVersion7();
+        Order order = s.World.AddOrder(s.Customer.Id, playerId, complete: false);
+        order.Report("Nic neproběhlo.", s.Now);
+        s.World.Orders.Stored[order.Id] = order.ToSnapshot();
+        OrderMessage own = new(Guid.CreateVersion7(), order.Id, OrderRole.Customer, "Ahoj", s.Now);
+        OrderMessage answer = own with { Id = Guid.CreateVersion7(), From = OrderRole.Player };
+        s.World.Orders.Messages.AddRange([own, answer]);
+        Assert.True((await s.Delete(forfeit: false)).IsSuccess);
+
+        await s.Job.Handle(Ct);
+        Assert.Equal(2, s.World.Orders.Messages.Count);
+
+        order.ResolveForCustomer(Guid.CreateVersion7(), s.Now);
+        s.World.Orders.Stored[order.Id] = order.ToSnapshot();
+        await s.Job.Handle(Ct);
+        Assert.Equal([answer], s.World.Orders.Messages);
+    }
+
     private sealed class Setup
     {
         public Setup()
@@ -140,7 +207,27 @@ public sealed class AccountDeletionTests
 
         public CustomerProfile Customer { get; }
 
+        public EraseAbandonedAccountsHandler Job => new(
+            this.World.ProfileEraser,
+            this.World.Eraser(),
+            this.World.Orders,
+            this.World.Clock,
+            NullLogger<EraseAbandonedAccountsHandler>.Instance);
+
         public DateTimeOffset Now => this.World.Clock.GetUtcNow();
+
+        /// <summary>
+        ///     Makes every customer profile this old; profiles take their creation time from the real clock.
+        /// </summary>
+        public void AgeProfiles(TimeSpan age)
+        {
+            CustomerProfile[] aged =
+            [
+                .. this.World.Profiles.Customers.Select(c => new CustomerProfile(c.Id, c.UserId, c.DisplayName) { CreatedAt = this.Now - age }),
+            ];
+            this.World.Profiles.Customers.Clear();
+            this.World.Profiles.Customers.AddRange(aged);
+        }
 
         public async Task BuyAsync(long goins)
         {

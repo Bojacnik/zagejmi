@@ -30,4 +30,11 @@ public interface IProfileEraser
         DateTimeOffset createdBefore,
         int take,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    ///     Gets the erased profiles, whose messages go away as soon as their orders are closed.
+    /// </summary>
+    /// <param name="cancellationToken">A token to cancel the operation.</param>
+    /// <returns>The profile IDs.</returns>
+    Task<IReadOnlyList<Guid>> GetErasedProfileIdsAsync(CancellationToken cancellationToken = default);
 }
