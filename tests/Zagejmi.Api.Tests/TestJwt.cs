@@ -116,6 +116,11 @@ internal sealed class InMemoryRevocations : IAccessTokenRevocations
 /// </summary>
 internal sealed class FakeUsers : IUserRepository
 {
+    public Task<int> HidePlainBonusClaimsAsync(CancellationToken cancellationToken = default)
+    {
+        throw new NotSupportedException();
+    }
+
     public HashSet<Guid> Deleted { get; } = [];
 
     public Task<bool> ExistsAsync(Guid id, CancellationToken cancellationToken = default)

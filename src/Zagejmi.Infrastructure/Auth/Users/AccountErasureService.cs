@@ -6,12 +6,14 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
+using Zagejmi.Application.Auth.Users.Abstractions;
 using Zagejmi.Application.Auth.Users.DeleteUser;
 
 namespace Zagejmi.Infrastructure.Auth.Users;
 
 /// <summary>
-///     Finishes interrupted account deletions when the application starts and then every hour.
+///     Finishes interrupted account deletions, and hides addresses stored with the sign-up bonus by older versions, when the
+///     application starts and then every hour.
 /// </summary>
 public sealed partial class AccountErasureService : BackgroundService
 {
@@ -43,28 +45,50 @@ public sealed partial class AccountErasureService : BackgroundService
         using PeriodicTimer timer = new(Interval, this.timeProvider);
         do
         {
-            try
-            {
-                await using AsyncServiceScope scope = this.scopeFactory.CreateAsyncScope();
-                EraseAbandonedAccountsHandler handler = scope.ServiceProvider.GetRequiredService<EraseAbandonedAccountsHandler>();
-                int erased = await handler.Handle(stoppingToken);
-                if (erased > 0)
-                {
-                    this.LogProcessed(erased);
-                }
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                // One failed run (e.g. the database restarting) must not stop all future runs.
-                this.LogRunFailed(ex);
-            }
+            await this.RunAsync(this.EraseAsync, stoppingToken);
+            await this.RunAsync(this.HideClaimsAsync, stoppingToken);
         }
         while (await timer.WaitForNextTickAsync(stoppingToken));
     }
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Erased the data of {Count} deleted accounts.")]
-    private partial void LogProcessed(int count);
+    private async Task EraseAsync(IServiceProvider services, CancellationToken stoppingToken)
+    {
+        int erased = await services.GetRequiredService<EraseAbandonedAccountsHandler>().Handle(stoppingToken);
+        if (erased > 0)
+        {
+            this.LogErased(erased);
+        }
+    }
 
-    [LoggerMessage(Level = LogLevel.Error, Message = "Erasing deleted accounts failed.")]
+    private async Task HideClaimsAsync(IServiceProvider services, CancellationToken stoppingToken)
+    {
+        int hidden = await services.GetRequiredService<IUserRepository>().HidePlainBonusClaimsAsync(stoppingToken);
+        if (hidden > 0)
+        {
+            this.LogHidden(hidden);
+        }
+    }
+
+    private async Task RunAsync(Func<IServiceProvider, CancellationToken, Task> step, CancellationToken stoppingToken)
+    {
+        try
+        {
+            await using AsyncServiceScope scope = this.scopeFactory.CreateAsyncScope();
+            await step(scope.ServiceProvider, stoppingToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // One failed run (e.g. the database restarting) must not stop all future runs.
+            this.LogRunFailed(ex);
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Erased the data of {Count} deleted accounts.")]
+    private partial void LogErased(int count);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Replaced {Count} readable addresses of bonus claims with fingerprints.")]
+    private partial void LogHidden(int count);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Cleaning up after deleted accounts failed.")]
     private partial void LogRunFailed(Exception exception);
 }

@@ -66,6 +66,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddScoped<IServiceReviewRepository, ServiceReviewRepository>();
         services.AddScoped<IAccessTokenRevocations, AccessTokenRevocations>();
         services.AddSingleton<IPasswordHasher>(new Argon2PasswordHasher(pepper));
+        services.AddSingleton<IEmailFingerprint>(new EmailFingerprint(pepper));
 
         return services;
     }

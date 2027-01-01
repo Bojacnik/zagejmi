@@ -382,6 +382,8 @@ internal sealed class FakeUserRepository : IUserRepository
         return Task.FromResult(owner == userId);
     }
 
+    public Task<int> HidePlainBonusClaimsAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
     private static bool Same(string a, string b)
     {
         return string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
