@@ -8,6 +8,8 @@
     App shell: the nav bar and sidebar stay put and only <main> scrolls. Its scrollbar gutter is always reserved
     (scrollbar-gutter: stable) so content doesn't jump sideways when a page becomes long enough to scroll, and because
     the gutter lives inside <main> (below the nav, over the gradient) the nav still spans the full window width.
+    This padding is the only space around a page, so pages have none of their own; what should reach the edges takes it
+    back with a negative margin (Home, PlayerPage).
     The shell is a stacking context (isolate) so that a page can put its light (.art-aura) behind everything.
 *@
 <div class="isolate h-dvh flex flex-col overflow-hidden bg-linear-to-r from-primary-950 to-primary-900 text-text-default">
@@ -17,7 +19,7 @@
         <Sidebar/>
 
         <main @ref="scrollArea"
-              class="grow min-w-0 overflow-y-auto [scrollbar-gutter:stable] p-2 sm:p-4 lg:p-8 transition-all duration-300 ease-in-out">
+              class="grow min-w-0 overflow-y-auto [scrollbar-gutter:stable] px-4 py-6 sm:p-6 lg:p-8 transition-all duration-300 ease-in-out">
             <div class="max-w-7xl mx-auto">
                 @Body
             </div>
