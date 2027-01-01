@@ -168,6 +168,9 @@ internal sealed class FakeUserRepository : IUserRepository
 
     public int Updates { get; private set; }
 
+    /// <summary>Gets or sets what runs once right before the next user is removed.</summary>
+    public Func<Task>? BeforeRemove { get; set; }
+
     public Task<User?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
     {
         return Task.FromResult(this.Items.FirstOrDefault(u => u.Id == id));
@@ -185,10 +188,15 @@ internal sealed class FakeUserRepository : IUserRepository
         return Task.CompletedTask;
     }
 
-    public Task RemoveAsync(Guid entityId, CancellationToken cancellationToken = default)
+    public async Task RemoveAsync(Guid entityId, CancellationToken cancellationToken = default)
     {
+        if (this.BeforeRemove is { } faster)
+        {
+            this.BeforeRemove = null;
+            await faster();
+        }
+
         this.Items.RemoveAll(u => u.Id == entityId);
-        return Task.CompletedTask;
     }
 
     public Dictionary<string, Guid> SignUpBonusClaims { get; } = [];

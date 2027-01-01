@@ -122,7 +122,13 @@ public sealed class DeleteUserHandler : IHandlerRequest<DeleteUserCommand, Resul
             return refunded;
         }
 
+        PlayerProfile? player = await this.profileRepository.GetPlayerByUserIdAsync(user.Id, cancellationToken);
         await this.userRepository.RemoveAsync(user.Id, cancellationToken);
+        if (player is not null)
+        {
+            await OrphanedPayouts.CancelAsync(player.Id, this.walletRepository, this.payoutRepository, this.clock.GetUtcNow());
+        }
+
         return Result.Success();
     }
 

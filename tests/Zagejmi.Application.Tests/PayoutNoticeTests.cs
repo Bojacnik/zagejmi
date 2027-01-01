@@ -105,6 +105,7 @@ public sealed class PayoutNoticeTests
         Assert.Null(this.world.Payouts.Stored[paid.Id].NotifiedStatus);
 
         this.sender.Failing.Clear();
+        this.world.Clock.Advance(TimeSpan.FromMinutes(1));
         await this.NotifyAsync();
         Assert.Equal("eva@example.test", this.sender.Sent[2].To);
         Assert.Equal(3, this.sender.Sent.Count);
@@ -123,15 +124,44 @@ public sealed class PayoutNoticeTests
     }
 
     [Fact]
-    public async Task Address_that_keeps_failing_is_given_up_after_two_days()
+    public async Task Address_that_keeps_failing_is_tried_less_and_less_often_and_then_given_up()
     {
         Payout paid = this.Add(PayoutStatus.Paid);
         this.sender.Failing.Add("eva@example.test");
-        this.world.Clock.Advance(TimeSpan.FromDays(2));
 
         await this.NotifyAsync();
+        foreach (int minutes in new[] { 1, 5, 30, 120, 480, 1440 })
+        {
+            int before = this.sender.Attempts;
+            this.world.Clock.Advance(TimeSpan.FromMinutes(minutes) - TimeSpan.FromSeconds(1));
+            await this.NotifyAsync();
+            Assert.Equal(before, this.sender.Attempts);
+            Assert.Null(this.world.Payouts.Stored[paid.Id].NotifiedStatus);
+
+            this.world.Clock.Advance(TimeSpan.FromSeconds(1));
+            await this.NotifyAsync();
+            Assert.Equal(before + 1, this.sender.Attempts);
+        }
 
         Assert.Equal(PayoutStatus.Paid, this.world.Payouts.Stored[paid.Id].NotifiedStatus);
+    }
+
+    [Fact]
+    public async Task New_status_does_not_wait_for_the_failed_email_about_the_old_one()
+    {
+        Payout requested = this.Add(PayoutStatus.Requested);
+        this.sender.Failing.Add("admin@example.test");
+        this.sender.Failing.Add("druhy@example.test");
+        await this.NotifyAsync();
+
+        Payout failed = this.world.Payouts.Stored[requested.Id];
+        Assert.Equal(1, failed.NotifyFailures);
+        Guid admin = Guid.CreateVersion7();
+        this.world.Payouts.Stored[requested.Id] = failed.StartSending(admin).MarkPaid(admin, this.world.Clock.GetUtcNow());
+        await this.NotifyAsync();
+
+        Assert.Equal("Výplata odeslána", Assert.Single(this.sender.Sent).Subject);
+        Assert.Equal(0, this.world.Payouts.Stored[requested.Id].NotifyFailures);
     }
 
     [Fact]
@@ -191,8 +221,11 @@ public sealed class PayoutNoticeTests
 
         public HashSet<string> Failing { get; } = [];
 
+        public int Attempts { get; private set; }
+
         public Task SendEmailAsync(string toEmail, string subject, string htmlBody, CancellationToken cancellationToken = default)
         {
+            this.Attempts++;
             if (this.Failing.Contains(toEmail))
             {
                 throw new InvalidOperationException("Refused.");

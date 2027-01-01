@@ -274,6 +274,36 @@ public sealed class PayoutTests
     }
 
     [Fact]
+    public async Task Request_stored_after_the_account_was_deleted_is_taken_back()
+    {
+        Setup s = new();
+        await s.EarnAsync(1000);
+        s.World.Clock.Advance(TimeSpan.FromDays(14));
+        s.World.Payouts.BeforeAdd = async () => Assert.True((await s.Delete(forfeit: true)).IsSuccess);
+
+        Assert.Equal(ErrorType.NotFound, (await s.Request(600)).Error?.Type);
+        s.AssertTakenBack();
+    }
+
+    [Fact]
+    public async Task Request_stored_while_the_account_is_being_deleted_is_taken_back()
+    {
+        Setup s = new();
+        await s.EarnAsync(1000);
+        s.World.Clock.Advance(TimeSpan.FromDays(14));
+        s.World.Users.BeforeRemove = async () =>
+        {
+            Assert.True((await s.Request(600)).IsSuccess);
+
+            // The email job saves the payout at the same moment.
+            s.World.Payouts.BeforeSave = () => s.World.Payouts.SaveAsync(s.Payout with { NotifiedStatus = s.Payout.Status }, null, Ct);
+        };
+
+        Assert.True((await s.Delete(forfeit: true)).IsSuccess);
+        s.AssertTakenBack();
+    }
+
+    [Fact]
     public async Task Deleting_an_account_with_earnings_has_to_be_confirmed()
     {
         Setup s = new();
@@ -392,6 +422,14 @@ public sealed class PayoutTests
                 LedgerTransaction.OrderPayment(order, "Duo", funding, customerPaid, customerBonus, now), null, Ct);
             await this.World.Wallets.PostAsync(
                 LedgerTransaction.OrderPayout(order, "Duo", funding, funding.Total / 10, earnings, now), null, Ct);
+        }
+
+        public void AssertTakenBack()
+        {
+            Assert.DoesNotContain(this.PlayerUser, this.World.Users.Items);
+            Assert.Equal(PayoutStatus.Cancelled, this.Payout.Status);
+            Assert.Null(this.Payout.ProtectedAccount);
+            Assert.Equal(900, this.Balance);
         }
 
         public User AddAdmin(string userName)

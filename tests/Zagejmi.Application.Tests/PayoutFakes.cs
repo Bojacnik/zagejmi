@@ -20,8 +20,17 @@ internal sealed class FakePayoutRepository(FakeWalletRepository wallets) : IPayo
     /// <summary>Gets or sets what runs once right before the next save, to act like someone faster.</summary>
     public Func<Task>? BeforeSave { get; set; }
 
+    /// <summary>Gets or sets what runs once right before the next new payout is stored.</summary>
+    public Func<Task>? BeforeAdd { get; set; }
+
     public async Task<PayoutWriteOutcome> AddAsync(Payout payout, LedgerTransaction money, CancellationToken cancellationToken = default)
     {
+        if (this.BeforeAdd is { } faster)
+        {
+            this.BeforeAdd = null;
+            await faster();
+        }
+
         if (this.Stored.Values.Any(p => p.PlayerProfileId == payout.PlayerProfileId && p.IsOpen))
         {
             return PayoutWriteOutcome.AlreadyOpen;
@@ -67,9 +76,14 @@ internal sealed class FakePayoutRepository(FakeWalletRepository wallets) : IPayo
     public Task<IReadOnlyList<Payout>> GetOpenAsync(CancellationToken cancellationToken = default) =>
         List(this.Stored.Values.Where(p => p.IsOpen).OrderBy(p => p.CreatedAt));
 
-    public Task<IReadOnlyList<Payout>> GetToNotifyAsync(int take, CancellationToken cancellationToken = default) =>
+    public Task<IReadOnlyList<Payout>> GetToNotifyAsync(
+        DateTimeOffset now,
+        int take,
+        CancellationToken cancellationToken = default) =>
         List(this.Stored.Values
-            .Where(p => p.Status is PayoutStatus.Requested or PayoutStatus.Paid or PayoutStatus.Rejected && p.NotifiedStatus != p.Status)
+            .Where(p => p.Status is PayoutStatus.Requested or PayoutStatus.Paid or PayoutStatus.Rejected
+                        && p.NotifiedStatus != p.Status
+                        && (p.NotifyAfter is null || p.NotifyAfter <= now))
             .OrderBy(p => p.CreatedAt)
             .Take(take));
 

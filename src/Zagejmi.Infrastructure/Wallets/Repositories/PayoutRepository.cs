@@ -130,7 +130,10 @@ public sealed class PayoutRepository : IPayoutRepository
     }
 
     /// <inheritdoc />
-    public async Task<IReadOnlyList<Payout>> GetToNotifyAsync(int take, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<Payout>> GetToNotifyAsync(
+        DateTimeOffset now,
+        int take,
+        CancellationToken cancellationToken = default)
     {
         await using WalletsContext context = await this.contextFactory.CreateDbContextAsync(cancellationToken);
         return await ListAsync(
@@ -138,7 +141,8 @@ public sealed class PayoutRepository : IPayoutRepository
                 .Where(p => (p.Status == PayoutStatus.Requested
                              || p.Status == PayoutStatus.Paid
                              || p.Status == PayoutStatus.Rejected)
-                            && p.NotifiedStatus != p.Status)
+                            && p.NotifiedStatus != p.Status
+                            && (p.NotifyAfter == null || p.NotifyAfter <= now))
                 .OrderBy(p => p.CreatedAt)
                 .ThenBy(p => p.Id)
                 .Take(take),
@@ -228,6 +232,8 @@ public sealed class PayoutRepository : IPayoutRepository
         ClosedAt = payout.ClosedAt,
         HandledByUserId = payout.HandledByUserId,
         NotifiedStatus = payout.NotifiedStatus,
+        NotifyFailures = payout.NotifyFailures,
+        NotifyAfter = payout.NotifyAfter,
         Version = payout.Version,
     };
 
@@ -246,6 +252,8 @@ public sealed class PayoutRepository : IPayoutRepository
         ClosedAt = record.ClosedAt,
         HandledByUserId = record.HandledByUserId,
         NotifiedStatus = record.NotifiedStatus,
+        NotifyFailures = record.NotifyFailures,
+        NotifyAfter = record.NotifyAfter,
         Version = record.Version,
     };
 }

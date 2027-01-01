@@ -8,6 +8,7 @@ using Microsoft.Extensions.Options;
 
 using Zagejmi.Application.Admin;
 using Zagejmi.Application.Auth.Users.Abstractions;
+using Zagejmi.Application.Mail;
 using Zagejmi.Application.Mail.Abstractions;
 using Zagejmi.Application.Orders.Abstractions;
 using Zagejmi.Application.Profiles;
@@ -24,17 +25,6 @@ namespace Zagejmi.Application.Orders.Notices;
 public sealed partial class DeliverOrderNoticesHandler
 {
     private const int BatchSize = 50;
-
-    // About a day and a half in total, so an outage over a night does not lose anything.
-    private static readonly TimeSpan[] RetryDelays =
-    [
-        TimeSpan.FromMinutes(1),
-        TimeSpan.FromMinutes(5),
-        TimeSpan.FromMinutes(30),
-        TimeSpan.FromHours(2),
-        TimeSpan.FromHours(8),
-        TimeSpan.FromHours(24),
-    ];
 
     private readonly IOrderNoticeRepository noticeRepository;
     private readonly IOrderRepository orderRepository;
@@ -189,10 +179,10 @@ public sealed partial class DeliverOrderNoticesHandler
     private async Task PlanRetryAsync(DueOrderNotice notice, Exception exception, CancellationToken cancellationToken)
     {
         DateTimeOffset now = this.clock.GetUtcNow();
-        if (notice.Attempts < RetryDelays.Length)
+        if (EmailRetry.DelayAfter(notice.Attempts) is { } delay)
         {
             this.LogRetry(exception, notice.Kind, notice.OrderId);
-            await this.noticeRepository.RetryAsync(notice.Id, now + RetryDelays[notice.Attempts], cancellationToken);
+            await this.noticeRepository.RetryAsync(notice.Id, now + delay, cancellationToken);
         }
         else
         {

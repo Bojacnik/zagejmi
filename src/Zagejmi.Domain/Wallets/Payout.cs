@@ -91,6 +91,16 @@ public sealed record Payout
     public PayoutStatus? NotifiedStatus { get; init; }
 
     /// <summary>
+    ///     Gets how many times the email about the current status failed.
+    /// </summary>
+    public int NotifyFailures { get; init; }
+
+    /// <summary>
+    ///     Gets when the email is tried again, or <see langword="null" /> when it can go out now.
+    /// </summary>
+    public DateTimeOffset? NotifyAfter { get; init; }
+
+    /// <summary>
     ///     Gets the number of saved changes; a change is only saved over the version it was made from.
     /// </summary>
     public int Version { get; init; }
@@ -165,7 +175,7 @@ public sealed record Payout
     public Payout MarkPaid(Guid adminUserId, DateTimeOffset now)
     {
         this.Ensure(this.Status == PayoutStatus.Sending);
-        return this with { Status = PayoutStatus.Paid, HandledByUserId = adminUserId, ClosedAt = now };
+        return this with { Status = PayoutStatus.Paid, HandledByUserId = adminUserId, ClosedAt = now, NotifyFailures = 0, NotifyAfter = null };
     }
 
     /// <summary>
@@ -198,7 +208,7 @@ public sealed record Payout
     }
 
     private (Payout Payout, LedgerTransaction Money) Return(Payout closed, Account earnings, DateTimeOffset now) => (
-        closed with { ClosedAt = now, ProtectedAccount = null, AccountEnding = string.Empty },
+        closed with { ClosedAt = now, ProtectedAccount = null, AccountEnding = string.Empty, NotifyFailures = 0, NotifyAfter = null },
         LedgerTransaction.PayoutReturn(this.Id, this.Goins, earnings, now));
 
     private void Ensure(bool allowed)

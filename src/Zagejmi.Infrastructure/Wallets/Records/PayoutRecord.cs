@@ -48,6 +48,12 @@ public sealed class PayoutRecord
     /// <summary>Gets or sets the state the last email was about.</summary>
     public PayoutStatus? NotifiedStatus { get; set; }
 
+    /// <summary>Gets or sets how many times the email about the current state failed.</summary>
+    public int NotifyFailures { get; set; }
+
+    /// <summary>Gets or sets when the email is tried again.</summary>
+    public DateTimeOffset? NotifyAfter { get; set; }
+
     /// <summary>Gets or sets the version.</summary>
     public int Version { get; set; }
 }

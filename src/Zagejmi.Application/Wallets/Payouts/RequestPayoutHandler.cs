@@ -162,6 +162,13 @@ public sealed class RequestPayoutHandler : IHandlerRequest<RequestPayoutCommand,
             payout,
             LedgerTransaction.Payout(payout.Id, payout.Goins, earnings, now),
             cancellationToken);
+        if (outcome == PayoutWriteOutcome.Saved
+            && await this.userRepository.GetByIdAsync(user.Id, CancellationToken.None) is null)
+        {
+            await OrphanedPayouts.CancelAsync(player.Id, this.walletRepository, this.payoutRepository, now);
+            return Result.Failure(ErrorDetail.NotFound(nameof(User), request.UserId));
+        }
+
         return outcome switch
         {
             PayoutWriteOutcome.Saved => Result.Success(),

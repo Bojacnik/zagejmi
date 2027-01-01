@@ -55,12 +55,13 @@ public interface IPayoutRepository
     Task<IReadOnlyList<Payout>> GetOpenAsync(CancellationToken cancellationToken = default);
 
     /// <summary>
-    ///     Gets the payouts whose current status nobody was emailed about, oldest first.
+    ///     Gets the payouts whose current status nobody was emailed about, except those waiting for another try, oldest first.
     /// </summary>
+    /// <param name="now">The current time.</param>
     /// <param name="take">The most to return.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The payouts.</returns>
-    Task<IReadOnlyList<Payout>> GetToNotifyAsync(int take, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<Payout>> GetToNotifyAsync(DateTimeOffset now, int take, CancellationToken cancellationToken = default);
 
     /// <summary>
     ///     Gets how many Goins a player was sent in total.

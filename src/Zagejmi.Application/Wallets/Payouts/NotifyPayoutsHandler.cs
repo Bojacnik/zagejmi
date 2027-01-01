@@ -9,6 +9,7 @@ using Microsoft.Extensions.Options;
 
 using Zagejmi.Application.Admin;
 using Zagejmi.Application.Auth.Users.Abstractions;
+using Zagejmi.Application.Mail;
 using Zagejmi.Application.Mail.Abstractions;
 using Zagejmi.Application.Profiles;
 using Zagejmi.Application.Profiles.Abstractions;
@@ -24,8 +25,6 @@ namespace Zagejmi.Application.Wallets.Payouts;
 public sealed partial class NotifyPayoutsHandler
 {
     private const int BatchSize = 50;
-
-    private static readonly TimeSpan GiveUpAfter = TimeSpan.FromDays(2);
 
     private readonly IPayoutRepository payoutRepository;
     private readonly IUserRepository userRepository;
@@ -74,14 +73,27 @@ public sealed partial class NotifyPayoutsHandler
     /// <returns>A task that completes when the round is done.</returns>
     public async Task Handle(CancellationToken cancellationToken = default)
     {
-        foreach (Payout payout in await this.payoutRepository.GetToNotifyAsync(BatchSize, cancellationToken))
+        foreach (Payout payout in await this.payoutRepository.GetToNotifyAsync(this.clock.GetUtcNow(), BatchSize, cancellationToken))
         {
-            bool tooOld = this.clock.GetUtcNow() - (payout.ClosedAt ?? payout.CreatedAt) >= GiveUpAfter;
-            if (await this.SendAsync(payout, cancellationToken) || tooOld)
+            Payout changed = payout with { NotifiedStatus = payout.Status };
+            if (!await this.SendAsync(payout, cancellationToken))
             {
-                // Not cancellable: the email is out, so stopping the application now must not make it go out again.
-                await this.payoutRepository.SaveAsync(payout with { NotifiedStatus = payout.Status }, null, CancellationToken.None);
+                if (EmailRetry.DelayAfter(payout.NotifyFailures) is { } delay)
+                {
+                    changed = payout with
+                    {
+                        NotifyFailures = payout.NotifyFailures + 1,
+                        NotifyAfter = this.clock.GetUtcNow() + delay,
+                    };
+                }
+                else
+                {
+                    this.LogGaveUp(payout.Id, payout.Status);
+                }
             }
+
+            // Not cancellable: the email is out, so stopping the application now must not make it go out again.
+            await this.payoutRepository.SaveAsync(changed, null, CancellationToken.None);
         }
     }
 
@@ -171,4 +183,7 @@ public sealed partial class NotifyPayoutsHandler
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Sending the email about payout {PayoutId} ({Status}) failed.")]
     private partial void LogFailed(Exception exception, Guid payoutId, PayoutStatus status);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Gave up sending the email about payout {PayoutId} ({Status}).")]
+    private partial void LogGaveUp(Guid payoutId, PayoutStatus status);
 }

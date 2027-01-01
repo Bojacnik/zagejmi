@@ -172,15 +172,29 @@ public sealed class PayoutRepositoryTests : IAsyncLifetime
         Payout payout = NewPayout(earnings, 600);
         await payouts.AddAsync(payout, Take(payout, earnings), Ct);
 
-        Payout due = Assert.Single(await payouts.GetToNotifyAsync(10, Ct));
+        Payout due = Assert.Single(await payouts.GetToNotifyAsync(Now, 10, Ct));
         await payouts.SaveAsync(due with { NotifiedStatus = due.Status }, null, Ct);
-        Assert.Empty(await payouts.GetToNotifyAsync(10, Ct));
+        Assert.Empty(await payouts.GetToNotifyAsync(Now, 10, Ct));
 
         await payouts.SaveAsync((await payouts.GetAsync(payout.Id, Ct))!.StartSending(Admin), null, Ct);
-        Assert.Empty(await payouts.GetToNotifyAsync(10, Ct));
+        Assert.Empty(await payouts.GetToNotifyAsync(Now, 10, Ct));
 
         await payouts.SaveAsync((await payouts.GetAsync(payout.Id, Ct))!.MarkPaid(Admin, Now), null, Ct);
-        Assert.Equal(PayoutStatus.Paid, Assert.Single(await payouts.GetToNotifyAsync(10, Ct)).Status);
+        Assert.Equal(PayoutStatus.Paid, Assert.Single(await payouts.GetToNotifyAsync(Now, 10, Ct)).Status);
+    }
+
+    [Fact]
+    public async Task Failed_email_is_due_again_later()
+    {
+        (WalletRepository wallets, PayoutRepository payouts) = this.CreateRepositories();
+        Account earnings = await PlayerWithEarningsAsync(wallets, 600);
+        Payout payout = NewPayout(earnings, 600);
+        await payouts.AddAsync(payout, Take(payout, earnings), Ct);
+        Payout stored = (await payouts.GetAsync(payout.Id, Ct))!;
+        await payouts.SaveAsync(stored with { NotifyFailures = 2, NotifyAfter = Now.AddMinutes(5) }, null, Ct);
+
+        Assert.Empty(await payouts.GetToNotifyAsync(Now.AddMinutes(4), 10, Ct));
+        Assert.Equal(2, Assert.Single(await payouts.GetToNotifyAsync(Now.AddMinutes(5), 10, Ct)).NotifyFailures);
     }
 
     [Fact]
