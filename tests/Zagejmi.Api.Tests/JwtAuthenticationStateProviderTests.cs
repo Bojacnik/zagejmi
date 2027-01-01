@@ -20,6 +20,7 @@ public sealed class JwtAuthenticationStateProviderTests : IDisposable
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private readonly InMemoryRevocations revocations = new();
+    private readonly FakeUsers users = new();
     private readonly InMemoryTokenStorage storage = new();
     private readonly JwtAuthenticationStateProvider provider;
 
@@ -27,7 +28,7 @@ public sealed class JwtAuthenticationStateProviderTests : IDisposable
     {
         this.provider = new JwtAuthenticationStateProvider(
             this.storage,
-            TestJwt.Validator(this.revocations),
+            TestJwt.Validator(this.revocations, this.users),
             new LogoutUserHandler(this.revocations));
     }
 
@@ -105,6 +106,20 @@ public sealed class JwtAuthenticationStateProviderTests : IDisposable
 
         Assert.False(state.User.Identity?.IsAuthenticated);
         Assert.Null(this.storage.AccessToken);
+    }
+
+    [Fact]
+    public async Task Open_page_signs_out_when_the_user_is_deleted()
+    {
+        Guid userId = Guid.CreateVersion7();
+        this.storage.AccessToken = TestJwt.Create(userId, "jti-deleted");
+        Assert.True((await this.provider.GetAuthenticationStateAsync()).User.Identity?.IsAuthenticated);
+        Assert.True(await this.provider.RevalidateAsync(Ct));
+
+        this.users.Deleted.Add(userId);
+
+        Assert.False(await this.provider.RevalidateAsync(Ct));
+        Assert.False((await this.provider.GetAuthenticationStateAsync()).User.Identity?.IsAuthenticated);
     }
 
     [Fact]

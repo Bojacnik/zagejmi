@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 
 using Zagejmi.Application.Abstractions;
+using Zagejmi.Application.Profiles;
 using Zagejmi.Application.Profiles.Reviews;
 using Zagejmi.Application.Profiles.Reviews.Abstractions;
 using Zagejmi.Domain.Profiles.Players;
@@ -116,7 +117,7 @@ public sealed class PlayerReviewRepository : IPlayerReviewRepository
             .Take(take)
             .Select(x => new PlayerReviewItem(
                 x.Author.Id,
-                x.Author.DisplayName,
+                x.Author.ErasedAt == null ? x.Author.DisplayName : ProfileCard.DeletedName,
                 x.Author.ProfilePictureId,
                 x.Review.Rating,
                 x.Review.Comment,

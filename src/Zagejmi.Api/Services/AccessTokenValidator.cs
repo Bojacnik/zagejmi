@@ -11,11 +11,13 @@ using Microsoft.IdentityModel.Tokens;
 
 using Zagejmi.Api.Extensions;
 using Zagejmi.Application.Auth.Tokens;
+using Zagejmi.Application.Auth.Users.Abstractions;
 
 namespace Zagejmi.Api.Services;
 
 /// <summary>
-///     Checks an access token the way the API does: signature, issuer, audience, lifetime and the revocation list.
+///     Checks an access token the way the API does: signature, issuer, audience, lifetime, the revocation list and
+///     whether the user still exists.
 ///     The Blazor circuit uses it, because there the token comes from browser storage rather than through the
 ///     bearer-token middleware.
 /// </summary>
@@ -23,6 +25,7 @@ public sealed class AccessTokenValidator
 {
     private readonly TokenValidationParameters parameters;
     private readonly IAccessTokenRevocations revocations;
+    private readonly IUserRepository userRepository;
     private readonly JsonWebTokenHandler handler = new() { MapInboundClaims = false };
 
     /// <summary>
@@ -30,10 +33,15 @@ public sealed class AccessTokenValidator
     /// </summary>
     /// <param name="configuration">The configuration with the <c>Jwt</c> section.</param>
     /// <param name="revocations">The list of revoked access tokens.</param>
-    public AccessTokenValidator(IConfiguration configuration, IAccessTokenRevocations revocations)
+    /// <param name="userRepository">The user repository; a deleted user's tokens stop working at once.</param>
+    public AccessTokenValidator(
+        IConfiguration configuration,
+        IAccessTokenRevocations revocations,
+        IUserRepository userRepository)
     {
         this.parameters = AuthenticationServiceCollectionExtensions.CreateTokenValidationParameters(configuration);
         this.revocations = revocations;
+        this.userRepository = userRepository;
     }
 
     /// <summary>
@@ -63,7 +71,8 @@ public sealed class AccessTokenValidator
             return null;
         }
 
-        if (await this.revocations.IsRevokedAsync(jwtId, cancellationToken))
+        if (await this.revocations.IsRevokedAsync(jwtId, cancellationToken)
+            || !await this.userRepository.ExistsAsync(userId, cancellationToken))
         {
             return null;
         }

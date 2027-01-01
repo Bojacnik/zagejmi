@@ -154,7 +154,7 @@ public class UserController : ControllerBase
         }
 
         Result result = await this.deleteUserHandler.Handle(
-            new DeleteUserCommand { Id = id, Password = request.Password, ForfeitEarnings = request.ForfeitEarnings },
+            new DeleteUserCommand { Id = id, Password = request.Password, ForfeitGoins = request.ForfeitGoins },
             cancellationToken);
 
         return result.IsSuccess ? this.NoContent() : this.Error(result.Error!);

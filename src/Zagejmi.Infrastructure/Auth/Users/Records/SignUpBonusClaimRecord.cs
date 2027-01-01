@@ -9,7 +9,8 @@ namespace Zagejmi.Infrastructure.Auth.Users.Records;
 public record SignUpBonusClaimRecord
 {
     /// <summary>
-    ///     Gets the canonical email (see <c>CanonicalEmail</c> in the application layer); the key.
+    ///     Gets the fingerprint of the canonical email; the key. Rows from older versions hold the address itself until
+    ///     the hourly job replaces it.
     /// </summary>
     public required string CanonicalEmail { get; init; }
 

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -12,7 +13,9 @@ using Zagejmi.Application.Auth.Passwords;
 using Zagejmi.Application.Auth.RateLimiting;
 using Zagejmi.Application.Auth.Tokens;
 using Zagejmi.Application.Auth.Users.Abstractions;
+using Zagejmi.Application.Auth.Users.DeleteUser;
 using Zagejmi.Application.Auth.Users.EmailVerification;
+using Zagejmi.Application.Images.Abstractions;
 using Zagejmi.Application.Mail.Abstractions;
 using Zagejmi.Application.Orders;
 using Zagejmi.Application.Orders.Abstractions;
@@ -28,6 +31,7 @@ using Zagejmi.Application.Wallets;
 using Zagejmi.Application.Wallets.Abstractions;
 using Zagejmi.Application.Wallets.GrantReward;
 using Zagejmi.Domain.Auth;
+using Zagejmi.Domain.Images;
 using Zagejmi.Domain.Orders;
 using Zagejmi.Domain.Profiles.Customers;
 using Zagejmi.Domain.Profiles.Players;
@@ -59,6 +63,10 @@ internal sealed class TestWorld
     public FakeUserRepository Users { get; } = new();
 
     public FakeProfileRepository Profiles { get; } = new();
+
+    public FakeProfileEraser ProfileEraser => this.profileEraser ??= new FakeProfileEraser(this.Users, this.Profiles);
+
+    public FakePictures Pictures { get; } = new();
 
     public FakePlayerReviewRepository Reviews { get; } = new();
 
@@ -103,6 +111,8 @@ internal sealed class TestWorld
 
     public IOptions<WalletOptions> WalletOptions { get; }
 
+    private FakeProfileEraser? profileEraser;
+
     private FakeOrderRepository? orders;
 
     private FakeTopUpRepository? topUps;
@@ -120,6 +130,38 @@ internal sealed class TestWorld
     public AuthRateLimitOptions RateLimitOptions { get; } = new();
 
     public AuthRateLimiter RateLimiter => new(this.Attempts, this.ClientAddress, Options.Create(this.RateLimitOptions));
+
+    public AccountDeletionCheck DeletionCheck(FakeOrderRepository? ownOrders = null) =>
+        new(this.Profiles, ownOrders ?? this.Orders, this.Wallets, this.TopUps, this.Payouts);
+
+    public AccountEraser Eraser(FakeOrderRepository? ownOrders = null) =>
+        new(
+            this.ProfileEraser,
+            this.Profiles,
+            ownOrders ?? this.Orders,
+            this.Wallets,
+            this.Payouts,
+            this.Pictures,
+            this.Pictures,
+            this.Clock,
+            NullLogger<AccountEraser>.Instance);
+
+    public DeleteUserHandler DeleteUser(FakeOrderRepository? ownOrders = null)
+    {
+        FakeOrderRepository stored = ownOrders ?? this.Orders;
+        return new DeleteUserHandler(
+            this.Users,
+            this.Profiles,
+            stored,
+            new OrderMoney(stored, this.Wallets, Options.Create(new OrderOptions())),
+            this.DeletionCheck(stored),
+            this.Eraser(stored),
+            this.Email,
+            new FakePasswordHasher(),
+            this.RateLimiter,
+            this.Clock,
+            NullLogger<DeleteUserHandler>.Instance);
+    }
 
     /// <summary>
     ///     Adds a user with a customer profile; the password is always "heslo123".
@@ -162,6 +204,142 @@ internal sealed class FakeClock : TimeProvider
     }
 }
 
+/// <summary>
+///     Remembers whose profiles were erased; the real work is tested against PostgreSQL.
+/// </summary>
+internal sealed class FakeProfileEraser(FakeUserRepository users, FakeProfileRepository profiles) : IProfileEraser
+{
+    public List<Guid> Erased { get; } = [];
+
+    /// <summary>Gets the pictures each user leaves behind.</summary>
+    public Dictionary<Guid, IReadOnlyList<Guid>> Left { get; } = [];
+
+    /// <summary>Gets the pictures somebody still shows.</summary>
+    public HashSet<Guid> Used { get; } = [];
+
+    /// <summary>Gets the users whose erasing fails.</summary>
+    public HashSet<Guid> Failing { get; } = [];
+
+    public Task<IReadOnlyList<Guid>> EraseAsync(Guid userId, DateTimeOffset now, CancellationToken cancellationToken = default)
+    {
+        if (this.Failing.Contains(userId))
+        {
+            throw new InvalidOperationException("The database is away.");
+        }
+
+        this.Erased.Add(userId);
+        return Task.FromResult(this.Left.GetValueOrDefault(userId, []));
+    }
+
+    public Task<IReadOnlyList<Guid>> GetUnusedPicturesAsync(
+        IReadOnlyCollection<Guid> pictureIds,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<Guid>>([.. pictureIds.Where(id => !this.Used.Contains(id))]);
+
+    public Task<IReadOnlyList<Guid>> GetAbandonedUserIdsAsync(
+        DateTimeOffset createdBefore,
+        int take,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<Guid>>(
+        [
+            .. profiles.Customers
+                .Where(c => c.CreatedAt < createdBefore && users.Items.All(u => u.Id != c.UserId) && !this.Erased.Contains(c.UserId))
+                .Select(c => c.UserId)
+                .Take(take),
+        ]);
+
+    public Task<IReadOnlyList<Guid>> GetErasedProfileIdsAsync(CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<Guid>>(
+        [
+            .. profiles.Customers.Where(c => this.Erased.Contains(c.UserId)).Select(c => c.Id),
+            .. profiles.Players.Where(p => this.Erased.Contains(p.UserId)).Select(p => p.Id),
+        ]);
+}
+
+/// <summary>
+///     Picture files and their rows in memory.
+/// </summary>
+internal sealed class FakePictures : IImageStorage, IImageBlobRepository
+{
+    public Dictionary<Guid, ImageBlob> Rows { get; } = [];
+
+    public HashSet<string> Files { get; } = [];
+
+    /// <summary>Gets or sets what the storage answers while it is down.</summary>
+    public Exception? Failure { get; set; }
+
+    /// <summary>Gets or sets what runs right after a file was deleted.</summary>
+    public Action? FileDeleted { get; set; }
+
+    /// <summary>
+    ///     Adds a picture uploaded for a profile.
+    /// </summary>
+    public Guid Add(Guid? profileId = null)
+    {
+        Guid id = Guid.CreateVersion7();
+        ImageBlob blob = new()
+        {
+            Id = id,
+            BlobKey = $"profiles/{profileId ?? Guid.CreateVersion7()}/{id}.webp",
+            ContentType = "image/webp",
+            SizeBytes = 1,
+            Width = 1,
+            Height = 1,
+            CreatedAt = DateTimeOffset.UnixEpoch,
+            Sha256Hash = id.ToString("N"),
+        };
+        this.Rows.Add(id, blob);
+        this.Files.Add(blob.BlobKey);
+        return id;
+    }
+
+    public Task DeleteAsync(string key, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (this.Failure is { } failure)
+        {
+            throw failure;
+        }
+
+        this.Files.Remove(key);
+        this.FileDeleted?.Invoke();
+        return Task.CompletedTask;
+    }
+
+    public Task DeleteAsync(Guid id, CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        this.Rows.Remove(id);
+        return Task.CompletedTask;
+    }
+
+    public Task<ImageBlob?> GetByIdAsync(Guid id, CancellationToken ct = default) =>
+        Task.FromResult(this.Rows.GetValueOrDefault(id));
+
+    public Task<string> UploadAsync(string key, Stream content, string contentType, CancellationToken cancellationToken) =>
+        throw new NotSupportedException();
+
+    public Task<string> GetAccessUrlAsync(string key, TimeSpan expiry, CancellationToken cancellationToken) =>
+        throw new NotSupportedException();
+
+    public Task<Stream> OpenReadAsync(string key, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+    public Task<ImageBlob?> GetByBlobKeyAsync(string blobKey, CancellationToken ct = default) => throw new NotSupportedException();
+
+    public Task<IReadOnlyList<Guid>> GetIdsByProfilesAsync(IReadOnlyCollection<Guid> profileIds, CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyList<Guid>>(
+        [
+            .. this.Rows.Values
+                .Where(r => profileIds.Any(id => r.BlobKey.StartsWith($"profiles/{id}/", StringComparison.Ordinal)))
+                .Select(r => r.Id),
+        ]);
+
+    public Task<ImageBlob?> GetBySha256HashAsync(string sha256Hash, CancellationToken ct = default) =>
+        throw new NotSupportedException();
+
+    public Task AddAsync(ImageBlob blob, CancellationToken ct = default) => throw new NotSupportedException();
+}
+
 internal sealed class FakeUserRepository : IUserRepository
 {
     public List<User> Items { get; } = [];
@@ -175,6 +353,9 @@ internal sealed class FakeUserRepository : IUserRepository
     {
         return Task.FromResult(this.Items.FirstOrDefault(u => u.Id == id));
     }
+
+    public Task<bool> ExistsAsync(Guid id, CancellationToken cancellationToken = default) =>
+        Task.FromResult(this.Items.Any(u => u.Id == id));
 
     public Task<Guid> AddAsync(User entity, CancellationToken cancellationToken = default)
     {
@@ -196,6 +377,7 @@ internal sealed class FakeUserRepository : IUserRepository
             await faster();
         }
 
+        cancellationToken.ThrowIfCancellationRequested();
         this.Items.RemoveAll(u => u.Id == entityId);
     }
 
@@ -223,6 +405,8 @@ internal sealed class FakeUserRepository : IUserRepository
         Guid owner = this.SignUpBonusClaims.TryAdd(canonicalEmail, userId) ? userId : this.SignUpBonusClaims[canonicalEmail];
         return Task.FromResult(owner == userId);
     }
+
+    public Task<int> HidePlainBonusClaimsAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
     private static bool Same(string a, string b)
     {
@@ -705,6 +889,7 @@ internal sealed class FakeOrderRepository : IOrderRepository, IOrderNoticeReposi
         DateTimeOffset? refundedBonusUsableUntil,
         CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         if (this.Stored[order.Id].Status != previousStatus)
         {
             return OrderWriteOutcome.StateChanged;
@@ -775,11 +960,12 @@ internal sealed class FakeOrderRepository : IOrderRepository, IOrderNoticeReposi
         Task.FromResult<IReadOnlyList<Order>>(
             [.. this.Stored.Values.Where(s => s.Status == OrderStatus.Disputed).OrderBy(s => s.DisputedAt).Select(Order.Restore)]);
 
-    public Task<IReadOnlyList<Order>> GetUnpaidAsync(Guid playerProfileId, CancellationToken cancellationToken = default) =>
+    public Task<IReadOnlyList<Order>> GetUnsettledAsync(IReadOnlyCollection<Guid> profileIds, CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<Order>>(
         [
             .. this.Stored.Values
-                .Where(s => s.PlayerProfileId == playerProfileId && s.Status is (OrderStatus.Finished or OrderStatus.Disputed))
+                .Where(s => (profileIds.Contains(s.CustomerProfileId) || profileIds.Contains(s.PlayerProfileId))
+                            && s.Status is (OrderStatus.Finished or OrderStatus.Disputed))
                 .Select(Order.Restore),
         ]);
 

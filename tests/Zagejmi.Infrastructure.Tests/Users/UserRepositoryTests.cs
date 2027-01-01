@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -12,6 +13,7 @@ using Npgsql;
 using Xunit;
 
 using Zagejmi.Domain.Auth;
+using Zagejmi.Infrastructure.Auth.Users;
 using Zagejmi.Infrastructure.Auth.Users.Ctx;
 using Zagejmi.Infrastructure.Auth.Users.Records;
 using Zagejmi.Infrastructure.Auth.Users.Repositories;
@@ -30,6 +32,8 @@ public sealed class UserRepositoryTests : IAsyncLifetime
     ///     The last users migration before the case-insensitive indexes and the bonus claims.
     /// </summary>
     private const string MigrationBeforeIdentityRules = "20261113083422_MarkExistingUsersVerified";
+
+    private static readonly EmailFingerprint Fingerprint = new("test-pepper");
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -91,6 +95,17 @@ public sealed class UserRepositoryTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task User_exists_until_removed()
+    {
+        UserRepository repository = await this.CreateRepositoryAsync();
+        Guid id = await this.InsertAsync("jana", "jana@example.cz");
+
+        Assert.True(await repository.ExistsAsync(id, Ct));
+        await repository.RemoveAsync(id, Ct);
+        Assert.False(await repository.ExistsAsync(id, Ct));
+    }
+
+    [Fact]
     public async Task User_name_and_email_are_checked_against_each_other()
     {
         UserRepository repository = await this.CreateRepositoryAsync();
@@ -133,6 +148,64 @@ public sealed class UserRepositoryTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Claim_stores_no_readable_address()
+    {
+        UserRepository repository = await this.CreateRepositoryAsync();
+        await repository.TryClaimSignUpBonusAsync(Guid.CreateVersion7(), "ja@gmail.com", Ct);
+
+        string stored = Assert.Single(await this.ClaimKeysAsync());
+        Assert.Matches("^h1:[0-9a-f]{64}$", stored);
+        Assert.NotEqual(stored, new EmailFingerprint("other-pepper").Of("ja@gmail.com"));
+    }
+
+    [Fact]
+    public async Task Claim_stored_as_plain_text_still_blocks_a_second_bonus()
+    {
+        UserRepository repository = await this.CreateRepositoryAsync();
+        Guid first = Guid.CreateVersion7();
+        await this.InsertPlainClaimAsync("ja@gmail.com", first);
+
+        Assert.False(await repository.TryClaimSignUpBonusAsync(Guid.CreateVersion7(), "ja@gmail.com", Ct));
+        Assert.True(await repository.TryClaimSignUpBonusAsync(first, "ja@gmail.com", Ct));
+        Assert.Equal([Fingerprint.Of("ja@gmail.com")], await this.ClaimKeysAsync());
+    }
+
+    [Fact]
+    public async Task Two_claims_at_once_give_one_bonus()
+    {
+        UserRepository repository = await this.CreateRepositoryAsync();
+
+        bool[] won = await Task.WhenAll(Enumerable.Range(0, 8)
+            .Select(_ => repository.TryClaimSignUpBonusAsync(Guid.CreateVersion7(), "ja@gmail.com", Ct)));
+
+        Assert.Single(won, w => w);
+        Assert.Single(await this.ClaimKeysAsync());
+    }
+
+    [Fact]
+    public async Task Remaining_plain_claims_are_converted()
+    {
+        UserRepository repository = await this.CreateRepositoryAsync();
+        Guid owner = Guid.CreateVersion7();
+        await this.InsertPlainClaimAsync("ja@gmail.com", owner);
+        await this.InsertPlainClaimAsync("ty@example.cz", Guid.CreateVersion7());
+
+        // The same mailbox claimed by both the old and the new version: the fingerprint stays.
+        await repository.TryClaimSignUpBonusAsync(owner, "on@example.cz", Ct);
+        await this.InsertPlainClaimAsync("on@example.cz", Guid.CreateVersion7());
+
+        Assert.Equal(3, await repository.HidePlainBonusClaimsAsync(Ct));
+        List<string> mailboxes = ["ja@gmail.com", "ty@example.cz", "on@example.cz"];
+        string[] expected = [.. mailboxes.Select(Fingerprint.Of).Order()];
+        Assert.Equal(expected, (await this.ClaimKeysAsync()).Order());
+
+        Assert.Equal(0, await repository.HidePlainBonusClaimsAsync(Ct));
+        Assert.Equal(expected, (await this.ClaimKeysAsync()).Order());
+        Assert.True(await repository.TryClaimSignUpBonusAsync(owner, "ja@gmail.com", Ct));
+        Assert.True(await repository.TryClaimSignUpBonusAsync(owner, "on@example.cz", Ct));
+    }
+
+    [Fact]
     public async Task Migration_backfills_bonus_claims_for_verified_users_by_canonical_email()
     {
         await this.MigrateToAsync(MigrationBeforeIdentityRules);
@@ -172,7 +245,20 @@ public sealed class UserRepositoryTests : IAsyncLifetime
         Assert.SkipWhen(this.factory is null, $"Set {ConnectionVariable} to run the PostgreSQL user tests.");
         await using ZagejmiUsersContext context = this.factory!.CreateDbContext();
         await context.Database.MigrateAsync(Ct);
-        return new UserRepository(this.factory);
+        return new UserRepository(this.factory, Fingerprint);
+    }
+
+    private async Task<List<string>> ClaimKeysAsync()
+    {
+        await using ZagejmiUsersContext context = this.factory!.CreateDbContext();
+        return await context.SignUpBonusClaims.Select(c => c.CanonicalEmail).ToListAsync(Ct);
+    }
+
+    private async Task InsertPlainClaimAsync(string email, Guid userId)
+    {
+        await using ZagejmiUsersContext context = this.factory!.CreateDbContext();
+        context.SignUpBonusClaims.Add(new SignUpBonusClaimRecord { CanonicalEmail = email, UserId = userId, ClaimedAt = DateTimeOffset.UtcNow });
+        await context.SaveChangesAsync(Ct);
     }
 
     private async Task MigrateToAsync(string migration)

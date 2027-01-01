@@ -211,15 +211,15 @@ public sealed class OrderRepository : IOrderRepository
     }
 
     /// <inheritdoc />
-    public async Task<IReadOnlyList<Order>> GetUnpaidAsync(
-        Guid playerProfileId,
+    public async Task<IReadOnlyList<Order>> GetUnsettledAsync(
+        IReadOnlyCollection<Guid> profileIds,
         CancellationToken cancellationToken = default)
     {
         await using WalletsContext context = await this.contextFactory.CreateDbContextAsync(cancellationToken);
         List<OrderRecord> records = await context.Orders
             .AsNoTracking()
             .Where(o => (o.Status == OrderStatus.Finished || o.Status == OrderStatus.Disputed)
-                        && o.PlayerProfileId == playerProfileId)
+                        && (profileIds.Contains(o.CustomerProfileId) || profileIds.Contains(o.PlayerProfileId)))
             .OrderBy(o => o.CreatedAt)
             .ToListAsync(cancellationToken);
         return [.. records.Select(ToDomain)];

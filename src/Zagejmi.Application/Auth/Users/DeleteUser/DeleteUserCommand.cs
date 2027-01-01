@@ -18,7 +18,7 @@ public sealed class DeleteUserCommand
     public string Password { get; init; } = string.Empty;
 
     /// <summary>
-    ///     Gets a value indicating whether the user knows that Goins earned as a player are lost.
+    ///     Gets a value indicating whether the user knows that bought, earned and pending Goins are lost.
     /// </summary>
-    public bool ForfeitEarnings { get; init; }
+    public bool ForfeitGoins { get; init; }
 }

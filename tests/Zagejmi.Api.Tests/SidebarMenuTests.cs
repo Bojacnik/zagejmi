@@ -201,9 +201,9 @@ public sealed class SidebarMenuTests
         SidebarGroup both = SidebarMenu.For(Ctx("/profile/settings", profiles: Profiles(2), active: ProfileType.Player))!;
         Assert.Equal("Nastavení", both.Title);
         Assert.Equal(
-            ["/profile/settings#account", "/profile/settings#default-profile", "/profile/settings#ghost-mode"],
+            ["/profile/settings#account", "/profile/settings#default-profile", "/profile/settings#ghost-mode", "/profile/settings#delete-account"],
             both.Links.Select(l => l.Href));
-        Assert.Equal(["Účet", "Výchozí profil", "Režim ducha"], both.Links.Select(l => l.Label));
+        Assert.Equal(["Účet", "Výchozí profil", "Režim ducha", "Smazat účet"], both.Links.Select(l => l.Label));
         Assert.Equal("Hráč", both.Header!.DisplayName);
 
         Assert.DoesNotContain("/profile/settings#default-profile", Hrefs(Ctx("/profile/settings", profiles: Profiles(1))));

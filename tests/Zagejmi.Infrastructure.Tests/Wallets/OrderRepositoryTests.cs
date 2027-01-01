@@ -422,7 +422,7 @@ public sealed class OrderRepositoryTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Finds_finished_and_disputed_orders_of_a_player()
+    public async Task Finds_unsettled_orders_on_either_side()
     {
         (_, OrderRepository orders) = this.CreateRepositories();
         Guid me = Guid.CreateVersion7();
@@ -430,14 +430,15 @@ public sealed class OrderRepositoryTests : IAsyncLifetime
         Order finished = NewOrder(Guid.CreateVersion7(), 0, playerProfileId: me);
         Order disputed = NewOrder(Guid.CreateVersion7(), 0, playerProfileId: me);
         Order bought = NewOrder(me, 0);
-        foreach (Order o in new[] { active, finished, disputed, bought })
+        Order foreign = NewOrder(Guid.CreateVersion7(), 0);
+        foreach (Order o in new[] { active, finished, disputed, bought, foreign })
         {
             await orders.PlaceAsync(o, null, null, Ct);
             o.Accept(Now);
             await orders.SaveTransitionAsync(o, OrderStatus.Pending, null, null, Ct);
         }
 
-        foreach (Order o in new[] { finished, disputed, bought })
+        foreach (Order o in new[] { finished, disputed, bought, foreign })
         {
             o.Finish(OrderOutcome.Delivered, Now, ConfirmWindow);
             await orders.SaveTransitionAsync(o, OrderStatus.Active, null, null, Ct);
@@ -447,8 +448,8 @@ public sealed class OrderRepositoryTests : IAsyncLifetime
         await orders.SaveTransitionAsync(disputed, OrderStatus.Finished, null, null, Ct);
 
         Assert.Equal(
-            new[] { finished.Id, disputed.Id }.Order(),
-            (await orders.GetUnpaidAsync(me, Ct)).Select(o => o.Id).Order());
+            new[] { finished.Id, disputed.Id, bought.Id }.Order(),
+            (await orders.GetUnsettledAsync([me], Ct)).Select(o => o.Id).Order());
     }
 
     [Fact]

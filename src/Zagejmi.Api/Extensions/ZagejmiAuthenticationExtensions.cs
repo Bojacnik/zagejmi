@@ -1,4 +1,6 @@
+using System;
 using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
 using System.Text;
 
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -8,6 +10,7 @@ using Microsoft.IdentityModel.Tokens;
 
 using Zagejmi.Api.Services;
 using Zagejmi.Application.Auth.Tokens;
+using Zagejmi.Application.Auth.Users.Abstractions;
 
 namespace Zagejmi.Api.Extensions;
 
@@ -73,6 +76,17 @@ public static class AuthenticationServiceCollectionExtensions
                         if (await revocations.IsRevokedAsync(jti, context.HttpContext.RequestAborted))
                         {
                             context.Fail("Token has been revoked.");
+                            return;
+                        }
+
+                        // The subject is mapped to another claim name, unless the mapping is turned off.
+                        string? subject = context.Principal?.FindFirst(ClaimTypes.NameIdentifier)?.Value
+                                          ?? context.Principal?.FindFirst(JwtRegisteredClaimNames.Sub)?.Value;
+                        IUserRepository users = context.HttpContext.RequestServices.GetRequiredService<IUserRepository>();
+                        if (!Guid.TryParse(subject, out Guid userId)
+                            || !await users.ExistsAsync(userId, context.HttpContext.RequestAborted))
+                        {
+                            context.Fail("The user no longer exists.");
                         }
                     },
                 };

@@ -17,14 +17,14 @@
 
 @*
     Account settings, reached from the user menu in the nav bar (Nastavení). The sidebar jumps to the sections by
-    their ids: account, default-profile (only with more than one profile) and ghost-mode.
+    their ids: account, default-profile (only with more than one profile), ghost-mode and delete-account.
 *@
 <PageTitle>Nastavení – Zagejmi</PageTitle>
 
 <div class="space-y-8">
     <header>
         <h1 class="text-3xl font-bold text-text-default">Nastavení</h1>
-        <p class="mt-1 text-text-muted">Údaje o účtu, výchozí profil a režim ducha.</p>
+        <p class="mt-1 text-text-muted">Údaje o účtu, výchozí profil, režim ducha a smazání účtu.</p>
     </header>
 
     @if (isLoading)
@@ -106,6 +106,10 @@
                     <p class="text-sm text-red-400">@ghostErrorMessage</p>
                 }
             </ChildContent>
+        </PageSection>
+
+        <PageSection Id="delete-account" Title="Smazat účet" Description="Smazání nejde vrátit.">
+            <DeleteAccountPanel UserId="currentUserId" Gender="grammaticalGender"/>
         </PageSection>
     }
 </div>

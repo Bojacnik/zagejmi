@@ -31,4 +31,9 @@ public record CustomerProfileRecord
     ///     Gets or sets the identifier of the profile picture image blob.
     /// </summary>
     public Guid? ProfilePictureId { get; set; }
+
+    /// <summary>
+    ///     Gets or sets when the personal data was removed because the account is gone.
+    /// </summary>
+    public DateTimeOffset? ErasedAt { get; set; }
 }

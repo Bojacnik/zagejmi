@@ -310,7 +310,7 @@ public sealed class PayoutTests
         await s.EarnAsync(100);
 
         ErrorDetail error = (await s.Delete(forfeit: false)).Error!;
-        Assert.Equal("User.UnpaidEarnings", error.Code);
+        Assert.Equal("User.LosesGoins", error.Code);
         Assert.Contains("90", error.Message, StringComparison.Ordinal);
         Assert.Contains(s.PlayerUser, s.World.Users.Items);
 
@@ -327,7 +327,7 @@ public sealed class PayoutTests
         await s.FinishOrderAsync(1000, disputed);
 
         ErrorDetail error = (await s.Delete(forfeit: false)).Error!;
-        Assert.Equal("User.UnpaidEarnings", error.Code);
+        Assert.Equal("User.LosesGoins", error.Code);
         Assert.Contains("900", error.Message, StringComparison.Ordinal);
         Assert.Contains(s.PlayerUser, s.World.Users.Items);
 
@@ -486,18 +486,8 @@ public sealed class PayoutTests
                 .Handle(new DecidePayoutCommand((admin ?? this.Admin).Id, this.Payout.Id, decision, reason), Ct);
 
         public Task<Result> Delete(bool forfeit) =>
-            new DeleteUserHandler(
-                    this.World.Users,
-                    this.World.Profiles,
-                    this.World.Orders,
-                    this.World.Orders,
-                    new OrderMoney(this.World.Orders, this.World.Wallets, Options.Create(new OrderOptions())),
-                    this.World.Wallets,
-                    this.World.Payouts,
-                    new FakePasswordHasher(),
-                    this.World.RateLimiter,
-                    this.World.Clock)
+            this.World.DeleteUser()
                 .Handle(
-                    new DeleteUserCommand { Id = this.PlayerUser.Id, Password = "heslo123", ForfeitEarnings = forfeit }, Ct);
+                    new DeleteUserCommand { Id = this.PlayerUser.Id, Password = "heslo123", ForfeitGoins = forfeit }, Ct);
     }
 }

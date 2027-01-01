@@ -50,7 +50,7 @@ Každý DbContext má vlastní schéma a vlastní migrace; aplikace je při star
 
 | DbContext | Schéma | Složka | Obsah |
 |---|---|---|---|
-| `ZagejmiUsersContext` | `users` | `Migrations/Users` | uživatelé, ověření e-mailu, Ghost Mode, nárok na registrační bonus (jeden na e-mailovou schránku) |
+| `ZagejmiUsersContext` | `users` | `Migrations/Users` | uživatelé, ověření e-mailu, Ghost Mode, nárok na registrační bonus (jeden na e-mailovou schránku, uložený jen jako otisk) |
 | `ProfilesContext` | `profiles` | `Migrations/Profiles` | profily, služby, doporučení (`PlayerReviews`), recenze služeb (`ServiceReviews`) |
 | `WalletsContext` | `wallets` | `Migrations/Wallets` | účty, ledger, bonusy, dobití (`TopUps`), výplaty hráčům (`Payouts`), objednávky, vzkazy a e-maily k nim (objednávka, její pohyb Goinů a e-maily se ukládají v jedné transakci) |
 | `AccessTokensContext`, `BlobImagesContext` | `access_tokens`, `image_blobs` | `Migrations/AccessTokens`, `Migrations/BlobImages` | odvolané přístupové tokeny (odhlášení), metadata obrázků |

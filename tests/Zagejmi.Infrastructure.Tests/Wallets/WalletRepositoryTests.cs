@@ -227,6 +227,25 @@ public sealed class WalletRepositoryTests : IAsyncLifetime
         Assert.Equal([old], await topUps.GetUnfinishedAsync(Now.AddMinutes(-5), 10, Ct));
     }
 
+    [Fact]
+    public async Task Open_top_ups_of_a_customer_are_summed()
+    {
+        this.CreateRepository();
+        TopUpRepository topUps = new(this.factory!);
+        Guid me = Guid.CreateVersion7();
+        TopUp first = new() { Id = Guid.CreateVersion7(), CustomerProfileId = me, Goins = 100, CreatedAt = Now };
+        TopUp second = first with { Id = Guid.CreateVersion7(), Goins = 250 };
+        TopUp expired = first with { Id = Guid.CreateVersion7(), Status = TopUpStatus.Expired };
+        TopUp foreign = first with { Id = Guid.CreateVersion7(), CustomerProfileId = Guid.CreateVersion7() };
+        foreach (TopUp topUp in new[] { first, second, expired, foreign })
+        {
+            await topUps.AddAsync(topUp, Ct);
+        }
+
+        Assert.Equal(350, await topUps.GetOpenTotalAsync(me, Ct));
+        Assert.Equal(0, await topUps.GetOpenTotalAsync(Guid.CreateVersion7(), Ct));
+    }
+
     private static BonusGrant NewGrant(Guid profileId, long amount)
     {
         return BonusGrant.Create(profileId, new Goin(amount), "Bonus za registraci", Now, BonusGrant.DefaultLifetime);

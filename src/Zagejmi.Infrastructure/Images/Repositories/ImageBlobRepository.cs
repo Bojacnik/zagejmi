@@ -24,6 +24,8 @@ namespace Zagejmi.Infrastructure.Images.Repositories;
 /// </summary>
 public sealed class ImageBlobRepository : IImageBlobRepository
 {
+    private const string ProfilesFolder = "profiles/";
+
     private readonly IDbContextFactory<BlobImagesContext> contextFactory;
 
     /// <summary>
@@ -52,25 +54,25 @@ public sealed class ImageBlobRepository : IImageBlobRepository
         return entity is null ? null : ToModel(entity);
     }
 
-    /// <summary>
-    ///     Looks up existing blobs by a prefix of their blob keys, returning all matching blobs. This method retrieves all
-    ///     image blobs whose blob keys start with the specified prefix, allowing for efficient filtering and retrieval of
-    ///     related image blobs based on naming conventions or organizational structures. It is useful for scenarios where
-    ///     image blobs are grouped or categorized by a common prefix in their keys.
-    /// </summary>
-    /// <param name="prefix">The prefix to match against blob keys.</param>
-    /// <param name="ct">The cancellation token.</param>
-    /// <returns>A list of image blobs matching the prefix.</returns>
-    public async Task<IReadOnlyList<ImageBlob>> GetByBlobKeyPrefixAsync(string prefix, CancellationToken ct = default)
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<Guid>> GetIdsByProfilesAsync(
+        IReadOnlyCollection<Guid> profileIds,
+        CancellationToken ct = default)
     {
+        if (profileIds.Count == 0)
+        {
+            return [];
+        }
+
         await using BlobImagesContext context = await this.contextFactory.CreateDbContextAsync(ct);
 
-        List<ImageBlobRecord> entities = await context.ImageBlobs
-            .AsNoTracking()
-            .Where(x => EF.Functions.Like(x.BlobKey, prefix + "%"))
+        // The folder name has a fixed length, so one query covers any number of profiles.
+        List<string> folders = [.. profileIds.Select(id => $"{ProfilesFolder}{id}/")];
+        int length = folders[0].Length;
+        return await context.ImageBlobs
+            .Where(x => folders.Contains(x.BlobKey.Substring(0, length)))
+            .Select(x => x.Id)
             .ToListAsync(ct);
-
-        return entities.Select(ToModel).ToList();
     }
 
     /// <summary>

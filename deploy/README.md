@@ -98,7 +98,8 @@ objednávek, práh pro zobrazení hodnocení) mají rozumné výchozí hodnoty, 
 Po změně `.env` stačí `docker compose up -d` (s `IMAGE_TAG=$(cat .deployed-tag)`), viz „Na serveru“ níže.
 
 > **`PASSWORD_PEPPER` po první registraci už nikdy neměňte**: je součástí každého hashe hesla a po změně by se nikdo
-> nepřihlásil (rotace pepperu není podporovaná). Bez něj, nebo se zástupnou hodnotou z `appsettings.json`, API
+> nepřihlásil (rotace pepperu není podporovaná). Odvozuje se z něj i otisk schránek, které už dostaly bonus za
+> registraci, takže po změně by šel vybrat znovu. Bez něj, nebo se zástupnou hodnotou z `appsettings.json`, API
 > v produkci vůbec nenaběhne. `.env` si zálohujte mimo server (třeba ve správci hesel).
 
 ### 5. GitHub
@@ -230,6 +231,9 @@ Obnova ([`backup/restore-db.sh`](backup/restore-db.sh)) nejdřív nahraje dump d
 aplikace mezitím běží dál. Teprve když se to povede, zastaví `api`, přejmenuje současnou databázi na
 `zagejmi_pre_restore_<čas>`, `zagejmi_restore` na `zagejmi` a `api` znovu spustí. Když cokoli selže, databáze zůstane,
 jak byla. Starou databázi po kontrole smažte (příkaz vypíše skript), dokud tam je, zabírá místo.
+
+Když si uživatel smaže účet, jeho údaje zůstanou ve starších dumpech až 8 týdnů. Obnova z takového dumpu účet vrátí,
+proto ho po ní smažte znovu.
 
 Z kopie mimo server (třeba na novém serveru, kde už běží `docker compose up -d` s původním `.env`):
 

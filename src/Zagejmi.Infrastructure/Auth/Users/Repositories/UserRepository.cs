@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -17,15 +18,20 @@ namespace Zagejmi.Infrastructure.Auth.Users.Repositories;
 /// </summary>
 public class UserRepository : IUserRepository
 {
+    private const int ClaimBatchSize = 500;
+
     private readonly IDbContextFactory<ZagejmiUsersContext> contextFactory;
+    private readonly IEmailFingerprint fingerprint;
 
     /// <summary>
     ///     Initializes a new instance of the <see cref="UserRepository" /> class with the specified database context.
     /// </summary>
     /// <param name="contextFactory">Creates a short-lived database context per operation, so concurrent calls on one Blazor circuit never share a DbContext.</param>
-    public UserRepository(IDbContextFactory<ZagejmiUsersContext> contextFactory)
+    /// <param name="fingerprint">Hides the mailboxes of bonus claims.</param>
+    public UserRepository(IDbContextFactory<ZagejmiUsersContext> contextFactory, IEmailFingerprint fingerprint)
     {
         this.contextFactory = contextFactory;
+        this.fingerprint = fingerprint;
     }
 
     /// <inheritdoc />
@@ -38,6 +44,13 @@ public class UserRepository : IUserRepository
             .FirstOrDefaultAsync(u => u.Id == id, cancellationToken);
 
         return record is null ? null : ToDomain(record);
+    }
+
+    /// <inheritdoc />
+    public async Task<bool> ExistsAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        await using ZagejmiUsersContext context = await this.contextFactory.CreateDbContextAsync(cancellationToken);
+        return await context.Users.AnyAsync(u => u.Id == id, cancellationToken);
     }
 
     /// <inheritdoc />
@@ -152,6 +165,33 @@ public class UserRepository : IUserRepository
     }
 
     /// <inheritdoc />
+    public async Task<int> HidePlainBonusClaimsAsync(CancellationToken cancellationToken = default)
+    {
+        await using ZagejmiUsersContext context = await this.contextFactory.CreateDbContextAsync(cancellationToken);
+        int hidden = 0;
+        while (true)
+        {
+            // Only an address contains @, a fingerprint never does.
+            List<string> plain = await context.SignUpBonusClaims
+                .Where(c => EF.Functions.Like(c.CanonicalEmail, "%@%"))
+                .OrderBy(c => c.CanonicalEmail)
+                .Select(c => c.CanonicalEmail)
+                .Take(ClaimBatchSize)
+                .ToListAsync(cancellationToken);
+            foreach (string address in plain)
+            {
+                await this.HideClaimAsync(context, address, cancellationToken);
+            }
+
+            hidden += plain.Count;
+            if (plain.Count < ClaimBatchSize)
+            {
+                return hidden;
+            }
+        }
+    }
+
+    /// <inheritdoc />
     public async Task<bool> TryClaimSignUpBonusAsync(
         Guid userId,
         string canonicalEmail,
@@ -159,17 +199,19 @@ public class UserRepository : IUserRepository
     {
         await using ZagejmiUsersContext context = await this.contextFactory.CreateDbContextAsync(cancellationToken);
 
+        string key = await this.HideClaimAsync(context, canonicalEmail, cancellationToken);
+
         // ON CONFLICT keeps two concurrent verifications of one mailbox from both winning.
         await context.Database.ExecuteSqlAsync(
             $"""
              INSERT INTO users."SignUpBonusClaims" ("CanonicalEmail", "UserId", "ClaimedAt")
-             VALUES ({canonicalEmail}, {userId}, now())
+             VALUES ({key}, {userId}, now())
              ON CONFLICT ("CanonicalEmail") DO NOTHING
              """,
             cancellationToken);
 
         Guid owner = await context.SignUpBonusClaims
-            .Where(x => x.CanonicalEmail == canonicalEmail)
+            .Where(x => x.CanonicalEmail == key)
             .Select(x => x.UserId)
             .SingleAsync(cancellationToken);
 
@@ -192,6 +234,28 @@ public class UserRepository : IUserRepository
             IsGhostMode = record.IsGhostMode,
             DefaultProfile = record.DefaultProfile,
         };
+    }
+
+    /// <summary>
+    ///     Replaces the address of a claim with its fingerprint, if it is stored at all.
+    /// </summary>
+    private async Task<string> HideClaimAsync(
+        ZagejmiUsersContext context,
+        string canonicalEmail,
+        CancellationToken cancellationToken)
+    {
+        string key = this.fingerprint.Of(canonicalEmail);
+        await context.Database.ExecuteSqlAsync(
+            $"""
+             UPDATE users."SignUpBonusClaims" SET "CanonicalEmail" = {key}
+             WHERE "CanonicalEmail" = {canonicalEmail}
+               AND NOT EXISTS (SELECT 1 FROM users."SignUpBonusClaims" WHERE "CanonicalEmail" = {key})
+             """,
+            cancellationToken);
+
+        // Still there only when the mailbox already has a fingerprint, which then decides.
+        await context.SignUpBonusClaims.Where(c => c.CanonicalEmail == canonicalEmail).ExecuteDeleteAsync(cancellationToken);
+        return key;
     }
 }
 

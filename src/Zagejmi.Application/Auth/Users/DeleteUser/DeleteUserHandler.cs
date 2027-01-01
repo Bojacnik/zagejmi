@@ -4,19 +4,18 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
+using Microsoft.Extensions.Logging;
+
 using Zagejmi.Application.Abstractions;
 using Zagejmi.Application.Auth.Passwords;
 using Zagejmi.Application.Auth.RateLimiting;
 using Zagejmi.Application.Auth.Users.Abstractions;
+using Zagejmi.Application.Mail.Abstractions;
 using Zagejmi.Application.Orders;
 using Zagejmi.Application.Orders.Abstractions;
 using Zagejmi.Application.Profiles.Abstractions;
-using Zagejmi.Application.Wallets.Abstractions;
-using Zagejmi.Application.Wallets.Payouts;
 using Zagejmi.Domain.Auth;
 using Zagejmi.Domain.Orders;
-using Zagejmi.Domain.Profiles.Players;
-using Zagejmi.Domain.Wallets;
 using Zagejmi.Shared;
 
 namespace Zagejmi.Application.Auth.Users.DeleteUser;
@@ -24,10 +23,11 @@ namespace Zagejmi.Application.Auth.Users.DeleteUser;
 /// <summary>
 ///     Deletes a user account after checking the password again. Orders whose service has not been provided yet are
 ///     cancelled and refunded first. Finished orders keep running without the account: the customer confirms or the
-///     deadline passes, and an admin decides reported ones. An open payout blocks the deletion, and a player with earnings,
-///     or with finished orders that may still pay, has to confirm losing them.
+///     deadline passes, and an admin decides reported ones. An open payout blocks the deletion, and a user with bought
+///     or earned Goins, or with Goins that may still arrive, has to confirm losing them.
+///     Once the user is gone nothing can fail any more: the background job finishes what did not work.
 /// </summary>
-public sealed class DeleteUserHandler : IHandlerRequest<DeleteUserCommand, Result>
+public sealed partial class DeleteUserHandler : IHandlerRequest<DeleteUserCommand, Result>
 {
     private static readonly ErrorDetail InvalidPassword = ErrorDetail.Validation(
         "User.InvalidPassword",
@@ -46,13 +46,14 @@ public sealed class DeleteUserHandler : IHandlerRequest<DeleteUserCommand, Resul
     private readonly IUserRepository userRepository;
     private readonly IProfileRepository profileRepository;
     private readonly IOrderRepository orderRepository;
-    private readonly IOrderMessageRepository messageRepository;
     private readonly OrderMoney orderMoney;
-    private readonly IWalletRepository walletRepository;
-    private readonly IPayoutRepository payoutRepository;
+    private readonly AccountDeletionCheck deletionCheck;
+    private readonly AccountEraser eraser;
+    private readonly IEmailSender emailSender;
     private readonly IPasswordHasher passwordHasher;
     private readonly AuthRateLimiter rateLimiter;
     private readonly TimeProvider clock;
+    private readonly ILogger<DeleteUserHandler> logger;
 
     /// <summary>
     ///     Initializes a new instance of the <see cref="DeleteUserHandler" /> class.
@@ -60,35 +61,38 @@ public sealed class DeleteUserHandler : IHandlerRequest<DeleteUserCommand, Resul
     /// <param name="userRepository">The user repository.</param>
     /// <param name="profileRepository">The profile repository.</param>
     /// <param name="orderRepository">The order repository.</param>
-    /// <param name="messageRepository">The message repository.</param>
     /// <param name="orderMoney">Stores the cancellations with their refunds.</param>
-    /// <param name="walletRepository">The wallet repository.</param>
-    /// <param name="payoutRepository">The payout repository.</param>
+    /// <param name="deletionCheck">Counts what the user loses.</param>
+    /// <param name="eraser">Removes what the user leaves behind.</param>
+    /// <param name="emailSender">Sends the confirmation.</param>
     /// <param name="passwordHasher">The password hasher.</param>
     /// <param name="rateLimiter">Limits password guesses, together with sign-in attempts.</param>
     /// <param name="clock">The clock.</param>
+    /// <param name="logger">The logger.</param>
     public DeleteUserHandler(
         IUserRepository userRepository,
         IProfileRepository profileRepository,
         IOrderRepository orderRepository,
-        IOrderMessageRepository messageRepository,
         OrderMoney orderMoney,
-        IWalletRepository walletRepository,
-        IPayoutRepository payoutRepository,
+        AccountDeletionCheck deletionCheck,
+        AccountEraser eraser,
+        IEmailSender emailSender,
         IPasswordHasher passwordHasher,
         AuthRateLimiter rateLimiter,
-        TimeProvider clock)
+        TimeProvider clock,
+        ILogger<DeleteUserHandler> logger)
     {
         this.userRepository = userRepository;
         this.profileRepository = profileRepository;
         this.orderRepository = orderRepository;
-        this.messageRepository = messageRepository;
         this.orderMoney = orderMoney;
-        this.walletRepository = walletRepository;
-        this.payoutRepository = payoutRepository;
+        this.deletionCheck = deletionCheck;
+        this.eraser = eraser;
+        this.emailSender = emailSender;
         this.passwordHasher = passwordHasher;
         this.rateLimiter = rateLimiter;
         this.clock = clock;
+        this.logger = logger;
     }
 
     /// <inheritdoc />
@@ -111,79 +115,109 @@ public sealed class DeleteUserHandler : IHandlerRequest<DeleteUserCommand, Resul
             return Result.Failure(InvalidPassword);
         }
 
-        if (await this.CheckEarningsAsync(user.Id, request.ForfeitEarnings, cancellationToken) is { } unpaid)
+        if (Check(await this.deletionCheck.GetAsync(user.Id, cancellationToken), request.ForfeitGoins) is { } refused)
         {
-            return Result.Failure(unpaid);
+            return Result.Failure(refused);
         }
 
-        Result refunded = await this.CancelOpenOrdersAsync(user.Id, cancellationToken);
+        // Not cancellable from here on: a closed page must not leave cancelled orders with a living account.
+        Result refunded = await this.CancelOpenOrdersAsync(user.Id);
         if (refunded.IsFailure)
         {
             return refunded;
         }
 
-        PlayerProfile? player = await this.profileRepository.GetPlayerByUserIdAsync(user.Id, cancellationToken);
-        await this.userRepository.RemoveAsync(user.Id, cancellationToken);
-        if (player is not null)
+        await this.userRepository.RemoveAsync(user.Id, CancellationToken.None);
+        try
         {
-            await OrphanedPayouts.CancelAsync(player.Id, this.walletRepository, this.payoutRepository, this.clock.GetUtcNow());
+            await this.eraser.EraseAsync(user.Id, CancellationToken.None);
         }
+        catch (Exception ex)
+        {
+            this.LogEraseFailed(ex, user.Id);
+        }
+
+        await this.SendConfirmationAsync(user);
 
         return Result.Success();
     }
 
-    private async Task<ErrorDetail?> CheckEarningsAsync(Guid userId, bool forfeit, CancellationToken cancellationToken)
+    private static ErrorDetail? Check(AccountDeletionSummary summary, bool forfeit)
     {
-        if (await this.profileRepository.GetPlayerByUserIdAsync(userId, cancellationToken) is not PlayerProfile player)
-        {
-            return null;
-        }
-
-        // A new payout needs the previous one closed, so an open one is always the newest.
-        IReadOnlyList<Payout> newest = await this.payoutRepository.GetForPlayerAsync(player.Id, 1, cancellationToken);
-        if (newest.Any(p => p.IsOpen))
+        if (summary.HasOpenPayout)
         {
             return OpenPayout;
         }
 
-        IReadOnlyList<Account> accounts = await this.walletRepository.GetAccountsAsync(player.Id, cancellationToken);
-        long earnings = accounts.FirstOrDefault(a => a.Kind == AccountKind.PlayerEarnings)?.Balance ?? 0;
-        long unconfirmed = (await this.orderRepository.GetUnpaidAsync(player.Id, cancellationToken)).Sum(o => o.PlayerShare);
-        if (forfeit || (earnings == 0 && unconfirmed == 0))
+        if (forfeit || !summary.LosesGoins)
         {
             return null;
         }
 
-        string lost = unconfirmed == 0
-            ? $"V peněžence máš výdělek {CzechText.Goins(earnings)}."
-            : earnings == 0
-                ? $"Za služby, které čekají na potvrzení, můžeš ještě dostat {CzechText.Goins(unconfirmed)}."
-                : $"V peněžence máš výdělek {CzechText.Goins(earnings)} a za služby, které čekají na potvrzení, můžeš ještě dostat {CzechText.Goins(unconfirmed)}.";
+        List<string> lost = [];
+        if (summary.PaidGoins > 0)
+        {
+            lost.Add($"Koupené Goiny: {CzechText.Goins(summary.PaidGoins)}.");
+        }
+
+        if (summary.Earnings > 0)
+        {
+            lost.Add($"Výdělek: {CzechText.Goins(summary.Earnings)}.");
+        }
+
+        if (summary.PendingGoins > 0)
+        {
+            lost.Add($"Ještě ti může přijít: {CzechText.Goins(summary.PendingGoins)}.");
+        }
+
         return new ErrorDetail(
-            "User.UnpaidEarnings",
-            $"{lost} Smazáním účtu o to přijdeš, potvrď to prosím.",
+            "User.LosesGoins",
+            $"{string.Join(' ', lost)} Smazáním účtu o to přijdeš, potvrď to prosím.",
             ErrorType.Conflict);
     }
 
-    private async Task<Result> CancelOpenOrdersAsync(Guid userId, CancellationToken cancellationToken)
+    private async Task SendConfirmationAsync(User user)
+    {
+        const string html =
+            """
+            <p>Ahoj,</p>
+            <p>tvůj účet na Zagejmi je smazaný i s profily, službami a fotkami. Přihlásit se k němu už nejde.</p>
+            <p>Pokud jsi o smazání nežádal(a) ty, někdo jiný znal tvoje heslo. Změň si ho všude, kde používáš stejné.</p>
+            <p style="color:#666666;font-size:13px">Tohle je poslední e-mail k tomuto účtu. Neodpovídej na něj.</p>
+            """;
+        try
+        {
+            await this.emailSender.SendEmailAsync(
+                user.AuthCredentials.Email,
+                "Účet je smazaný",
+                html,
+                CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            this.LogEmailFailed(ex, user.Id);
+        }
+    }
+
+    private async Task<Result> CancelOpenOrdersAsync(Guid userId)
     {
         List<Guid> profileIds = [];
-        if (await this.profileRepository.GetCustomerByUserIdAsync(userId, cancellationToken) is { } customer)
+        if (await this.profileRepository.GetCustomerByUserIdAsync(userId, CancellationToken.None) is { } customer)
         {
             profileIds.Add(customer.Id);
         }
 
-        if (await this.profileRepository.GetPlayerByUserIdAsync(userId, cancellationToken) is { } player)
+        if (await this.profileRepository.GetPlayerByUserIdAsync(userId, CancellationToken.None) is { } player)
         {
             profileIds.Add(player.Id);
         }
 
-        foreach (Order order in await this.orderRepository.GetOpenAsync(profileIds, cancellationToken))
+        foreach (Order order in await this.orderRepository.GetOpenAsync(profileIds, CancellationToken.None))
         {
             DateTimeOffset now = this.clock.GetUtcNow();
             OrderStatus previous = order.Status;
             Order.MoneyMove move = order.CancelForDeletedAccount(now);
-            OrderWriteOutcome outcome = await this.orderMoney.SaveAsync(order, previous, move, now, cancellationToken);
+            OrderWriteOutcome outcome = await this.orderMoney.SaveAsync(order, previous, move, now, CancellationToken.None);
             if (outcome != OrderWriteOutcome.Saved)
             {
                 // The other side acted at the same moment. The account stays; trying again picks up where this ended.
@@ -191,8 +225,12 @@ public sealed class DeleteUserHandler : IHandlerRequest<DeleteUserCommand, Resul
             }
         }
 
-        await this.messageRepository.RemoveFromClosedAsync(profileIds, cancellationToken);
-
         return Result.Success();
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Sending the confirmation to deleted user {UserId} failed.")]
+    private partial void LogEmailFailed(Exception exception, Guid userId);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Erasing the data of deleted user {UserId} failed.")]
+    private partial void LogEraseFailed(Exception exception, Guid userId);
 }

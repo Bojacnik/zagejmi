@@ -46,4 +46,9 @@ public record PlayerProfileRecord
     ///     Gets or sets the description for the player profile.
     /// </summary>
     public string? Description { get; set; }
+
+    /// <summary>
+    ///     Gets or sets when the personal data was removed because the account is gone.
+    /// </summary>
+    public DateTimeOffset? ErasedAt { get; set; }
 }
