@@ -9,10 +9,12 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 using Zagejmi.Application.Abstractions;
+using Zagejmi.Application.Admin;
 using Zagejmi.Application.Auth.Passwords;
 using Zagejmi.Application.Auth.RateLimiting;
 using Zagejmi.Application.Auth.Tokens;
 using Zagejmi.Application.Auth.Users.Abstractions;
+using Zagejmi.Application.Auth.Users.BanUser;
 using Zagejmi.Application.Auth.Users.DeleteUser;
 using Zagejmi.Application.Auth.Users.EmailVerification;
 using Zagejmi.Application.Images.Abstractions;
@@ -150,20 +152,26 @@ internal sealed class TestWorld
             this.Clock,
             NullLogger<AccountEraser>.Instance);
 
+    public BanCompleter BanCompleter() =>
+        new(this.Bans, this.ProfileEraser, this.OrderCanceller(this.Orders), this.Eraser(), this.Clock);
+
+    public BanRules BanRules(IOptions<AdminOptions> admins) =>
+        new(this.Users, this.Profiles, this.Payouts, this.Bans, admins);
+
+    public OpenOrderCanceller OrderCanceller(FakeOrderRepository stored) =>
+        new(this.Profiles, stored, new OrderMoney(stored, this.Wallets, Options.Create(new OrderOptions())), this.Clock);
+
     public DeleteUserHandler DeleteUser(FakeOrderRepository? ownOrders = null)
     {
         FakeOrderRepository stored = ownOrders ?? this.Orders;
         return new DeleteUserHandler(
             this.Users,
-            this.Profiles,
-            stored,
-            new OrderMoney(stored, this.Wallets, Options.Create(new OrderOptions())),
+            this.OrderCanceller(stored),
             this.DeletionCheck(stored),
             this.Eraser(stored),
             this.Email,
             new FakePasswordHasher(),
             this.RateLimiter,
-            this.Clock,
             NullLogger<DeleteUserHandler>.Instance);
     }
 
@@ -217,6 +225,15 @@ internal sealed class FakeProfileEraser(FakeUserRepository users, FakeProfileRep
 
     /// <summary>Gets the pictures each user leaves behind.</summary>
     public Dictionary<Guid, IReadOnlyList<Guid>> Left { get; } = [];
+
+    /// <summary>Gets the users whose written reviews were deleted.</summary>
+    public HashSet<Guid> ReviewsDeleted { get; } = [];
+
+    public Task DeleteWrittenReviewsAsync(Guid userId, CancellationToken cancellationToken = default)
+    {
+        this.ReviewsDeleted.Add(userId);
+        return Task.CompletedTask;
+    }
 
     /// <summary>Gets the pictures somebody still shows.</summary>
     public HashSet<Guid> Used { get; } = [];

@@ -123,7 +123,7 @@ public sealed record OrderNoticeEmail(string Subject, string Html)
                         OrderCancellation.CustomerCancelled => $"{customer} ruší svoji objednávku. Nemusíš nic dělat.",
                         OrderCancellation.PlayerDeclined => $"{player} tvoji objednávku nemůže přijmout.",
                         OrderCancellation.AcceptTimeout => $"od {player} nepřišla včas odpověď, takže se objednávka zrušila.",
-                        _ => "objednávka se zrušila, protože druhá strana smazala svůj účet.",
+                        _ => "objednávka se zrušila, protože účet druhé strany už neexistuje.",
                     },
                     recipient == OrderNoticeRecipient.Customer ? refund : string.Empty,
                 ]),

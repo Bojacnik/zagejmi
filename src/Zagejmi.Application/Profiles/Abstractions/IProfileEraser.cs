@@ -20,6 +20,14 @@ public interface IProfileEraser
     Task<IReadOnlyList<Guid>> EraseAsync(Guid userId, DateTimeOffset now, CancellationToken cancellationToken = default);
 
     /// <summary>
+    ///     Deletes every recommendation and service review the user wrote, also when the profile was erased before.
+    /// </summary>
+    /// <param name="userId">The user who owned the profiles.</param>
+    /// <param name="cancellationToken">A token to cancel the operation.</param>
+    /// <returns>The task representing the asynchronous operation.</returns>
+    Task DeleteWrittenReviewsAsync(Guid userId, CancellationToken cancellationToken = default);
+
+    /// <summary>
     ///     Keeps only the pictures that no profile or service uses. Identical pictures are stored once, so a picture uploaded
     ///     by one user may be shown by another.
     /// </summary>

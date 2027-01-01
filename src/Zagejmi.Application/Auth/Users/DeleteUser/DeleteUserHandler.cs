@@ -12,10 +12,7 @@ using Zagejmi.Application.Auth.RateLimiting;
 using Zagejmi.Application.Auth.Users.Abstractions;
 using Zagejmi.Application.Mail.Abstractions;
 using Zagejmi.Application.Orders;
-using Zagejmi.Application.Orders.Abstractions;
-using Zagejmi.Application.Profiles.Abstractions;
 using Zagejmi.Domain.Auth;
-using Zagejmi.Domain.Orders;
 using Zagejmi.Shared;
 
 namespace Zagejmi.Application.Auth.Users.DeleteUser;
@@ -44,54 +41,42 @@ public sealed partial class DeleteUserHandler : IHandlerRequest<DeleteUserComman
         ErrorType.Conflict);
 
     private readonly IUserRepository userRepository;
-    private readonly IProfileRepository profileRepository;
-    private readonly IOrderRepository orderRepository;
-    private readonly OrderMoney orderMoney;
+    private readonly OpenOrderCanceller orderCanceller;
     private readonly AccountDeletionCheck deletionCheck;
     private readonly AccountEraser eraser;
     private readonly IEmailSender emailSender;
     private readonly IPasswordHasher passwordHasher;
     private readonly AuthRateLimiter rateLimiter;
-    private readonly TimeProvider clock;
     private readonly ILogger<DeleteUserHandler> logger;
 
     /// <summary>
     ///     Initializes a new instance of the <see cref="DeleteUserHandler" /> class.
     /// </summary>
     /// <param name="userRepository">The user repository.</param>
-    /// <param name="profileRepository">The profile repository.</param>
-    /// <param name="orderRepository">The order repository.</param>
-    /// <param name="orderMoney">Stores the cancellations with their refunds.</param>
+    /// <param name="orderCanceller">Cancels and refunds the open orders.</param>
     /// <param name="deletionCheck">Counts what the user loses.</param>
     /// <param name="eraser">Removes what the user leaves behind.</param>
     /// <param name="emailSender">Sends the confirmation.</param>
     /// <param name="passwordHasher">The password hasher.</param>
     /// <param name="rateLimiter">Limits password guesses, together with sign-in attempts.</param>
-    /// <param name="clock">The clock.</param>
     /// <param name="logger">The logger.</param>
     public DeleteUserHandler(
         IUserRepository userRepository,
-        IProfileRepository profileRepository,
-        IOrderRepository orderRepository,
-        OrderMoney orderMoney,
+        OpenOrderCanceller orderCanceller,
         AccountDeletionCheck deletionCheck,
         AccountEraser eraser,
         IEmailSender emailSender,
         IPasswordHasher passwordHasher,
         AuthRateLimiter rateLimiter,
-        TimeProvider clock,
         ILogger<DeleteUserHandler> logger)
     {
         this.userRepository = userRepository;
-        this.profileRepository = profileRepository;
-        this.orderRepository = orderRepository;
-        this.orderMoney = orderMoney;
+        this.orderCanceller = orderCanceller;
         this.deletionCheck = deletionCheck;
         this.eraser = eraser;
         this.emailSender = emailSender;
         this.passwordHasher = passwordHasher;
         this.rateLimiter = rateLimiter;
-        this.clock = clock;
         this.logger = logger;
     }
 
@@ -121,10 +106,10 @@ public sealed partial class DeleteUserHandler : IHandlerRequest<DeleteUserComman
         }
 
         // Not cancellable from here on: a closed page must not leave cancelled orders with a living account.
-        Result refunded = await this.CancelOpenOrdersAsync(user.Id);
-        if (refunded.IsFailure)
+        if (!await this.orderCanceller.CancelAsync(user.Id))
         {
-            return refunded;
+            // The other side acted at the same moment. The account stays; trying again picks up where this ended.
+            return Result.Failure(OrdersChanged);
         }
 
         await this.userRepository.RemoveAsync(user.Id, CancellationToken.None);
@@ -197,35 +182,6 @@ public sealed partial class DeleteUserHandler : IHandlerRequest<DeleteUserComman
         {
             this.LogEmailFailed(ex, user.Id);
         }
-    }
-
-    private async Task<Result> CancelOpenOrdersAsync(Guid userId)
-    {
-        List<Guid> profileIds = [];
-        if (await this.profileRepository.GetCustomerByUserIdAsync(userId, CancellationToken.None) is { } customer)
-        {
-            profileIds.Add(customer.Id);
-        }
-
-        if (await this.profileRepository.GetPlayerByUserIdAsync(userId, CancellationToken.None) is { } player)
-        {
-            profileIds.Add(player.Id);
-        }
-
-        foreach (Order order in await this.orderRepository.GetOpenAsync(profileIds, CancellationToken.None))
-        {
-            DateTimeOffset now = this.clock.GetUtcNow();
-            OrderStatus previous = order.Status;
-            Order.MoneyMove move = order.CancelForDeletedAccount(now);
-            OrderWriteOutcome outcome = await this.orderMoney.SaveAsync(order, previous, move, now, CancellationToken.None);
-            if (outcome != OrderWriteOutcome.Saved)
-            {
-                // The other side acted at the same moment. The account stays; trying again picks up where this ended.
-                return Result.Failure(OrdersChanged);
-            }
-        }
-
-        return Result.Success();
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Sending the confirmation to deleted user {UserId} failed.")]

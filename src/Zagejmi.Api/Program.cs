@@ -18,6 +18,7 @@ using Zagejmi.Api.Extensions;
 using Zagejmi.Api.Filters;
 using Zagejmi.Api.Services;
 using Zagejmi.Application.Auth.Tokens;
+using Zagejmi.Application.Auth.Users.BanUser;
 using Zagejmi.Application.Auth.Users.CreateUser;
 using Zagejmi.Application.Auth.Users.DeleteUser;
 using Zagejmi.Application.Auth.Users.EmailVerification;
@@ -159,6 +160,9 @@ public static class Program
         builder.Services.AddScoped<EraseAbandonedAccountsHandler>();
         builder.Services.AddScoped<GetAccountDeletionHandler>();
         builder.Services.AddScoped<DeleteUserHandler>();
+        builder.Services.AddScoped<BanRules>();
+        builder.Services.AddScoped<BanCompleter>();
+        builder.Services.AddScoped<BanUserHandler>();
         builder.Services.AddScoped<LoginUserHandler>();
         builder.Services.AddScoped<LogoutUserHandler>();
         builder.Services.AddScoped<SetDefaultProfileHandler>();
@@ -200,6 +204,7 @@ public static class Program
         builder.Services.AddScoped<DecidePayoutHandler>();
         builder.Services.AddScoped<NotifyPayoutsHandler>();
         builder.Services.AddScoped<OrderMoney>();
+        builder.Services.AddScoped<OpenOrderCanceller>();
         builder.Services.AddScoped<PlaceOrderHandler>();
         builder.Services.AddScoped<ChangeOrderHandler>();
         builder.Services.AddScoped<ResolveDisputeHandler>();
