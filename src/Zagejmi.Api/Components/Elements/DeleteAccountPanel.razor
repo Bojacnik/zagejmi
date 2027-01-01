@@ -16,18 +16,18 @@
 
 @if (summary is null)
 {
-    <p class="mt-4 text-text-muted">@(loadError ?? "Načítáme…")</p>
+    <p class="text-text-muted">@(loadError ?? "Načítáme…")</p>
 }
 else if (summary.HasOpenPayout)
 {
-    <p class="mt-4 text-text-default">
+    <p class="text-text-default">
         Čeká ti výplata na účet. Účet půjde smazat, až bude vyřízená nebo až ji zrušíš v
         <a href="/wallet" class="font-semibold text-accent-300 underline hover:text-accent-200">peněžence</a>.
     </p>
 }
 else
 {
-    <ul class="mt-4 list-disc space-y-1 pl-5 text-text-default">
+    <ul class="list-disc space-y-1 pl-5 text-text-default">
         @if (summary.OpenOrders > 0)
         {
             <li>Zrušíme otevřené objednávky (@summary.OpenOrders) a Goiny za ně vrátíme zákazníkovi.</li>

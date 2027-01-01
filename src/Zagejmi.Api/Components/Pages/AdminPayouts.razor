@@ -20,7 +20,7 @@
 
 <PageTitle>Výplaty hráčům – Zagejmi</PageTitle>
 
-<div class="space-y-6">
+<div class="space-y-8">
     <header>
         <h1 class="text-3xl font-bold text-text-default">Výplaty hráčům</h1>
         <p class="mt-1 text-text-muted">Nejdřív klikni na Začít vyplácet, pak pošli peníze z banky a nakonec potvrď Odesláno.</p>
@@ -69,7 +69,7 @@
                     }
                     else if (item.Account is { } account)
                     {
-                        <dl class="grid gap-4 rounded-xl bg-primary-950 p-4 sm:grid-cols-3">
+                        <dl class="grid gap-4 border-t border-white/10 pt-4 sm:grid-cols-3">
                             <div>
                                 <dt class="text-sm text-text-muted">Číslo účtu</dt>
                                 <dd class="select-all break-words font-semibold text-text-default">@account.Number</dd>

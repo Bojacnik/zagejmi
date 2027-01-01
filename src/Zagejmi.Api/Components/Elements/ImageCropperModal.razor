@@ -87,7 +87,7 @@
             </div>
 
             @* Live previews: how the result looks where it is used. *@
-            <div class="mt-5 rounded-xl border border-accent-800/40 bg-primary-900/40 p-4 @(Round ? "sm:mt-0 self-start" : "")">
+            <div class="mt-5 border-t border-white/10 pt-4 @(Round ? "sm:mt-0 sm:border-t-0 sm:pt-0 self-start" : "")">
                 <p class="text-xs font-semibold uppercase tracking-wider text-text-muted">Náhled</p>
                 @if (PreviewTemplate is not null)
                 {
