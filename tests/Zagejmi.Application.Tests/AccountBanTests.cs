@@ -104,7 +104,6 @@ public sealed class AccountBanTests
         Assert.Equal(OrderStatus.Cancelled, s.World.Orders.Stored[order.Id].Status);
         Assert.Equal(50, await s.BalanceAsync(s.Customer.Id, AccountKind.CustomerPaid));
         Assert.Equal(new AccountBan(s.User.Id, s.Admin.Id, "Podvod", s.World.Clock.GetUtcNow(), true), s.World.Bans.Items[s.User.Id]);
-        Assert.Contains(s.User.Id, s.World.Bans.Finished);
         (string to, string subject, string body) = Assert.Single(s.World.Email.Sent);
         Assert.Equal(("jana@example.test", "Účet na Zagejmi je zablokovaný"), (to, subject));
         Assert.Contains("Podvod", body, StringComparison.Ordinal);
@@ -220,6 +219,43 @@ public sealed class AccountBanTests
     }
 
     [Fact]
+    public async Task What_was_saved_during_the_ban_goes_away_with_the_next_job()
+    {
+        Setup s = new();
+        Assert.True((await s.Ban()).Value.Completed);
+
+        // Requests that had checked the user before the ban was stored save only now.
+        s.World.ProfileEraser.Written[s.User.Id] = 1;
+        Order order = await s.PayOrderAsync(50);
+
+        s.World.Clock.Advance(TimeSpan.FromHours(1));
+        await s.Job.Handle(Ct);
+
+        Assert.Empty(s.World.ProfileEraser.Written);
+        Assert.Equal(OrderStatus.Cancelled, s.World.Orders.Stored[order.Id].Status);
+        Assert.Contains(s.User.Id, s.World.Bans.Finished);
+        Assert.Equal(0, await s.Job.Handle(Ct));
+    }
+
+    [Fact]
+    public async Task Order_that_cannot_be_cancelled_leaves_the_ban_open()
+    {
+        Setup s = new();
+        Order order = await s.PayOrderAsync(50);
+        s.World.Clock.Advance(TimeSpan.FromHours(1));
+        await s.StoreBanAsync(s.User);
+        s.World.Clock.Advance(TimeSpan.FromHours(1));
+        s.World.Orders.Conflicts = 3;
+
+        Assert.Equal(0, await s.Job.Handle(Ct));
+        Assert.Equal([s.User.Id], await s.World.Bans.GetUnfinishedAsync(10, Ct));
+
+        Assert.Equal(1, await s.Job.Handle(Ct));
+        Assert.Equal(OrderStatus.Cancelled, s.World.Orders.Stored[order.Id].Status);
+        Assert.Empty(await s.World.Bans.GetUnfinishedAsync(10, Ct));
+    }
+
+    [Fact]
     public async Task Closing_the_page_does_not_stop_a_started_ban()
     {
         Setup s = new();
@@ -245,6 +281,7 @@ public sealed class AccountBanTests
         Setup s = new();
         Order order = await s.PayOrderAsync(50);
         await s.StoreBanAsync(s.User);
+        s.World.Clock.Advance(TimeSpan.FromHours(1));
 
         Assert.Equal(1, await s.Job.Handle(Ct));
 
@@ -261,6 +298,7 @@ public sealed class AccountBanTests
         User petr = s.World.AddUser("petr", verified: true).User;
         await s.StoreBanAsync(s.User);
         await s.StoreBanAsync(petr);
+        s.World.Clock.Advance(TimeSpan.FromHours(1));
         s.World.ProfileEraser.Failing.Add(s.User.Id);
 
         Assert.Equal(1, await s.Job.Handle(Ct));

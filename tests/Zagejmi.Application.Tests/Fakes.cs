@@ -232,6 +232,7 @@ internal sealed class FakeProfileEraser(FakeUserRepository users, FakeProfileRep
     public Task DeleteWrittenReviewsAsync(Guid userId, CancellationToken cancellationToken = default)
     {
         this.ReviewsDeleted.Add(userId);
+        this.Written.Remove(userId);
         return Task.CompletedTask;
     }
 
@@ -972,6 +973,9 @@ internal sealed class FakeOrderRepository : IOrderRepository, IOrderNoticeReposi
         return OrderWriteOutcome.Saved;
     }
 
+    /// <summary>Gets or sets how many of the next changes find the order changed by somebody else.</summary>
+    public int Conflicts { get; set; }
+
     public async Task<OrderWriteOutcome> SaveTransitionAsync(
         Order order,
         OrderStatus previousStatus,
@@ -980,6 +984,12 @@ internal sealed class FakeOrderRepository : IOrderRepository, IOrderNoticeReposi
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        if (this.Conflicts > 0)
+        {
+            this.Conflicts--;
+            return OrderWriteOutcome.StateChanged;
+        }
+
         if (this.Stored[order.Id].Status != previousStatus)
         {
             return OrderWriteOutcome.StateChanged;

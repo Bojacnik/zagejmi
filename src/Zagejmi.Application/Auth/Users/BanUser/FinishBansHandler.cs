@@ -10,12 +10,12 @@ using Zagejmi.Application.Auth.Users.Abstractions;
 namespace Zagejmi.Application.Auth.Users.BanUser;
 
 /// <summary>
-///     Finishes bans that stopped halfway. Runs periodically.
+///     Finishes bans that stopped halfway and goes over new ones once more. Runs periodically.
 /// </summary>
 public sealed partial class FinishBansHandler
 {
     /// <summary>
-    ///     Far more than can ever wait: an admin bans accounts one by one, and only interrupted bans stay open.
+    ///     Far more than can ever wait: an admin bans accounts one by one, and only interrupted and new bans are open.
     /// </summary>
     private const int MaxPerRun = 1000;
 
@@ -43,7 +43,7 @@ public sealed partial class FinishBansHandler
     ///     Finishes the bans that are still open.
     /// </summary>
     /// <param name="cancellationToken">A token to stop before the next ban.</param>
-    /// <returns>How many bans were finished.</returns>
+    /// <returns>How many accounts have nothing left.</returns>
     public async Task<int> Handle(CancellationToken cancellationToken = default)
     {
         int finished = 0;

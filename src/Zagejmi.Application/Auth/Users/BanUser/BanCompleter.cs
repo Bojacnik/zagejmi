@@ -16,6 +16,12 @@ public sealed class BanCompleter
 {
     private const int OrderAttempts = 3;
 
+    /// <summary>
+    ///     A request that checked the user just before the ban may still save a review or an order after it. A ban therefore
+    ///     closes only once no such request can be running; until then the job goes over the account again.
+    /// </summary>
+    private static readonly TimeSpan SettleTime = TimeSpan.FromMinutes(10);
+
     private readonly IAccountBanRepository banRepository;
     private readonly IProfileEraser profileEraser;
     private readonly OpenOrderCanceller orderCanceller;
@@ -48,7 +54,7 @@ public sealed class BanCompleter
     ///     Deletes the written reviews, cancels the open orders and erases the account.
     /// </summary>
     /// <param name="userId">The banned user.</param>
-    /// <returns><see langword="true" /> when nothing is left.</returns>
+    /// <returns><see langword="true" /> when nothing is left now.</returns>
     public async Task<bool> CompleteAsync(Guid userId)
     {
         // Reviews go first: nothing else would delete them if a later step kept failing, while the erasing has its own job.
@@ -61,9 +67,10 @@ public sealed class BanCompleter
         }
 
         await this.eraser.EraseAsync(userId, CancellationToken.None);
-        if (cancelled)
+        DateTimeOffset now = this.clock.GetUtcNow();
+        if (cancelled && await this.banRepository.GetAsync(userId, CancellationToken.None) is { } ban && ban.BannedAt + SettleTime <= now)
         {
-            await this.banRepository.FinishAsync(userId, this.clock.GetUtcNow(), CancellationToken.None);
+            await this.banRepository.FinishAsync(userId, now, CancellationToken.None);
         }
 
         return cancelled;
